@@ -74,7 +74,8 @@
       },
       "author": "Alex Smith (cynicmusic)",
       "source": "https://opengameart.org/content/calm-piano-1-vaporware",
-      "lite": false
+      "lite": false,
+      "previewStartSec": 36
     },
     {
       "id": "warm-august",
@@ -134,7 +135,8 @@
       },
       "author": "Andrewkn",
       "source": "https://freesound.org/s/404458",
-      "lite": false
+      "lite": false,
+      "previewStartSec": 189
     },
     {
       "id": "galactic-temple",
@@ -149,7 +151,8 @@
       },
       "author": "yd",
       "source": "https://opengameart.org/node/17424",
-      "lite": false
+      "lite": false,
+      "previewStartSec": 153
     },
     {
       "id": "still-orbit",
