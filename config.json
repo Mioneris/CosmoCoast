@@ -61,13 +61,7 @@
 
   "nebula": { "blobs": 2, "blendMode": "ADD", "driftPxPerSec": 4 },
 
-  "ads": {
-    "interstitial": {
-      "minSessionSec": 120,
-      "minIntervalSec": 210,
-      "minSinceRewardedSec": 120
-    }
-  },
+  "ads": { "interstitialPlacement": "jump" },
 
   "particles": { "max": 300, "halfWhenExhausted": true },
 

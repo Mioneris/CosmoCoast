@@ -18,7 +18,6 @@ src/
     economy/      пыль, заряд сверхновой, ×2, бонус карточки
     progression/  полоска прыжка, сектора, покупки, цель прыжка, «редкая находка»
     themes/       список, покупка, применение
-    ads-policy/   гейты interstitial (чистая функция от времени и истории)
     save/         схема v, сериализация, миграции, отбрасывание неизвестных id
     game-core.ts  фасад GameCore: команды -> события
     ports.ts      Rng, Clock
@@ -43,10 +42,10 @@ tools/        assets-gen (есть), sim (Ф3)
 
 ## Порты (services/ports.ts)
 - `StoragePort { load(): Promise<string | null>; save(json: string): Promise<void> }`. Адаптеры: Playgama Bridge storage (единственный в игре) и `MemoryStorage` для тестов и `sim`. `localStorage`, `sessionStorage`, IndexedDB и cookies в коде игры запрещены (Playgama 3.2.1; ESLint `no-restricted-globals`).
-- `AdsPort { isRewardedAvailable(): boolean; showInterstitial(): Promise<AdResult>; showRewarded(): Promise<RewardedResult> }`. Награда выдаётся только после `RewardedResult.ok`, отказ и ошибка ничего не меняют; недоступна реклама — кнопка скрыта. Гейты interstitial решает `core/ads-policy` по данным из `config.json`.
+- `AdsPort { isRewardedAvailable(): boolean; showInterstitial(): Promise<AdResult>; showRewarded(): Promise<RewardedResult> }`. Награда выдаётся только после `RewardedResult.ok`, отказ и ошибка ничего не меняют; недоступна реклама — кнопка скрыта. Когда interstitial реально показывается, решает Bridge (своих таймеров и счётчиков нет, SDK Required step 7); игра вызывает `showInterstitial()` на каждом «Лететь» и продолжает прыжок при любом исходе, placement берётся из `config.json → ads.interstitialPlacement`.
 - `AudioPort { play(slot: SoundSlot, opts?): void; setMusic(trackId: string | null, opts?: { fadeMs?: number }): void; previewMusic(trackId: string): void /* 15 с с `previewStartSec` трека */; stopPreview(): void; setMuted(muted: boolean): void; setPlatformAudio(enabled: boolean): void; pauseAll(reason: SilenceReason): void; resumeAll(reason: SilenceReason): void }`, где `SilenceReason = 'ad' | 'platform' | 'hidden'`. Музыка — состояние, а не событие, поэтому отдельный `setMusic`. Слоты эффектов — `docs/requests/to-audio.md`, каталог музыки — `music.json`.
 - Адаптер аудио (`services/audio/`) держит единый `VolumeController`: звук есть, только пока нет ни одной причины тишины (игрок через `setMuted`, платформа через `setPlatformAudio`, пауза платформы, реклама, скрытая вкладка; spec, «Звук»). Музыка стримится через `HTMLAudioElement`, подключённый к общему `AudioContext` (громкость и фильтр темы `audio.lp` — узлами `GainNode` и `BiquadFilterNode`, это же работает на iOS); эффекты — буферы. Один активный поток музыки, превью использует его же, возврат после превью — кроссфейдом.
-- Playgama Bridge подключается только в `services/playgama/` (имя пакета и API уточняются в Ф9).
+- Playgama Bridge подключается только в `services/playgama/`. **Решено Claude 08.11 (по wiki Playgama):** пакет `@playgama/bridge` из npm с Vite-плагином `playgamaBridge({ mode: 'local' })` (самодостаточная сборка: внешних скриптов нет, чек-лист 1.2.5), SDK — первый скрипт в `<head>`, `bridge.initialize()` завершается до загрузки движка и ассетов, `public/playgama-bridge-config.json` лежит рядом с `index.html` (без него автопроверка сборки падает), `base: './'`. `platform.sendMessage('game_ready')` — когда на экране первый играбельный кадр, не на загрузочном экране.
 - Реклама: перед показом `AdFlow` ставит игру на паузу и выключает звук, после — восстанавливает (spec).
 
 ## Игровой слой (Phaser)
@@ -84,6 +83,6 @@ tools/        assets-gen (есть), sim (Ф3)
 | Ф9 | адаптеры Playgama: storage, реклама, `AdFlow` |
 
 ## Открыто
-- Имя пакета и API Playgama Bridge, формат архива — Ф9.
+- Детали API Bridge (события, safe area) — по `get_bridge_sdk_docs` в Ф9; пакет и формат архива решены (см. «Порты»).
 - Точная схема `currentlyOver` и отдельный слой ввода — Ф4.
 - Список событий `GameCore` расширяется в Ф3 по мере тестов.
