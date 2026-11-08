@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Космодрейф — серый прототип</title>
+<style>
+  html,body{margin:0;height:100%;background:#05060f;overflow:hidden;touch-action:none;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  #game{width:100%;height:100%}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
+</head>
+<body>
+<div id="game"></div>
+<script>
+/* =====================================================================
+   КОСМОДРЕЙФ — серый прототип (Phaser 3). Всё, что крутится, — в CFG / данных ниже.
+   «Допущение:» — то, чего нет в spec.md.
+   ===================================================================== */
+
+const CFG = {
+  // --- экран: логика в 360×640, рендер ×2 для чёткости ---
+  W: 360, H: 640, RES: 2,
+  vp: { x: 180, y: 300 },            // точка схода (откуда плывут тела)
+
+  // --- спавн и полёт ---
+  spawnMinMs: 800, spawnMaxMs: 1200,
+  maxBodies: 7,
+  lifeMinMs: 4000, lifeMaxMs: 6000,  // время от появления до края
+  flightRadius: 340,                 // путь от точки схода на z=1
+  depthPow: 1.7,                     // z → путь (ускорение к краю)
+  scaleMin: 0.10, scaleMax: 1.30, scalePow: 1.5, // z → масштаб
+  minHitPx: 48,                      // мин. диаметр зоны попадания
+
+  // --- пыль ---
+  dust: { comet: 1, star: 2, planet: 3 },
+  rareMult: 5,
+  cardBonus: 10,                     // Допущение: бонус за КАЖДУЮ новую карточку
+  chargeMax: 100,
+  chargeIncludesRare: false,         // Допущение: заряд растёт на базовую пыль (без ×5 и ×2)
+
+  // --- сектора ---
+  sectors: [
+    { id: 1, name: 'Окраина',       cost: 0 },
+    { id: 2, name: 'Туманность',    cost: 120 },
+    { id: 3, name: 'Пояс гигантов', cost: 600 },
+  ],
+  rareChance: 0.03,                  // вес редкого на спавн
+  rarePity: 40,                      // после стольких спавнов без редкого — следующий редкий
+
+  // --- прыжок ---
+  jumpBodies: 60,
+  jumpAnimMs: 1500,
+  rareFindWindowMs: 10000,
+  jumpDelayAfterPopMs: 450,          // пауза, чтобы доиграла вспышка последнего тела
+
+  // --- сверхновая и ×2 ---
+  supernovaStepMs: 40,
+  x2DurationMs: 3 * 60 * 1000,
+  x2Mult: 2,
+
+  // --- реклама (заглушки) ---
+  ads: {
+    available: true,                 // false → rewarded-кнопки скрыты
+    interMinSessionMs: 2 * 60 * 1000,
+    interCooldownMs: 3.5 * 60 * 1000,
+    afterRewardedMs: 2 * 60 * 1000,
+    interstitialStubSec: 2,
+  },
+
+  // --- звук ---
+  toneGapMs: 60, musicVol: 0.55, popVol: 0.55,
+  duckOnAggressive: false,           // запасной вариант из spec: глушить музыку на агрессивных темах (переключается в dev)
+
+  // --- частицы ---
+  maxParticles: 300,
+  dustTarget: { x: 180, y: 26 },     // куда летят «искры пыли»
+  firstBodyScale: 1.4,
+};
+
+const BASE_R  = { S: 22, M: 32, L: 46 };   // радиус планеты/звезды на scale=1
+const COMET_R = { S: 11, M: 15, L: 20 };
+
+/* ----------------------------- данные: виды ----------------------------- */
+// hue — список интервалов (градусы). Классификатор вида использует те же поля.
+const mk = (id, sector, type, name, o) => Object.assign(
+  { id, sector, type, name, rare: false, size: ['S', 'M'], rings: 0, moons: [0, 0], tail: null }, o);
+
+const SPECIES = [
+  mk('c_ice',    1, 'comet',  'Ледяная комета',  { hue: [[170, 240]], tail: 'short' }),
+  mk('c_fire',   1, 'comet',  'Огненная комета', { hue: [[0, 45]],    tail: 'short' }),
+  mk('s_yellow', 1, 'star',   'Жёлтый карлик',   { hue: [[48, 62]] }),
+  mk('s_orange', 1, 'star',   'Оранжевый карлик',{ hue: [[22, 40]] }),
+  mk('p_rock',   1, 'planet', 'Каменная',        { hue: [[10, 45]],  moons: [0, 1] }),
+  mk('p_ice',    1, 'planet', 'Ледяная планета', { hue: [[175, 235]], moons: [0, 2] }),
+  mk('c_long',   2, 'comet',  'Хвостатая',       { hue: [[0, 95], [155, 360]], tail: 'long' }), // «любой оттенок» (кроме зелёного — он у Изумрудной)
+  mk('s_blue',   2, 'star',   'Голубая звезда',  { hue: [[195, 225]] }),
+  mk('p_gas',    2, 'planet', 'Газовый гигант',  { hue: [[20, 60], [190, 225]], size: ['L'], moons: [0, 3] }),
+  mk('p_ring',   2, 'planet', 'Кольцевая',       { hue: [[25, 60], [270, 320]], size: ['M', 'L'], rings: 1, moons: [2, 3], rare: true }),
+  mk('c_emerald',3, 'comet',  'Изумрудная',      { hue: [[100, 150]], tail: 'long', rare: true }),
+  mk('s_red',    3, 'star',   'Красный гигант',  { hue: [[0, 14]], size: ['L'], rare: true }),
+];
+
+/* ----------------------------- данные: темы ----------------------------- */
+// g — градиент сверху вниз, tint — оттенок частиц/звёзд, aggr — «агрессивность» (для проверки диссонанса с музыкой)
+const THEMES = [
+  { id: 'night',   name: 'Тихая ночь', cost: 0,   g: ['#05060f', '#1b2250'], tint: 0x9fb4ff, aggr: 0.0 },
+  { id: 'sunset',  name: 'Закат',      cost: 0,   g: ['#1d0b30', '#d9663f'], tint: 0xffc9a0, aggr: 0.1 },
+  { id: 'aurora',  name: 'Аврора',     cost: 150, g: ['#021a1a', '#0e8a6e'], tint: 0x7fffd4, aggr: 0.25 },
+  { id: 'neon',    name: 'Неон',       cost: 300, g: ['#12002b', '#ff2bd6'], tint: 0xff5ee0, aggr: 0.6 },
+  { id: 'acid',    name: 'Кислота',    cost: 500, g: ['#0a1000', '#8cff00'], tint: 0xd4ff3a, aggr: 0.85 },
+  { id: 'inferno', name: 'Инферно',    cost: 800, g: ['#150000', '#ff3a00'], tint: 0xff6a2a, aggr: 1.0 },
+];
+
+const FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+
+/* ----------------------------- утилиты ----------------------------- */
+const rr = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rr(a, b + 1));
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const snapHue = (h) => (((Math.round(h / 10) * 10) % 360) + 360) % 360;
+const fmtTime = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+function hslToInt(h, s, l) {
+  h = ((h % 360) + 360) % 360;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return (Math.round(f(0) * 255) << 16) | (Math.round(f(8) * 255) << 8) | Math.round(f(4) * 255);
+}
+function mixInt(a, b, t) {
+  const ch = (s) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+/* ----------------------------- генерация и классификатор ----------------------------- */
+function inIv(h, ivs) { return ivs.some(([a, b]) => h >= a && h <= b); }
+
+// параметры внутри диапазона вида
+function genParams(sp) {
+  const iv = pick(sp.hue);
+  return {
+    type: sp.type, hue: rr(iv[0], iv[1]), size: pick(sp.size),
+    rings: sp.rings, moons: ri(sp.moons[0], sp.moons[1]), tail: sp.tail, v: ri(0, 2),
+  };
+}
+// параметры → вид (карточка). Редкие проверяются первыми.
+const _order = [...SPECIES.filter(s => s.rare), ...SPECIES.filter(s => !s.rare)];
+function classify(p) {
+  return _order.find(sp =>
+    sp.type === p.type && inIv(p.hue, sp.hue) && sp.size.includes(p.size) &&
+    p.rings === sp.rings && p.moons >= sp.moons[0] && p.moons <= sp.moons[1] &&
+    (sp.type !== 'comet' || p.tail === sp.tail)) || null;
+}
+// «типичные» параметры вида — для карточки в атласе
+function sampleParams(sp) {
+  const iv = sp.hue[0];
+  return { type: sp.type, hue: (iv[0] + iv[1]) / 2, size: sp.size[0], rings: sp.rings, moons: sp.moons[1], tail: sp.tail, v: 0 };
+}
+function selfTest() {
+  let bad = 0;
+  SPECIES.forEach(sp => { for (let i = 0; i < 300; i++) { const c = classify(genParams(sp)); if (!c || c.id !== sp.id) { bad++; if (bad < 5) console.warn('classify mismatch', sp.id, c && c.id); } } });
+  return bad;
+}
+
+/* ----------------------------- сохранения ----------------------------- */
+const Store = {
+  KEY: 'kosmodrift_proto_v1', mem: null,
+  fresh() {
+    return { v: 1, dust: 0, charge: 0, sound: true, species: {}, sectors: [1], sector: 1, jumpProgress: 0,
+             themes: ['night', 'sunset'], theme: 'night', flags: { finger: false, atlas: false, seen: 0 } };
+  },
+  load() {
+    let raw = null;
+    try { raw = window.localStorage.getItem(this.KEY); } catch (e) { raw = this.mem; }
+    if (!raw) raw = this.mem;
+    let o = null; try { o = raw ? JSON.parse(raw) : null; } catch (e) { o = null; }
+    const s = this.fresh(); if (!o || o.v !== 1) return s;
+    s.dust = +o.dust || 0; s.charge = clamp(+o.charge || 0, 0, CFG.chargeMax); s.sound = o.sound !== false;
+    if (o.species) Object.keys(o.species).forEach(id => { if (SPECIES.some(x => x.id === id) && o.species[id] > 0) s.species[id] = o.species[id]; });
+    const sec = (o.sectors || []).filter(id => CFG.sectors.some(x => x.id === id));
+    if (sec.length) s.sectors = sec;
+    s.sector = s.sectors.includes(o.sector) ? o.sector : s.sectors[0];
+    s.jumpProgress = clamp(+o.jumpProgress || 0, 0, CFG.jumpBodies);
+    const th = (o.themes || []).filter(id => THEMES.some(x => x.id === id));
+    ['night', 'sunset'].forEach(id => { if (!th.includes(id)) th.push(id); });
+    s.themes = th; s.theme = th.includes(o.theme) ? o.theme : 'night';
+    if (o.flags) s.flags = Object.assign(s.flags, o.flags);
+    return s;
+  },
+  write(s) { const raw = JSON.stringify(s); this.mem = raw; try { window.localStorage.setItem(this.KEY, raw); } catch (e) {} },
+  clear() { this.mem = null; try { window.localStorage.removeItem(this.KEY); } catch (e) {} },
+};
+
+/* ----------------------------- звук: WebAudio, без ассетов ----------------------------- */
+// Тональность — A минорная пентатоника (A C D E G). Тон лопания всегда «в строе» с треком.
+const NOTES = { comet: [81, 84, 86, 88, 91], star: [69, 72, 74, 76, 79], planet: [57, 60, 62, 64, 67] };
+const ARP = [57, 60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84, 86, 88, 91];
+const RARE_CHORD = [57, 64, 69, 72, 76];
+const TWINKLE = [76, 79, 81, 84, 88];
+const CHORDS = [[45, 52, 57, 60], [48, 55, 60, 64], [43, 50, 55, 57], [50, 57, 62, 64]]; // Am – C – Gsus2 – Dsus2
+const CHORD_SEC = 8;
+
+class Sfx {
+  constructor() { this.ctx = null; this.enabled = true; this.adMute = false; this.duck = CFG.duckOnAggressive; this.aggr = 0; this.lastTone = -1e9; this.musicOn = false; }
+  unlock() {
+    if (!this.ctx) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        const c = this.ctx = new AC();
+        this.master = c.createGain(); this.master.connect(c.destination);
+        this.musicBus = c.createGain(); this.musicLP = c.createBiquadFilter(); this.musicLP.type = 'lowpass';
+        this.musicBus.connect(this.musicLP); this.musicLP.connect(this.master);
+        this.popBus = c.createGain(); this.popBus.gain.value = CFG.popVol; this.popBus.connect(this.master);
+        const echo = c.createDelay(1); echo.delayTime.value = 0.34;
+        const fb = c.createGain(); fb.gain.value = 0.36;
+        const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
+        const wet = c.createGain(); wet.gain.value = 0.35;
+        this.popBus.connect(echo); echo.connect(lp); lp.connect(fb); fb.connect(echo); lp.connect(wet); wet.connect(this.master);
+        this.applyLevels(); this.startMusic();
+      } catch (e) { this.ctx = null; }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') { try { this.ctx.resume(); } catch (e) {} }
+  }
+  applyLevels() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, on = this.enabled && !this.adMute, d = this.duck ? this.aggr : 0;
+    this.master.gain.setTargetAtTime(on ? 1 : 0, t, 0.05);
+    this.musicBus.gain.setTargetAtTime(CFG.musicVol * (1 - 0.55 * d), t, 0.3);
+    this.musicLP.frequency.setTargetAtTime(2600 - 1900 * d, t, 0.3);
+  }
+  startMusic() {
+    if (this.musicOn || !this.ctx) return; this.musicOn = true;
+    this.chordIdx = 0; this.nextT = this.ctx.currentTime + 0.1; this.pump();
+  }
+  pump() {
+    const c = this.ctx; if (!c) return;
+    while (this.nextT < c.currentTime + 10) {
+      this.chord(CHORDS[this.chordIdx % CHORDS.length], this.nextT, CHORD_SEC);
+      this.nextT += CHORD_SEC; this.chordIdx++;
+    }
+    setTimeout(() => this.pump(), 2000);
+  }
+  chord(notes, t0, dur) {
+    const c = this.ctx;
+    notes.forEach((m, i) => [-5, 5].forEach(det => {
+      const o = c.createOscillator(); o.type = i < 2 ? 'sine' : 'triangle'; o.frequency.value = mtof(m); o.detune.value = det;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.05, t0 + 2.5);
+      g.gain.setValueAtTime(0.05, t0 + dur - 0.3); g.gain.linearRampToValueAtTime(0.0001, t0 + dur + 3.5);
+      o.connect(g); g.connect(this.musicBus); o.start(t0); o.stop(t0 + dur + 3.6);
+    }));
+    for (let k = 0; k < 3; k++) this.note(pick(TWINKLE), t0 + 1 + k * 2.4 + Math.random(), 2.2, 0.07, this.musicBus);
+  }
+  note(m, t, dur, vol, dest) {
+    const c = this.ctx; dest = dest || this.popBus;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = mtof(m);
+    const o2 = c.createOscillator(); o2.type = 'triangle'; o2.frequency.value = mtof(m) * 2;
+    const g2 = c.createGain(); g2.gain.value = 0.22;
+    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(dest);
+    o.start(t); o2.start(t); o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+  }
+  tone(type, rare, o) {
+    o = o || {};
+    if (!this.ctx || !this.enabled || this.adMute) return;
+    const now = performance.now();
+    if (!o.force && now - this.lastTone < CFG.toneGapMs) return;
+    this.lastTone = now;
+    const t = this.ctx.currentTime;
+    if (rare) { RARE_CHORD.forEach((m, i) => this.note(m, t + i * 0.045, 1.8, 0.2)); return; }
+    if (o.step != null) { this.note(ARP[o.step % ARP.length], t, 0.8, 0.26); return; }
+    this.note(pick(NOTES[type]), t, type === 'planet' ? 1.4 : type === 'star' ? 0.95 : 0.6, 0.3);
+  }
+  ding() { if (this.ctx && this.enabled && !this.adMute) { const t = this.ctx.currentTime; this.note(88, t, 1.0, 0.18); this.note(93, t + 0.1, 1.2, 0.15); } }
+  whoosh(sec) {
+    if (!this.ctx || !this.enabled || this.adMute) return;
+    const c = this.ctx, t = c.currentTime, len = Math.floor(c.sampleRate * sec);
+    const buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const s = c.createBufferSource(); s.buffer = buf;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.8;
+    f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(3000, t + sec * 0.5); f.frequency.exponentialRampToValueAtTime(300, t + sec);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.22, t + sec * 0.5); g.gain.linearRampToValueAtTime(0.0001, t + sec);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t);
+  }
+}
+
+/* ----------------------------- текстуры тел (canvas 2D, по параметрам) ----------------------------- */
+const bodyKey = (p) => `b|${p.type}|${snapHue(p.hue)}|${p.size}|${p.rings}|${p.moons}|${p.tail}|${p.v}`;
+
+function ensureBodyTexture(scene, p) {
+  const key = bodyKey(p);
+  if (scene.textures.exists(key)) return key;
+  const comet = p.type === 'comet';
+  const W = comet ? 256 : 200, H = comet ? 128 : 200;
+  const tex = scene.textures.createCanvas(key, W, H), c = tex.getContext(), h = snapHue(p.hue);
+  if (p.type === 'planet') drawPlanet(c, p, h); else if (p.type === 'star') drawStar(c, p, h); else drawComet(c, p, h);
+  tex.refresh();
+  return key;
+}
+function drawPlanet(c, p, h) {
+  const cx = 100, cy = 100, r = BASE_R[p.size];
+  const ring = (back) => {
+    const rx = r * 1.85, ry = r * 0.42, rot = -0.32, a0 = back ? Math.PI : 0, a1 = back ? Math.PI * 2 : Math.PI;
+    c.strokeStyle = `hsla(${h},35%,72%,0.9)`; c.lineWidth = r * 0.16;
+    c.beginPath(); c.ellipse(cx, cy, rx, ry, rot, a0, a1); c.stroke();
+    c.strokeStyle = `hsla(${h},30%,55%,0.75)`; c.lineWidth = r * 0.09;
+    c.beginPath(); c.ellipse(cx, cy, rx * 0.84, ry * 0.84, rot, a0, a1); c.stroke();
+  };
+  if (p.rings) ring(true);
+  const g = c.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
+  g.addColorStop(0, `hsl(${h},50%,76%)`); g.addColorStop(0.5, `hsl(${h},46%,48%)`); g.addColorStop(1, `hsl(${h},50%,16%)`);
+  c.fillStyle = g; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+  if (p.size === 'L' && !p.rings) { // газовые полосы
+    c.save(); c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip();
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = i % 2 ? `hsla(${h},45%,30%,0.35)` : `hsla(${h},50%,85%,0.22)`;
+      c.fillRect(cx - r, cy - r + (i + 0.3 + p.v * 0.1) * (2 * r / 6), 2 * r, r * 0.2);
+    }
+    c.restore();
+  }
+  if (p.rings) ring(false);
+  const ang = [0.5 + p.v * 0.9, 2.5 + p.v * 0.7, 4.3 + p.v * 0.5];
+  for (let i = 0; i < p.moons; i++) {
+    const d = Math.min(88, r * (p.rings ? 2.0 : 1.55) + i * 5), mx = cx + Math.cos(ang[i]) * d, my = cy + Math.sin(ang[i]) * d * 0.8;
+    const mg = c.createRadialGradient(mx - 1.5, my - 1.5, 0.5, mx, my, 5.5);
+    mg.addColorStop(0, '#f2f2f6'); mg.addColorStop(1, '#6b7088');
+    c.fillStyle = mg; c.beginPath(); c.arc(mx, my, 5, 0, Math.PI * 2); c.fill();
+  }
+}
+function drawStar(c, p, h) {
+  const cx = 100, cy = 100, r = BASE_R[p.size] * 0.8;
+  const halo = c.createRadialGradient(cx, cy, r * 0.2, cx, cy, 98);
+  halo.addColorStop(0, `hsla(${h},100%,72%,0.95)`); halo.addColorStop(r / 98, `hsla(${h},100%,62%,0.6)`);
+  halo.addColorStop(0.35, `hsla(${h},100%,58%,0.2)`); halo.addColorStop(1, `hsla(${h},100%,55%,0)`);
+  c.fillStyle = halo; c.fillRect(0, 0, 200, 200);
+  c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1.5; c.beginPath();
+  c.moveTo(cx - r * 2.6, cy); c.lineTo(cx + r * 2.6, cy); c.moveTo(cx, cy - r * 2.6); c.lineTo(cx, cy + r * 2.6); c.stroke();
+  const core = c.createRadialGradient(cx, cy, 0, cx, cy, r);
+  core.addColorStop(0, '#ffffff'); core.addColorStop(0.55, `hsl(${h},90%,85%)`); core.addColorStop(1, `hsl(${h},90%,62%)`);
+  c.fillStyle = core; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+}
+function drawComet(c, p, h) {
+  const hx = 212, hy = 64, r = COMET_R[p.size], L = p.tail === 'long' ? 190 : 100;
+  const tail = (wid, a0) => {
+    const g = c.createLinearGradient(hx, 0, hx - L, 0);
+    g.addColorStop(0, `hsla(${h},90%,68%,${a0})`); g.addColorStop(1, `hsla(${h},90%,60%,0)`);
+    c.fillStyle = g; c.beginPath();
+    c.moveTo(hx, hy - r * wid); c.lineTo(hx - L, hy - 1.5); c.lineTo(hx - L, hy + 1.5); c.lineTo(hx, hy + r * wid); c.closePath(); c.fill();
+  };
+  tail(1.7, 0.4); tail(0.9, 0.85);
+  const glow = c.createRadialGradient(hx, hy, 0, hx, hy, r * 2.2);
+  glow.addColorStop(0, `hsla(${h},100%,75%,0.8)`); glow.addColorStop(1, `hsla(${h},100%,60%,0)`);
+  c.fillStyle = glow; c.beginPath(); c.arc(hx, hy, r * 2.2, 0, Math.PI * 2); c.fill();
+  const core = c.createRadialGradient(hx - r * 0.3, hy - r * 0.3, 0, hx, hy, r);
+  core.addColorStop(0, '#ffffff'); core.addColorStop(1, `hsl(${h},80%,70%)`);
+  c.fillStyle = core; c.beginPath(); c.arc(hx, hy, r, 0, Math.PI * 2); c.fill();
+}
+
+/* =====================================================================
+   СЦЕНА
+   ===================================================================== */
+class GameScene extends Phaser.Scene {
+  constructor() { super('game'); }
+
+  /* ---------- создание ---------- */
+  create() {
+    window.__scene = this;
+    this.sfx = this.game.sfx || (this.game.sfx = new Sfx());
+    this.save = Store.load();
+    this.sfx.enabled = this.save.sound;
+    this.cameras.main.setZoom(CFG.RES).centerOn(CFG.W / 2, CFG.H / 2);
+
+    // состояние
+    this.bodies = []; this.parts = []; this.rings = []; this.overlays = [];
+    this.hyper = null; this.wave = null; this.waveStep = 0;
+    this.spawnT = 600; this.rareCounter = 0; this.rareFindPending = false; this.rareFindLeft = 0; this.rareArmed = false;
+    this.x2Left = 0; this.x2Sec = 0; this.pendingSectorJump = null;
+    this.sessionStart = performance.now(); this.lastInter = null; this.lastRewarded = null;
+    this.shownDust = this.save.dust; this.dustPulse = 0; this.hudDirty = true; this.saveT = 0;
+    this.firstBody = null; this.toastObj = null; this.chargeWasFull = this.save.charge >= CFG.chargeMax;
+
+    this.makeStaticTextures();
+    this.bg = this.add.image(0, 0, 'bg_' + this.save.theme).setOrigin(0).setDepth(-100);
+    this.starG = this.add.graphics().setDepth(-50);
+    this.initStars();
+    this.partG = this.add.graphics().setDepth(200).setBlendMode(Phaser.BlendModes.ADD);
+    this.fxG = this.add.graphics().setDepth(210);
+    this.flash = this.add.rectangle(CFG.W / 2, CFG.H / 2, CFG.W, CFG.H, 0xffffff, 0).setDepth(900);
+    this.hintG = this.add.graphics().setDepth(300);
+
+    this.buildHud();
+    this.applyTheme(this.save.theme);
+
+    // ввод
+    this.input.on('pointerdown', (ptr, over) => {
+      this.sfx.unlock();
+      if (this.overlays.length || over.length || !this.isActive()) return;
+      this.tapAt(ptr.worldX, ptr.worldY);
+    });
+    this.input.on('pointerup', () => this.sfx.unlock());
+
+    // пауза при потере фокуса вкладки + сохранение
+    this._vis = () => { if (document.hidden) { this.persist(); if (!this.overlays.length && !this.hyper) this.openPause(); } };
+    document.addEventListener('visibilitychange', this._vis);
+    this._blur = () => this.persist();
+    window.addEventListener('blur', this._blur);
+    this.events.once('shutdown', () => { document.removeEventListener('visibilitychange', this._vis); window.removeEventListener('blur', this._blur); });
+
+    if (this.cardsOpen() === 0) this.spawnFirst();
+    if (this.save.jumpProgress >= CFG.jumpBodies) this.time.delayedCall(300, () => this.checkJump());
+    this.selfTestBad = selfTest();
+    if (this.selfTestBad) console.warn('selfTest: классификатор расходится с генератором', this.selfTestBad);
+  }
+
+  makeStaticTextures() {
+    THEMES.forEach(t => {
+      [['bg_', CFG.W, CFG.H], ['thm_', 140, 84]].forEach(([pre, w, h]) => {
+        if (this.textures.exists(pre + t.id)) return;
+        const tex = this.textures.createCanvas(pre + t.id, w, h), c = tex.getContext();
+        const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, t.g[0]); g.addColorStop(1, t.g[1]);
+        c.fillStyle = g; c.fillRect(0, 0, w, h); tex.refresh();
+      });
+    });
+    if (!this.textures.exists('halo')) {
+      const tex = this.textures.createCanvas('halo', 160, 160), c = tex.getContext();
+      const g = c.createRadialGradient(80, 80, 20, 80, 80, 80);
+      g.addColorStop(0, 'rgba(255,255,255,0.7)'); g.addColorStop(0.5, 'rgba(255,255,255,0.25)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.fillRect(0, 0, 160, 160); tex.refresh();
+    }
+  }
+
+  /* ---------- вспомогательные ---------- */
+  txt(x, y, s, size, color, o) {
+    const t = this.add.text(x, y, s, Object.assign({ fontFamily: FONT, fontSize: size + 'px', color: color || '#ffffff', stroke: '#02040e', strokeThickness: 3 }, o || {}));
+    t.setResolution(CFG.RES); return t;
+  }
+  cardsOpen() { return Object.keys(this.save.species).length; }
+  persist() { Store.write(this.save); }
+  isActive() { return !this.overlays.length && !this.hyper; }
+  get theme() { return THEMES.find(t => t.id === this.save.theme); }
+  get sessionMs() { return performance.now() - this.sessionStart; }
+
+  /* ---------- кнопки и оверлеи ---------- */
+  canPress(layer) { return layer === 'hud' ? (!this.overlays.length && !this.hyper) : this.overlays[this.overlays.length - 1] === layer; }
+
+  button(layer, parent, x, y, w, h, label, cb, o) {
+    o = o || {};
+    const c = this.add.container(x, y);
+    const bg = this.add.graphics();
+    const t = this.txt(0, 0, label, o.size || 14, o.color).setOrigin(0.5).setAlign('center');
+    c.add([bg, t]);
+    c.bg = bg; c.label = t; c.w = w; c.h = h; c.enabled = true; c.o = o;
+    c.redraw = () => {
+      bg.clear(); bg.fillStyle(c.o.fill != null ? c.o.fill : 0x182046, c.enabled ? 0.92 : 0.5); bg.fillRoundedRect(-w / 2, -h / 2, w, h, 10);
+      bg.lineStyle(2, c.o.line != null ? c.o.line : 0x5b72e8, c.enabled ? 1 : 0.4); bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 10);
+      t.setAlpha(c.enabled ? 1 : 0.5);
+    };
+    c.setEnabled = (on) => { c.enabled = on; c.redraw(); };
+    c.setLabel = (s) => t.setText(s);
+    if (o.ad) {
+      const ab = this.add.graphics(); ab.fillStyle(0xffc94d, 1); ab.fillRoundedRect(w / 2 - 26, -h / 2 - 7, 28, 14, 5);
+      const at = this.txt(w / 2 - 12, -h / 2, 'AD', 10, '#2a1a00', { strokeThickness: 0, fontStyle: 'bold' }).setOrigin(0.5);
+      c.add([ab, at]); c.adBadge = [ab, at];
+    }
+    c.redraw();
+    c.setSize(w, h).setInteractive();
+    let pressed = false;
+    c.on('pointerdown', () => { pressed = true; c.setScale(0.96); });
+    c.on('pointerout', () => { pressed = false; c.setScale(1); });
+    c.on('pointerup', () => {
+      if (!pressed) return; pressed = false; c.setScale(1);
+      if (!c.enabled || !c.visible || !this.canPress(layer)) return;
+      cb();
+    });
+    if (parent) parent.add(c); else c.setDepth(o.depth || 500);
+    return c;
+  }
+
+  openOverlay(build, opaque) {
+    const ov = {};
+    ov.c = this.add.container(0, 0).setDepth(1000 + this.overlays.length * 10);
+    const dim = this.add.rectangle(CFG.W / 2, CFG.H / 2, CFG.W, CFG.H, 0x02040e, opaque ? 0.97 : 0.86).setInteractive();
+    ov.c.add(dim);
+    this.overlays.push(ov);
+    build(ov);
+    return ov;
+  }
+  closeOverlay(ov) {
+    const i = this.overlays.indexOf(ov); if (i < 0) return;
+    this.overlays.splice(i, 1); ov.c.setVisible(false);
+    this.time.delayedCall(0, () => ov.c.destroy());
+    if (ov.onClose) ov.onClose();
+    this.hudDirty = true;
+  }
+  panel(ov, x, y, w, h) {
+    const g = this.add.graphics();
+    g.fillStyle(0x0e1430, 0.97); g.fillRoundedRect(x - w / 2, y - h / 2, w, h, 16);
+    g.lineStyle(2, 0x5b72e8, 0.9); g.strokeRoundedRect(x - w / 2, y - h / 2, w, h, 16);
+    ov.c.add(g); return g;
+  }
+  put(ov, t) { ov.c.add(t); return t; }
+
+  /* ---------- HUD ---------- */
+  buildHud() {
+    const D = 500;
+    this.dustTxt = this.txt(CFG.W / 2, 26, '✦ ' + Math.round(this.save.dust), 24).setOrigin(0.5).setDepth(D);
+    this.btnPause = this.button('hud', null, 24, 26, 36, 34, 'II', () => this.openPause(), { size: 12 });
+    this.btnSound = this.button('hud', null, 66, 26, 36, 34, '♪', () => this.toggleSound(), { size: 18 });
+    this.btnThemes = this.button('hud', null, 322, 26, 64, 34, 'Темы', () => this.openThemes(), { size: 14 });
+    this.jumpG = this.add.graphics().setDepth(D);
+    this.jumpTxt = this.txt(CFG.W / 2, 78, '', 12, '#c9d4ff').setOrigin(0.5).setDepth(D);
+    this.btnDev = this.button('hud', null, 332, 66, 40, 20, 'dev', () => this.openDev(), { size: 11, fill: 0x101426, line: 0x39406a });
+
+    // атлас
+    this.btnAtlas = this.button('hud', null, 66, 598, 100, 46, 'Атлас', () => this.openAtlas(), { size: 14 });
+    this.atlasDot = this.add.circle(48 + 100 / 2 + 10, 598 - 23, 6, 0xff4d6d).setDepth(D + 1);
+    // сверхновая
+    this.snBtn = this.add.container(CFG.W / 2, 596).setDepth(D);
+    this.snG = this.add.graphics();
+    this.snTxt = this.txt(0, -2, '✦', 24, '#ffffff').setOrigin(0.5);
+    const adg = this.add.graphics(); adg.fillStyle(0xffc94d, 1); adg.fillRoundedRect(8, -38, 28, 14, 5);
+    this.snAd = this.add.container(0, 0, [adg, this.txt(22, -31, 'AD', 10, '#2a1a00', { strokeThickness: 0, fontStyle: 'bold' }).setOrigin(0.5)]);
+    this.snBtn.add([this.snG, this.snTxt, this.snAd]);
+    this.snBtn.setSize(66, 66).setInteractive();
+    this.snBtn.on('pointerup', () => { if (this.canPress('hud') && this.snBtn.visible) this.onSupernova(); });
+    // ×2
+    this.btnX2 = this.button('hud', null, 294, 598, 100, 46, '×2 пыли', () => this.onX2(), { size: 14, ad: true });
+  }
+
+  refreshHud() {
+    this.hudDirty = false;
+    const s = this.save, N = CFG.jumpBodies, sec = CFG.sectors.find(x => x.id === s.sector);
+    // полоска прыжка
+    const g = this.jumpG; g.clear();
+    g.fillStyle(0x0b0f26, 0.85); g.fillRoundedRect(70, 60, 220, 10, 5);
+    const f = clamp(s.jumpProgress / N, 0, 1);
+    if (f > 0) { g.fillStyle(mixInt(this.theme.tint, 0xffffff, 0.35), 1); g.fillRoundedRect(70, 60, Math.max(10, 220 * f), 10, 5); }
+    g.lineStyle(1.5, 0x5b72e8, 0.9); g.strokeRoundedRect(70, 60, 220, 10, 5);
+    this.jumpTxt.setText(`${sec.name} · до прыжка ${s.jumpProgress}/${N}`);
+    // заряд сверхновой
+    const full = s.charge >= CFG.chargeMax, sg = this.snG; sg.clear();
+    sg.fillStyle(0x10162f, 0.95); sg.fillCircle(0, 0, 31);
+    sg.lineStyle(5, 0x2b3566, 1); sg.strokeCircle(0, 0, 27);
+    const fr = clamp(s.charge / CFG.chargeMax, 0, 1);
+    if (fr > 0) { sg.lineStyle(5, full ? 0xffd36b : 0x7f9bff, 1); sg.beginPath(); sg.arc(0, 0, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fr, false); sg.strokePath(); }
+    this.snTxt.setColor(full ? '#ffe9a0' : '#7f8fc9');
+    this.snAd.setVisible(full && CFG.ads.available);
+    this.snBtn.setVisible(CFG.ads.available);
+    // ×2
+    if (this.x2Left > 0) {
+      this.btnX2.setLabel('×2  ' + fmtTime(this.x2Left)); this.btnX2.setEnabled(false);
+      this.btnX2.adBadge.forEach(o => o.setVisible(false)); this.btnX2.setVisible(true);
+    } else {
+      this.btnX2.setLabel('×2 пыли'); this.btnX2.setEnabled(true);
+      this.btnX2.adBadge.forEach(o => o.setVisible(true)); this.btnX2.setVisible(CFG.ads.available);
+    }
+    // атлас
+    const cards = this.cardsOpen();
+    this.btnAtlas.setVisible(cards > 0);
+    this.btnAtlas.setLabel(`Атлас  ${cards}/${SPECIES.length}`);
+    const canBuy = CFG.sectors.some(x => !s.sectors.includes(x.id) && s.dust >= x.cost);
+    this.atlasDot.setVisible(cards > 0 && (cards > (s.flags.seen || 0) || canBuy));
+    this.btnSound.setLabel(s.sound ? '♪' : '×');
+  }
+
+  updateHud(dt, time) {
+    const s = this.save;
+    if (this.shownDust !== s.dust) {
+      const d = s.dust - this.shownDust;
+      this.shownDust = Math.abs(d) < 1 ? s.dust : this.shownDust + d * Math.min(1, dt / 140);
+      this.dustTxt.setText('✦ ' + Math.round(this.shownDust));
+    }
+    this.dustPulse = Math.max(0, this.dustPulse - dt / 220);
+    this.dustTxt.setScale(1 + 0.18 * this.dustPulse);
+    const sec = Math.ceil(this.x2Left / 1000);
+    if (sec !== this.x2Sec) { this.x2Sec = sec; this.hudDirty = true; }
+    if (this.hudDirty) this.refreshHud();
+    const full = s.charge >= CFG.chargeMax;
+    this.snBtn.setScale(full ? 1 + 0.07 * Math.sin(time / 170) : 1);
+    const pulseAtlas = this.cardsOpen() > 0 && !s.flags.atlas;
+    this.btnAtlas.setScale(pulseAtlas ? 1 + 0.06 * Math.sin(time / 200) : 1);
+  }
+
+  toast(text, color) {
+    if (this.toastObj) this.toastObj.destroy();
+    const t = this.txt(CFG.W / 2, 112, text, 16, color || '#ffffff', { backgroundColor: 'rgba(8,12,34,0.8)', padding: { x: 12, y: 6 } }).setOrigin(0.5).setDepth(600).setAlpha(0);
+    this.toastObj = t;
+    this.tweens.add({ targets: t, alpha: 1, duration: 150, yoyo: true, hold: 1700, onComplete: () => { if (this.toastObj === t) this.toastObj = null; t.destroy(); } });
+  }
+
+  /* ---------- тема ---------- */
+  applyTheme(id) {
+    this.save.theme = id; this.bg.setTexture('bg_' + id);
+    this.starColor = mixInt(this.theme.tint, 0xffffff, 0.45);
+    this.sfx.aggr = this.theme.aggr; this.sfx.applyLevels();
+  }
+
+  /* ---------- звёздный фон (3 слоя, параллакс от точки схода) ---------- */
+  initStars() {
+    this.LAYERS = [{ n: 40, sp: 12, sz: 1.0, a: 0.5 }, { n: 28, sp: 30, sz: 1.6, a: 0.7 }, { n: 16, sp: 70, sz: 2.4, a: 0.95 }];
+    this.stars = [];
+    this.LAYERS.forEach((L, li) => { for (let i = 0; i < L.n; i++) this.stars.push({ a: rr(0, Math.PI * 2), d: rr(0, 430), l: li }); });
+  }
+  updateStars(dt, boost) {
+    const g = this.starG; g.clear();
+    for (const s of this.stars) {
+      const L = this.LAYERS[s.l];
+      s.d += L.sp * (0.25 + s.d / 160) * boost * dt / 1000;
+      if (s.d > 460) { s.d = rr(0, 12); s.a = rr(0, Math.PI * 2); }
+      const cos = Math.cos(s.a), sin = Math.sin(s.a);
+      const x = CFG.vp.x + cos * s.d, y = CFG.vp.y + sin * s.d * 1.1;
+      const al = Math.min(1, s.d / 60) * L.a, sz = L.sz * (0.5 + s.d / 300);
+      if (boost > 4) {
+        const len = Math.min(110, (boost - 1) * 2.2 * (s.d / 90 + 0.3) * (L.sp / 30));
+        g.lineStyle(sz, this.starColor, al); g.lineBetween(x, y, x - cos * len, y - sin * len * 1.1);
+      } else { g.fillStyle(this.starColor, al); g.fillCircle(x, y, sz); }
+    }
+  }
+
+  /* ---------- спавн и тела ---------- */
+  spawnFirst() {
+    const sp = SPECIES.find(s => s.id === 'p_rock');
+    const p = { type: 'planet', hue: 28, size: 'M', rings: 0, moons: 1, tail: null, v: 0 };
+    this.firstBody = this.addBody(sp, p, { first: true });
+    this.hintTxt = this.txt(CFG.W / 2, 410, 'Тапни по планете', 16, '#ffe9a0').setOrigin(0.5).setDepth(300);
+  }
+
+  pickSpecies() {
+    const pool = SPECIES.filter(s => s.sector <= this.save.sector);
+    const rares = pool.filter(s => s.rare), commons = pool.filter(s => !s.rare);
+    const unopened = rares.filter(s => !this.save.species[s.id]);
+    if (this.rareFindPending) { // «Редкая находка»
+      this.rareFindPending = false;
+      if (unopened.length) { this.rareCounter = 0; return pick(unopened); }
+    }
+    if (rares.length) {
+      let rare = false, pity = false;
+      if (this.rareCounter >= CFG.rarePity) { rare = true; pity = true; }
+      else if (Math.random() < CFG.rareChance) rare = true;
+      if (rare) { this.rareCounter = 0; return pick(pity && unopened.length ? unopened : rares); }
+      this.rareCounter++;
+    }
+    return pick(commons);
+  }
+
+  spawnBody() {
+    if (this.bodies.length >= CFG.maxBodies) return;
+    const sp = this.pickSpecies();
+    this.addBody(sp, genParams(sp), {});
+  }
+
+  addBody(sp, p, o) {
+    const key = ensureBodyTexture(this, p);
+    const spr = this.add.image(0, 0, key);
+    if (p.type === 'comet') spr.setOrigin(212 / 256, 0.5);
+    let halo = null;
+    if (sp.rare) halo = this.add.image(0, 0, 'halo').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd36b);
+    const a = rr(0, Math.PI * 2);
+    const b = { sp, p, spr, halo, rare: sp.rare, age: 0, life: rr(CFG.lifeMinMs, CFG.lifeMaxMs), z: 0, x: 0, y: 0, s: 1,
+      dx: Math.cos(a), dy: Math.sin(a) * 0.95, ox: CFG.vp.x + rr(-14, 14), oy: CFG.vp.y + rr(-14, 14), first: !!o.first };
+    if (b.first) { b.ox = CFG.W / 2; b.oy = 330; b.dx = b.dy = 0; }
+    this.bodies.push(b);
+    this.placeBody(b, 0);
+    return b;
+  }
+
+  placeBody(b, time) {
+    let x, y, s, alpha = 1;
+    if (b.first) {
+      const e = 1 - Math.pow(1 - Math.min(1, b.age / 900), 3);
+      s = 0.5 + (CFG.firstBodyScale - 0.5) * e; x = b.ox; y = b.oy + Math.sin(b.age / 500) * 4; b.z = 0.6; alpha = Math.min(1, b.age / 300);
+    } else {
+      b.z = b.age / b.life;
+      const f = Math.pow(b.z, CFG.depthPow);
+      x = b.ox + b.dx * CFG.flightRadius * f; y = b.oy + b.dy * CFG.flightRadius * f;
+      s = CFG.scaleMin + (CFG.scaleMax - CFG.scaleMin) * Math.pow(b.z, CFG.scalePow);
+      alpha = Math.min(1, b.z / 0.06) * (b.z > 0.9 ? 1 - (b.z - 0.9) / 0.1 : 1);
+    }
+    b.x = x; b.y = y; b.s = s;
+    b.spr.setPosition(x, y).setScale(s).setAlpha(alpha).setDepth(10 + b.z * 100);
+    if (b.p.type === 'comet') b.spr.setRotation(Math.atan2(b.dy, b.dx));
+    if (b.halo) b.halo.setPosition(x, y).setScale(s * (1.15 + 0.12 * Math.sin(b.age / 160))).setAlpha(alpha * 0.9).setDepth(9 + b.z * 100);
+  }
+
+  hitRadius(b) {
+    const vis = b.p.type === 'comet' ? COMET_R[b.p.size] * 1.3 : BASE_R[b.p.size] * (b.p.rings ? 1.25 : 1);
+    return Math.max(vis * b.s, CFG.minHitPx / 2);
+  }
+
+  removeBody(b) {
+    const i = this.bodies.indexOf(b); if (i >= 0) this.bodies.splice(i, 1);
+    b.spr.destroy(); if (b.halo) b.halo.destroy();
+  }
+
+  tapAt(x, y) {
+    let best = null;
+    for (const b of this.bodies) {
+      if (Math.hypot(b.x - x, b.y - y) <= this.hitRadius(b) && (!best || b.z > best.z)) best = b;
+    }
+    if (best) this.popBody(best, {}); // тап мимо ничего не делает
+  }
+
+  /* ---------- лопание ---------- */
+  popBody(b, o) {
+    const s = this.save, sp = b.sp, type = b.p.type;
+    const x = b.x, y = b.y;
+    // скопировать для эффекта до удаления
+    const snap = { x, y, s: b.s, key: b.spr.texture.key, rot: b.spr.rotation, type, p: b.p, rare: b.rare, ox: b.spr.originX };
+    this.removeBody(b);
+
+    const wasFirstCard = !s.species[sp.id];
+    s.species[sp.id] = (s.species[sp.id] || 0) + 1;
+    const base = CFG.dust[type], rareK = b.rare ? CFG.rareMult : 1;
+    const gain = base * rareK * (this.x2Left > 0 ? CFG.x2Mult : 1);
+    s.dust += gain;
+    s.charge = Math.min(CFG.chargeMax, s.charge + base * (CFG.chargeIncludesRare ? rareK : 1));
+    if (s.charge >= CFG.chargeMax && !this.chargeWasFull) { this.chargeWasFull = true; this.sfx.ding(); }
+    s.jumpProgress = Math.min(CFG.jumpBodies, s.jumpProgress + 1);
+
+    if (wasFirstCard) {
+      s.dust += CFG.cardBonus;
+      this.toast(`Новое: ${sp.name}${sp.rare ? ' ★' : ''}  +${CFG.cardBonus} ✦`, sp.rare ? '#ffd36b' : '#ffffff');
+      this.persist();
+    }
+    if (b.first || b === this.firstBody) {
+      this.firstBody = null; s.flags.finger = true;
+      if (this.hintTxt) { this.hintTxt.destroy(); this.hintTxt = null; }
+      this.hintG.clear(); this.spawnT = 700;
+    }
+    if (s.charge < CFG.chargeMax) this.chargeWasFull = false;
+
+    this.popFx(snap, gain, o);
+    this.sfx.tone(type, b.rare, o.wave ? { step: this.waveStep++, force: true } : {});
+    this.hudDirty = true;
+    if (!o.wave) this.time.delayedCall(CFG.jumpDelayAfterPopMs, () => this.checkJump());
+  }
+
+  popFx(n, gain, o) {
+    // «призрак» — быстрое раздувание
+    const ghost = this.add.image(n.x, n.y, n.key).setScale(n.s).setRotation(n.rot).setDepth(150).setOrigin(n.ox, 0.5);
+    if (n.p.type === 'comet') ghost.setOrigin(212 / 256, 0.5);
+    this.tweens.add({ targets: ghost, scale: n.s * 1.4, alpha: 0, duration: 170, onComplete: () => ghost.destroy() });
+    // частицы
+    const col = mixInt(hslToInt(n.p.hue, 0.85, 0.62), this.theme.tint, 0.4);
+    const cnt = Math.round({ comet: 18, star: 26, planet: 34 }[n.type] * (n.rare ? 1.7 : 1));
+    for (let i = 0; i < cnt; i++) {
+      const a = rr(0, Math.PI * 2), v = rr(50, 230) * (n.rare ? 1.25 : 1);
+      this.emit(n.x, n.y, Math.cos(a) * v, Math.sin(a) * v, rr(450, 950), rr(1.5, 3.6), i % 3 ? col : 0xffffff, false);
+    }
+    const motes = Math.min(7, 2 + gain);
+    for (let i = 0; i < motes; i++) {
+      const a = rr(0, Math.PI * 2), v = rr(60, 130);
+      this.emit(n.x, n.y, Math.cos(a) * v, Math.sin(a) * v, 1700, 2.6, 0xffe9a0, true);
+    }
+    // ударная волна (у планеты крупнее)
+    const big = n.type === 'planet' ? 1.5 : 1;
+    this.rings.push({ x: n.x, y: n.y, t: 0, dur: n.type === 'planet' ? 520 : 340, max: (40 + n.s * 55) * big * (n.rare ? 1.4 : 1), color: col, w: n.type === 'planet' ? 4 : 2 });
+    if (n.type === 'planet' || n.rare) this.cameras.main.shake(80, 0.0025);
+    // «+N»
+    const t = this.txt(n.x, n.y - 10, '+' + gain, n.rare ? 20 : 16, n.rare ? '#ffd36b' : (this.x2Left > 0 ? '#9dffb0' : '#ffffff')).setOrigin(0.5).setDepth(300);
+    this.tweens.add({ targets: t, y: t.y - 42, alpha: 0, duration: 750, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  }
+
+  emit(x, y, vx, vy, life, size, color, seek) {
+    if (this.parts.length >= CFG.maxParticles) return;
+    this.parts.push({ x, y, vx, vy, life, max: life, size, color, seek });
+  }
+
+  updateParticles(dt) {
+    const g = this.partG; g.clear(); const s = dt / 1000, T = CFG.dustTarget;
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i]; p.life -= dt;
+      if (p.life <= 0) { this.parts.splice(i, 1); continue; }
+      if (p.seek) {
+        const dx = T.x - p.x, dy = T.y - p.y, d = Math.hypot(dx, dy) || 1;
+        if (p.max - p.life > 250) {
+          if (d < 12) { this.parts.splice(i, 1); this.dustPulse = 1; continue; }
+          const k = Math.min(1, s * 9); p.vx += (dx / d * 420 - p.vx) * k; p.vy += (dy / d * 420 - p.vy) * k;
+        } else { p.vx *= 1 - 2 * s; p.vy *= 1 - 2 * s; }
+        p.x += p.vx * s; p.y += p.vy * s;
+        g.fillStyle(p.color, 1); g.fillCircle(p.x, p.y, p.size);
+      } else {
+        p.vx *= 1 - 2.2 * s; p.vy *= 1 - 2.2 * s; p.x += p.vx * s; p.y += p.vy * s;
+        const al = p.life / p.max; g.fillStyle(p.color, al); g.fillCircle(p.x, p.y, p.size * (0.4 + 0.6 * al));
+      }
+    }
+  }
+
+  updateFx(dt) {
+    const g = this.fxG; g.clear();
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i]; r.t += dt; const p = r.t / r.dur;
+      if (p >= 1) { this.rings.splice(i, 1); continue; }
+      const e = 1 - Math.pow(1 - p, 3);
+      g.lineStyle(r.w * (1 - p) + 0.5, r.color, 1 - p); g.strokeCircle(r.x, r.y, r.max * e);
+    }
+    // подсказка-палец на первой планете
+    this.hintG.clear();
+    if (this.firstBody) {
+      const b = this.firstBody, t = this.time.now / 1000;
+      this.hintG.lineStyle(3, 0xffe9a0, 0.5 + 0.4 * Math.sin(t * 5)); this.hintG.strokeCircle(b.x, b.y, 56 + 6 * Math.sin(t * 5));
+      this.hintG.fillStyle(0xffffff, 0.9); this.hintG.fillCircle(b.x + 10, b.y + 26 + 6 * Math.abs(Math.sin(t * 5)), 7);
+    }
+  }
+
+  /* ---------- главный цикл ---------- */
+  update(time, delta) {
+    const dt = Math.min(delta, 50);
+    this.saveT += delta; if (this.saveT >= 30000) { this.saveT = 0; this.persist(); }
+    const active = this.isActive();
+    let boost = active ? 1 : 0;
+    if (this.hyper) {
+      const p = clamp(this.hyper.t / CFG.jumpAnimMs, 0, 1);
+      boost = 1 + 55 * Math.pow(Math.sin(Math.PI * p), 2);
+      this.updateHyper(dt);
+    } else if (active) this.updateGame(dt);
+    this.updateStars(dt, boost);
+    this.updateParticles(delta); this.updateFx(dt); this.updateHud(dt, time);
+  }
+
+  updateGame(dt) {
+    if (this.x2Left > 0) this.x2Left = Math.max(0, this.x2Left - dt);   // ×2 тикает только в игре
+    if (this.rareFindPending) { this.rareFindLeft -= dt; if (this.rareFindLeft <= 0) this.rareFindPending = false; }
+    for (let i = this.bodies.length - 1; i >= 0; i--) {
+      const b = this.bodies[i]; b.age += dt;
+      if (!b.first && b.age >= b.life) { this.removeBody(b); continue; }   // уплыло за край — ничего не теряется
+      this.placeBody(b);
+    }
+    if (this.wave) this.updateWave(dt);
+    else if (!this.firstBody) {
+      this.spawnT -= dt;
+      if (this.spawnT <= 0) { this.spawnBody(); this.spawnT = rr(CFG.spawnMinMs, CFG.spawnMaxMs); }
+    }
+  }
+
+  /* ---------- сверхновая ---------- */
+  onSupernova() {
+    if (this.save.charge < CFG.chargeMax) { this.tweens.add({ targets: this.snBtn, x: this.snBtn.x + 4, duration: 50, yoyo: true, repeat: 2 }); return; }
+    this.showRewarded('Сверхновая', () => this.startWave());
+  }
+  startWave() {
+    this.save.charge = 0; this.chargeWasFull = false; this.hudDirty = true;
+    const list = [...this.bodies].sort((a, b) => Math.hypot(a.x - 180, a.y - 320) - Math.hypot(b.x - 180, b.y - 320));
+    this.waveStep = 0;
+    this.rings.push({ x: 180, y: 320, t: 0, dur: Math.max(500, list.length * CFG.supernovaStepMs + 300), max: 460, color: 0xffffff, w: 6 });
+    if (!list.length) return;
+    this.wave = { list, i: 0, t: 0 };   // спавн на время волны остановлен (см. updateGame)
+  }
+  updateWave(dt) {
+    const w = this.wave; w.t += dt;
+    while (w.i < w.list.length && w.t >= w.i * CFG.supernovaStepMs) {
+      const b = w.list[w.i++]; if (this.bodies.includes(b)) this.popBody(b, { wave: true });
+    }
+    if (w.i >= w.list.length) { this.wave = null; this.spawnT = 600; this.time.delayedCall(600, () => this.checkJump()); }
+  }
+
+  /* ---------- ×2 ---------- */
+  onX2() { if (this.x2Left > 0) return; this.showRewarded('×2 пыли на 3 минуты', () => { this.x2Left = CFG.x2DurationMs; this.hudDirty = true; this.toast('×2 пыли на 3 минуты'); }); }
+
+  /* ---------- прыжок ---------- */
+  nextSector() {
+    const open = [...this.save.sectors].sort((a, b) => a - b);
+    const nxt = open.find(s => s > this.save.sector);
+    return nxt !== undefined ? nxt : open[0];
+  }
+  checkJump() {
+    if (this.save.jumpProgress < CFG.jumpBodies || this.wave || this.hyper || this.overlays.length) return;
+    this.openJumpOverlay();
+  }
+  rareFindAvailable(target) { return SPECIES.some(s => s.rare && s.sector <= target && !this.save.species[s.id]); }
+  interstitialBlock() {
+    const A = CFG.ads, now = performance.now();
+    if (this.sessionMs < A.interMinSessionMs) return `до окна ещё ${Math.ceil((A.interMinSessionMs - this.sessionMs) / 1000)} с от старта`;
+    if (this.lastInter != null && now - this.lastInter < A.interCooldownMs) return `кулдаун ещё ${Math.ceil((A.interCooldownMs - (now - this.lastInter)) / 1000)} с`;
+    if (this.lastRewarded != null && now - this.lastRewarded < A.afterRewardedMs) return `после rewarded ещё ${Math.ceil((A.afterRewardedMs - (now - this.lastRewarded)) / 1000)} с`;
+    return null;
+  }
+  openJumpOverlay() {
+    const target = this.nextSector(), sec = CFG.sectors.find(x => x.id === target);
+    const rareBtn = CFG.ads.available && this.rareFindAvailable(target);
+    const H = rareBtn ? 340 : 270, top = 320 - H / 2;
+    this.openOverlay(ov => {
+      this.panel(ov, 180, 320, 316, H);
+      this.put(ov, this.txt(180, top + 34, `Прыжок в сектор ${target}`, 22)).setOrigin(0.5);
+      this.put(ov, this.txt(180, top + 66, target === this.save.sector ? sec.name + ' · других секторов пока нет' : sec.name, 15, '#9fb4ff')).setOrigin(0.5);
+      let y = top + 122;
+      if (rareBtn) {
+        const rb = this.button(ov, ov.c, 180, y, 250, 46, 'Редкая находка', () => {
+          this.showRewarded('Редкая находка', () => {
+            this.rareArmed = true; rb.destroy();
+            this.put(ov, this.txt(180, y, '✓ Редкая находка включена', 15, '#ffd36b')).setOrigin(0.5);
+          });
+        }, { ad: true, size: 16, fill: 0x3a2c0c, line: 0xffc94d });
+        y += 64;
+      }
+      this.button(ov, ov.c, 180, y, 250, 52, 'Лететь', () => {
+        this.closeOverlay(ov);
+        const go = () => this.startHyper(target, { resetBar: true });
+        if (!this.interstitialBlock()) this.showInterstitial(go); else go();
+      }, { size: 20, fill: 0x1d3a7a });
+      const reason = this.interstitialBlock();
+      this.put(ov, this.txt(180, y + 44, reason ? `interstitial: пропуск — ${reason}` : 'interstitial: будет показан', 12, '#7f8fc9', { wordWrap: { width: 280 }, align: 'center' })).setOrigin(0.5, 0);
+    });
+  }
+  startHyper(target, o) {
+    this.hyper = { t: 0, target, resetBar: o.resetBar };
+    this.wave = null;
+    this.bodies.splice(0).forEach(b => {
+      this.tweens.add({ targets: [b.spr, b.halo].filter(Boolean), alpha: 0, duration: 250, onComplete: () => { b.spr.destroy(); if (b.halo) b.halo.destroy(); } });
+    });
+    this.firstBody = null;
+    this.sfx.whoosh(CFG.jumpAnimMs / 1000);
+  }
+  updateHyper(dt) {
+    const h = this.hyper; h.t += dt;
+    if (h.t < CFG.jumpAnimMs) return;
+    this.hyper = null;
+    this.save.sector = h.target;
+    if (h.resetBar) this.save.jumpProgress = 0;
+    this.rareFindPending = this.rareArmed; this.rareFindLeft = CFG.rareFindWindowMs; this.rareArmed = false;
+    this.spawnT = 300; this.rareCounter = 0;
+    this.flash.setAlpha(0.85); this.tweens.add({ targets: this.flash, alpha: 0, duration: 400 });
+    this.toast('Сектор ' + h.target + ': ' + CFG.sectors.find(x => x.id === h.target).name);
+    this.hudDirty = true; this.persist();
+  }
+
+  /* ---------- реклама (заглушки) ---------- */
+  setAdMute(on) { this.sfx.adMute = on; this.sfx.applyLevels(); }
+  showRewarded(label, onReward) {
+    if (!CFG.ads.available) return;
+    this.setAdMute(true);
+    const ov = this.openOverlay(ov => {
+      this.panel(ov, 180, 320, 300, 250);
+      this.put(ov, this.txt(180, 235, 'REWARDED · заглушка', 13, '#ffc94d')).setOrigin(0.5);
+      this.put(ov, this.txt(180, 275, label, 20, '#ffffff', { wordWrap: { width: 270 }, align: 'center' })).setOrigin(0.5);
+      this.put(ov, this.txt(180, 305, 'Игра на паузе, звук выключен', 12, '#7f8fc9')).setOrigin(0.5);
+      const done = (ok) => { this.setAdMute(false); this.closeOverlay(ov); if (ok) { this.lastRewarded = performance.now(); onReward(); } };
+      this.button(ov, ov.c, 180, 350, 250, 46, 'Досмотрел → награда', () => done(true), { size: 15, fill: 0x1d4a2a, line: 0x58d68d });
+      this.button(ov, ov.c, 180, 404, 250, 40, 'Закрыть (отказ)', () => done(false), { size: 14 });
+    });
+  }
+  showInterstitial(done) {
+    this.setAdMute(true);
+    this.openOverlay(ov => {
+      this.panel(ov, 180, 320, 300, 230);
+      this.put(ov, this.txt(180, 250, 'Здесь interstitial', 22)).setOrigin(0.5);
+      this.put(ov, this.txt(180, 284, 'Заглушка · между секторами', 12, '#7f8fc9')).setOrigin(0.5);
+      let left = CFG.ads.interstitialStubSec;
+      const b = this.button(ov, ov.c, 180, 350, 220, 46, `Закрыть (${left})`, () => {
+        this.setAdMute(false); this.lastInter = performance.now(); this.closeOverlay(ov); done();
+      }, { size: 16 });
+      b.setEnabled(false);
+      const ev = this.time.addEvent({ delay: 1000, repeat: left - 1, callback: () => {
+        left--; if (!b.scene) return; if (left > 0) b.setLabel(`Закрыть (${left})`); else { b.setLabel('Закрыть'); b.setEnabled(true); }
+      } });
+      ov.onClose = () => ev.remove();
+    });
+  }
+
+  /* ---------- пауза / звук ---------- */
+  toggleSound() {
+    this.save.sound = !this.save.sound; this.sfx.enabled = this.save.sound; this.sfx.applyLevels();
+    this.hudDirty = true; this.persist(); this.sfx.unlock();
+  }
+  openPause() {
+    this.persist();
+    this.openOverlay(ov => {
+      this.panel(ov, 180, 320, 280, 250);
+      this.put(ov, this.txt(180, 250, 'Пауза', 24)).setOrigin(0.5);
+      this.button(ov, ov.c, 180, 310, 220, 46, 'Продолжить', () => this.closeOverlay(ov), { size: 17, fill: 0x1d3a7a });
+      const sb = this.button(ov, ov.c, 180, 370, 220, 42, '', () => { this.toggleSound(); sb.setLabel(this.save.sound ? 'Звук: вкл' : 'Звук: выкл'); }, { size: 15 });
+      sb.setLabel(this.save.sound ? 'Звук: вкл' : 'Звук: выкл');
+    });
+  }
+
+  /* ---------- атлас ---------- */
+  openAtlas() {
+    this.save.flags.atlas = true; this.save.flags.seen = this.cardsOpen(); this.persist();
+    this.openOverlay(ov => {
+      ov.tab = 'cards';
+      this.put(ov, this.txt(20, 34, 'Атлас', 22)).setOrigin(0, 0.5);
+      ov.cnt = this.put(ov, this.txt(110, 36, '', 14, '#9fb4ff')).setOrigin(0, 0.5);
+      ov.dust = this.put(ov, this.txt(340, 34, '', 18, '#ffe9a0')).setOrigin(1, 0.5);
+      const render = () => {
+        if (ov.content) ov.content.destroy();
+        ov.content = this.add.container(0, 0); ov.c.add(ov.content);
+        ov.cnt.setText(`${this.cardsOpen()}/${SPECIES.length}`); ov.dust.setText('✦ ' + this.save.dust);
+        [[ov.tabCards, 'cards'], [ov.tabSec, 'sectors']].forEach(([b, k]) => { b.o.fill = ov.tab === k ? 0x2a3f9a : 0x0f1430; b.o.line = ov.tab === k ? 0x9fb4ff : 0x2a3260; b.redraw(); });
+        if (ov.tab === 'cards') this.renderCards(ov); else this.renderSectors(ov, render);
+      };
+      ov.tabCards = this.button(ov, ov.c, 100, 76, 150, 34, 'Карточки', () => { ov.tab = 'cards'; render(); }, { size: 15 });
+      ov.tabSec = this.button(ov, ov.c, 260, 76, 150, 34, 'Сектора', () => { ov.tab = 'sectors'; render(); }, { size: 15 });
+      this.button(ov, ov.c, 180, 604, 200, 40, 'Закрыть', () => this.closeOverlay(ov), { size: 16 });
+      ov.onClose = () => {
+        this.persist();
+        if (this.pendingSectorJump != null) { const t = this.pendingSectorJump; this.pendingSectorJump = null; this.startHyper(t, { resetBar: false }); }
+      };
+      render();
+    }, true);
+  }
+  renderCards(ov) {
+    SPECIES.forEach((sp, i) => {
+      const col = i % 3, row = Math.floor(i / 3), cx = 70 + col * 110, cy = 154 + row * 114;
+      const cnt = this.save.species[sp.id] || 0, open = cnt > 0;
+      const g = this.add.graphics();
+      g.fillStyle(open ? 0x18214a : 0x0f1430, 1); g.fillRoundedRect(cx - 52, cy - 54, 104, 108, 10);
+      g.lineStyle(2, sp.rare ? 0xffd36b : (open ? 0x5b72e8 : 0x2a3260), 1); g.strokeRoundedRect(cx - 52, cy - 54, 104, 108, 10);
+      const img = this.add.image(cx, cy - 12, ensureBodyTexture(this, sampleParams(sp))).setScale(sp.type === 'comet' ? 0.36 : 0.42);
+      if (!open) img.setTintFill(0x2c3460);
+      const nm = this.txt(cx, cy + 50, open ? sp.name : '???', 12, open ? '#ffffff' : '#5b6aa8', { wordWrap: { width: 98 }, align: 'center', strokeThickness: 2 }).setOrigin(0.5, 1);
+      const top = this.txt(cx - 47, cy - 50, open ? `×${cnt}` : `сектор ${sp.sector}`, 11, '#8da0ff', { strokeThickness: 2 });
+      ov.content.add([g, img, nm, top]);
+      if (!open) ov.content.add(this.txt(cx, cy - 12, '?', 30, '#5b6aa8').setOrigin(0.5));
+      if (sp.rare) ov.content.add(this.txt(cx + 42, cy - 44, '★', 14, '#ffd36b').setOrigin(0.5));
+    });
+  }
+  renderSectors(ov, rerender) {
+    CFG.sectors.forEach((sc, i) => {
+      const cy = 176 + i * 128, open = this.save.sectors.includes(sc.id), cur = this.save.sector === sc.id;
+      const g = this.add.graphics();
+      g.fillStyle(open ? 0x18214a : 0x0f1430, 1); g.fillRoundedRect(20, cy - 56, 320, 112, 12);
+      g.lineStyle(2, cur ? 0x7fffd4 : (open ? 0x5b72e8 : 0x2a3260), 1); g.strokeRoundedRect(20, cy - 56, 320, 112, 12);
+      const fresh = SPECIES.filter(s => s.sector === sc.id), rares = fresh.filter(s => s.rare).length;
+      ov.content.add([g,
+        this.txt(36, cy - 40, `${sc.id}. ${sc.name}`, 19).setOrigin(0, 0),
+        this.txt(36, cy - 12, `Новые виды: ${fresh.length}${rares ? `  (★ ${rares})` : ''}`, 13, '#9fb4ff').setOrigin(0, 0),
+        this.txt(36, cy + 14, cur ? 'Текущий' : (open ? 'Открыт' : `Закрыт · ${sc.cost} ✦`), 14, cur ? '#7fffd4' : '#c9d4ff').setOrigin(0, 0)]);
+      if (!open) {
+        const can = this.save.dust >= sc.cost;
+        const b = this.button(ov, ov.content, 262, cy + 22, 130, 40, `Купить за ${sc.cost}`, () => {
+          if (this.save.dust < sc.cost) return;
+          this.save.dust -= sc.cost; this.save.sectors.push(sc.id); this.pendingSectorJump = sc.id;
+          this.shownDust = this.save.dust; this.dustTxt.setText('✦ ' + this.save.dust);
+          this.persist(); this.hudDirty = true; this.toast('Сектор открыт — прыжок при закрытии атласа'); rerender();
+        }, { size: 14, fill: can ? 0x1d4a2a : 0x182046, line: can ? 0x58d68d : 0x5b72e8 });
+        b.setEnabled(can);
+      }
+    });
+  }
+
+  /* ---------- темы ---------- */
+  openThemes() {
+    this.openOverlay(ov => {
+      this.put(ov, this.txt(20, 34, 'Темы', 22)).setOrigin(0, 0.5);
+      ov.dust = this.put(ov, this.txt(340, 34, '', 18, '#ffe9a0')).setOrigin(1, 0.5);
+      const render = () => {
+        if (ov.content) ov.content.destroy();
+        ov.content = this.add.container(0, 0); ov.c.add(ov.content);
+        ov.dust.setText('✦ ' + this.save.dust);
+        THEMES.forEach((th, i) => {
+          const col = i % 2, row = Math.floor(i / 2), cx = 95 + col * 170, cy = 140 + row * 150;
+          const open = this.save.themes.includes(th.id), cur = this.save.theme === th.id;
+          const g = this.add.graphics();
+          g.fillStyle(0x0f1430, 1); g.fillRoundedRect(cx - 80, cy - 68, 160, 136, 12);
+          g.lineStyle(cur ? 3 : 2, cur ? 0x7fffd4 : (open ? 0x5b72e8 : 0x2a3260), 1); g.strokeRoundedRect(cx - 80, cy - 68, 160, 136, 12);
+          const img = this.add.image(cx, cy - 18, 'thm_' + th.id).setScale(1.0);
+          if (!open) img.setAlpha(0.45);
+          const nm = this.txt(cx, cy + 32, th.name, 15).setOrigin(0.5);
+          const st = this.txt(cx, cy + 52, cur ? '✓ Выбрана' : (open ? 'Открыта' : `Закрыта · ${th.cost} ✦`), 12, cur ? '#7fffd4' : '#9fb4ff').setOrigin(0.5);
+          const hit = this.add.rectangle(cx, cy, 160, 136, 0xffffff, 0.001).setInteractive();
+          let pressed = false;
+          hit.on('pointerdown', () => { pressed = true; }); hit.on('pointerout', () => { pressed = false; });
+          hit.on('pointerup', () => {
+            if (!pressed || !this.canPress(ov)) return; pressed = false;
+            if (open) { this.applyTheme(th.id); this.persist(); render(); } else this.openThemeBuy(th, render);
+          });
+          ov.content.add([g, img, nm, st, hit]);
+        });
+      };
+      this.button(ov, ov.c, 180, 604, 200, 40, 'Закрыть', () => this.closeOverlay(ov), { size: 16 });
+      ov.onClose = () => this.persist();
+      render();
+    }, true);
+  }
+  openThemeBuy(th, rerender) {
+    this.openOverlay(ov => {
+      this.panel(ov, 180, 320, 300, 300);
+      this.put(ov, this.txt(180, 200, th.name, 22)).setOrigin(0.5);
+      this.put(ov, this.add.image(180, 255, 'thm_' + th.id));
+      const can = this.save.dust >= th.cost;
+      const unlock = () => {
+        if (!this.save.themes.includes(th.id)) this.save.themes.push(th.id);
+        this.applyTheme(th.id); this.persist(); this.hudDirty = true;
+      };
+      const bb = this.button(ov, ov.c, 180, 330, 250, 44, `Купить за ${th.cost} ✦`, () => {
+        if (this.save.dust < th.cost) return;
+        this.save.dust -= th.cost; this.shownDust = this.save.dust; this.dustTxt.setText('✦ ' + this.save.dust);
+        unlock(); this.closeOverlay(ov); rerender();
+      }, { size: 15, fill: can ? 0x1d4a2a : 0x182046, line: can ? 0x58d68d : 0x5b72e8 });
+      bb.setEnabled(can);
+      if (CFG.ads.available) this.button(ov, ov.c, 180, 384, 250, 44, 'Открыть за рекламу', () => {
+        this.showRewarded('Открыть тему «' + th.name + '»', () => { unlock(); this.closeOverlay(ov); rerender(); });
+      }, { size: 15, ad: true, fill: 0x3a2c0c, line: 0xffc94d });
+      this.button(ov, ov.c, 180, 438, 250, 38, 'Отмена', () => this.closeOverlay(ov), { size: 14 });
+    });
+  }
+
+  /* ---------- dev-панель (не часть игры: чтобы быстро проверить темп и рекламу) ---------- */
+  openDev() {
+    this.openOverlay(ov => {
+      this.put(ov, this.txt(180, 40, 'dev · для проверки', 18, '#9fb4ff')).setOrigin(0.5);
+      const items = [
+        ['+100 пыли', () => { this.save.dust += 100; this.hudDirty = true; }],
+        ['Заряд сверхновой = 100', () => { this.save.charge = CFG.chargeMax; this.hudDirty = true; }],
+        [`До прыжка: ${CFG.jumpBodies - 3}/${CFG.jumpBodies}`, () => { this.save.jumpProgress = CFG.jumpBodies - 3; this.hudDirty = true; }],
+        ['+2 мин к сессии (для interstitial)', () => { this.sessionStart -= 120000; }],
+        [null, null, 'duck'], [null, null, 'ads'],
+        ['Сброс сейва и рестарт', () => { Store.clear(); this.closeOverlay(ov); this.scene.restart(); }],
+      ];
+      let y = 100;
+      items.forEach(([label, fn, kind]) => {
+        const lab = kind === 'duck' ? `Глушить музыку на агрессивных темах: ${this.sfx.duck ? 'ВКЛ' : 'выкл'}`
+                  : kind === 'ads' ? `Rewarded-реклама доступна: ${CFG.ads.available ? 'да' : 'НЕТ'}` : label;
+        const b = this.button(ov, ov.c, 180, y, 320, 40, lab, () => {
+          if (kind === 'duck') { this.sfx.duck = !this.sfx.duck; this.sfx.applyLevels(); b.setLabel(`Глушить музыку на агрессивных темах: ${this.sfx.duck ? 'ВКЛ' : 'выкл'}`); }
+          else if (kind === 'ads') { CFG.ads.available = !CFG.ads.available; this.hudDirty = true; b.setLabel(`Rewarded-реклама доступна: ${CFG.ads.available ? 'да' : 'НЕТ'}`); }
+          else fn();
+        }, { size: 13 });
+        y += 50;
+      });
+      this.button(ov, ov.c, 180, 604, 200, 40, 'Закрыть', () => this.closeOverlay(ov), { size: 16 });
+    }, true);
+  }
+}
+
+/* ----------------------------- запуск ----------------------------- */
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  width: CFG.W * CFG.RES, height: CFG.H * CFG.RES,
+  backgroundColor: '#05060f',
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  input: { activePointers: 2 },
+  render: { antialias: true },
+  scene: [GameScene],
+});
+</script>
+</body>
+</html>
