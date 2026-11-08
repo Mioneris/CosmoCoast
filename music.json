@@ -30,6 +30,126 @@
       "author": "Centurion_of_war",
       "source": "https://opengameart.org/content/space-echo",
       "lite": true
+    },
+    {
+      "id": "soft-tide",
+      "file": "assets/audio/music/soft-tide.mp3",
+      "name": {
+        "ru": "Мягкий прилив",
+        "en": "Soft Tide"
+      },
+      "mood": {
+        "ru": "мечтательный синтвейв",
+        "en": "dreamy synthwave"
+      },
+      "author": "Alex Smith (cynicmusic)",
+      "source": "https://opengameart.org/node/97099",
+      "lite": true
+    },
+    {
+      "id": "warm-wave",
+      "file": "assets/audio/music/warm-wave.mp3",
+      "name": {
+        "ru": "Тёплая волна",
+        "en": "Warm Wave"
+      },
+      "mood": {
+        "ru": "пэды и пианино",
+        "en": "pads & piano"
+      },
+      "author": "Alex Smith (cynicmusic)",
+      "source": "https://opengameart.org/content/calm-ambient-3-lifewave-2k",
+      "lite": true
+    },
+    {
+      "id": "moon-dust",
+      "file": "assets/audio/music/moon-dust.mp3",
+      "name": {
+        "ru": "Лунная пыль",
+        "en": "Moon Dust"
+      },
+      "mood": {
+        "ru": "нежное пианино",
+        "en": "gentle piano"
+      },
+      "author": "Alex Smith (cynicmusic)",
+      "source": "https://opengameart.org/content/calm-piano-1-vaporware",
+      "lite": false
+    },
+    {
+      "id": "warm-august",
+      "file": "assets/audio/music/warm-august.mp3",
+      "name": {
+        "ru": "Тёплый август",
+        "en": "Warm August"
+      },
+      "mood": {
+        "ru": "тёплый эмбиент",
+        "en": "warm ambient"
+      },
+      "author": "Alex Smith (cynicmusic)",
+      "source": "https://opengameart.org/content/another-august",
+      "lite": false
+    },
+    {
+      "id": "quiet-signal",
+      "file": "assets/audio/music/quiet-signal.mp3",
+      "name": {
+        "ru": "Тихий сигнал",
+        "en": "Quiet Signal"
+      },
+      "mood": {
+        "ru": "загадочный эмбиент",
+        "en": "mysterious ambient"
+      },
+      "author": "Alex Smith (cynicmusic)",
+      "source": "https://opengameart.org/content/sirens-in-darkness",
+      "lite": false
+    },
+    {
+      "id": "out-there",
+      "file": "assets/audio/music/out-there.mp3",
+      "name": {
+        "ru": "Далеко отсюда",
+        "en": "Out There"
+      },
+      "mood": {
+        "ru": "дрон, глубокий космос",
+        "en": "drone, deep space"
+      },
+      "author": "yd",
+      "source": "https://opengameart.org/content/space-music-out-there",
+      "lite": false
+    },
+    {
+      "id": "parallel-universe",
+      "file": "assets/audio/music/parallel-universe.mp3",
+      "name": {
+        "ru": "Параллельный мир",
+        "en": "Parallel Universe"
+      },
+      "mood": {
+        "ru": "лёгкий электро-чилл",
+        "en": "light electro chill"
+      },
+      "author": "Andrewkn",
+      "source": "https://freesound.org/s/404458",
+      "lite": false
+    },
+    {
+      "id": "galactic-temple",
+      "file": "assets/audio/music/galactic-temple.mp3",
+      "name": {
+        "ru": "Галактический храм",
+        "en": "Galactic Temple"
+      },
+      "mood": {
+        "ru": "космический фон",
+        "en": "space backdrop"
+      },
+      "author": "yd",
+      "source": "https://opengameart.org/node/17424",
+      "lite": false
     }
   ]
 }
