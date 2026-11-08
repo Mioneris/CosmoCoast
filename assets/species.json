@@ -1,0 +1,1334 @@
+[
+ {
+  "id": "comet-ice",
+  "name": "Ледяная комета",
+  "kind": "comet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#CFF1FF",
+    "light": "#F0FBFF",
+    "dark": "#73D6FF",
+    "glow": "#CFF1FF"
+   },
+   {
+    "base": "#CFDDFF",
+    "light": "#F0F4FF",
+    "dark": "#739CFF",
+    "glow": "#CFDDFF"
+   }
+  ],
+  "hx": 66,
+  "hy": 66,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 1
+ },
+ {
+  "id": "comet-fire",
+  "name": "Огненная комета",
+  "kind": "comet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFD27A",
+    "light": "#FFE7B7",
+    "dark": "#FFB31E",
+    "glow": "#FFD27A"
+   },
+   {
+    "base": "#FF9B7A",
+    "light": "#FFC9B7",
+    "dark": "#FF561E",
+    "glow": "#FF9B7A"
+   }
+  ],
+  "hx": 66,
+  "hy": 66,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 1
+ },
+ {
+  "id": "comet-wide",
+  "name": "Хвостатая комета",
+  "kind": "comet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#B9A6FF",
+    "light": "#FF9FC6",
+    "dark": "#714AFF",
+    "glow": "#B9A6FF"
+   },
+   {
+    "base": "#DEA6FF",
+    "light": "#FFA09F",
+    "dark": "#BC4AFF",
+    "glow": "#DEA6FF"
+   }
+  ],
+  "hx": 72,
+  "hy": 72,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 2
+ },
+ {
+  "id": "comet-emerald",
+  "name": "Изумрудная комета",
+  "kind": "comet",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#5CF2A0",
+    "light": "#95F7C1",
+    "dark": "#12E06F",
+    "glow": "#5CF2A0"
+   },
+   {
+    "base": "#5CF2DE",
+    "light": "#95F7E9",
+    "dark": "#12E0C5",
+    "glow": "#5CF2DE"
+   }
+  ],
+  "hx": 68,
+  "hy": 68,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "comet-crystal",
+  "name": "Кристальная комета",
+  "kind": "comet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#E0B8FF",
+    "light": "#F8F0FF",
+    "dark": "#B85CFF",
+    "glow": "#E0B8FF"
+   },
+   {
+    "base": "#C2B8FF",
+    "light": "#F2F0FF",
+    "dark": "#735CFF",
+    "glow": "#C2B8FF"
+   }
+  ],
+  "hx": 66,
+  "hy": 66,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "comet-lava",
+  "name": "Лавовая комета",
+  "kind": "comet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FF7A2E",
+    "light": "#FFA16B",
+    "dark": "#D14C00",
+    "glow": "#FF7A2E"
+   },
+   {
+    "base": "#FFD12E",
+    "light": "#FFDE6B",
+    "dark": "#D1A300",
+    "glow": "#FFD12E"
+   }
+  ],
+  "hx": 66,
+  "hy": 66,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "comet-spiral",
+  "name": "Спиральная комета",
+  "kind": "comet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#7EE8D0",
+    "light": "#B2F1E3",
+    "dark": "#30DAB4",
+    "glow": "#7EE8D0"
+   },
+   {
+    "base": "#7EE8A4",
+    "light": "#B2F1C9",
+    "dark": "#30DA6D",
+    "glow": "#7EE8A4"
+   }
+  ],
+  "hx": 68,
+  "hy": 68,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "comet-ghost",
+  "name": "Призрачная комета",
+  "kind": "comet",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#E8F0FF",
+    "light": "#F0F5FF",
+    "dark": "#8CB4FF",
+    "glow": "#E8F0FF"
+   },
+   {
+    "base": "#EAE8FF",
+    "light": "#F1F0FF",
+    "dark": "#968CFF",
+    "glow": "#EAE8FF"
+   }
+  ],
+  "hx": 70,
+  "hy": 70,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "star-yellow",
+  "name": "Жёлтый карлик",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFE066",
+    "light": "#FFECA3",
+    "dark": "#FFCD0A",
+    "glow": "#FFE066"
+   },
+   {
+    "base": "#FFA066",
+    "light": "#FFC6A3",
+    "dark": "#FF670A",
+    "glow": "#FFA066"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M"
+  ],
+  "sector": 1
+ },
+ {
+  "id": "star-orange",
+  "name": "Оранжевый карлик",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFA94D",
+    "light": "#FFC78A",
+    "dark": "#F07C00",
+    "glow": "#FFA94D"
+   },
+   {
+    "base": "#FFF34D",
+    "light": "#FFF78A",
+    "dark": "#F0E000",
+    "glow": "#FFF34D"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M"
+  ],
+  "sector": 1
+ },
+ {
+  "id": "star-blue",
+  "name": "Голубая звезда",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#CFE8FF",
+    "light": "#F0F8FF",
+    "dark": "#73BCFF",
+    "glow": "#CFE8FF"
+   },
+   {
+    "base": "#CFD4FF",
+    "light": "#F0F1FF",
+    "dark": "#7382FF",
+    "glow": "#CFD4FF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 2
+ },
+ {
+  "id": "star-red",
+  "name": "Красный гигант",
+  "kind": "star",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FF5A4D",
+    "light": "#FF938A",
+    "dark": "#F01200",
+    "glow": "#FF5A4D"
+   },
+   {
+    "base": "#FFA44D",
+    "light": "#FFC38A",
+    "dark": "#F07500",
+    "glow": "#FFA44D"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "star-pulsar",
+  "name": "Пульсар",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#BFD4FF",
+    "light": "#F0F5FF",
+    "dark": "#6396FF",
+    "glow": "#BFD4FF"
+   },
+   {
+    "base": "#BFEFFF",
+    "light": "#F0FBFF",
+    "dark": "#63D8FF",
+    "glow": "#BFEFFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "star-binary",
+  "name": "Двойная звезда",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFE066",
+    "light": "#8FD0FF",
+    "dark": "#FFCD0A",
+    "glow": "#FFE066"
+   },
+   {
+    "base": "#DEFF66",
+    "light": "#8FA1FF",
+    "dark": "#CAFF0A",
+    "glow": "#DEFF66"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "star-spiky",
+  "name": "Шипастая звезда",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#C79BFF",
+    "light": "#E9D8FF",
+    "dark": "#AA68FF",
+    "glow": "#C79BFF"
+   },
+   {
+    "base": "#F19BFF",
+    "light": "#FAD8FF",
+    "dark": "#EA68FF",
+    "glow": "#F19BFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "star-gem",
+  "name": "Звезда-самоцвет",
+  "kind": "star",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FFFFFF",
+    "light": "#FFFFFF",
+    "dark": "#C9D3F0",
+    "glow": "#BFD0FF"
+   },
+   {
+    "base": "#FFF4FB",
+    "light": "#FFFFFF",
+    "dark": "#F0C9E0",
+    "glow": "#FFC9EC"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "blackhole",
+  "name": "Чёрная дыра",
+  "kind": "star",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FF9B4D",
+    "light": "#FFBD8A",
+    "dark": "#F06900",
+    "glow": "#FF9B4D"
+   },
+   {
+    "base": "#FFE54D",
+    "light": "#FFEE8A",
+    "dark": "#F0CD00",
+    "glow": "#FFE54D"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "planet-rock",
+  "name": "Каменный мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#C98B5E",
+    "light": "#D8AC8C",
+    "dark": "#985E33",
+    "glow": "#C98B5E"
+   },
+   {
+    "base": "#C9B85E",
+    "light": "#D8CC8C",
+    "dark": "#988833",
+    "glow": "#C9B85E"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M"
+  ],
+  "sector": 1
+ },
+ {
+  "id": "planet-ice",
+  "name": "Ледяной мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#A8DDF2",
+    "light": "#DDF2FA",
+    "dark": "#58BEE6",
+    "glow": "#A8DDF2"
+   },
+   {
+    "base": "#A8BEF2",
+    "light": "#DDE6FA",
+    "dark": "#5882E6",
+    "glow": "#A8BEF2"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M"
+  ],
+  "sector": 1
+ },
+ {
+  "id": "planet-gas",
+  "name": "Газовый гигант",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#E8B27A",
+    "light": "#F1D0AE",
+    "dark": "#DA852C",
+    "glow": "#E8B27A"
+   },
+   {
+    "base": "#E8E07A",
+    "light": "#F1ECAE",
+    "dark": "#DACE2C",
+    "glow": "#E8E07A"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "L"
+  ],
+  "sector": 2
+ },
+ {
+  "id": "planet-ring",
+  "name": "Кольцевая планета",
+  "kind": "planet",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#B79CFF",
+    "light": "#E4D9FF",
+    "dark": "#7440FF",
+    "glow": "#B79CFF"
+   },
+   {
+    "base": "#E09CFF",
+    "light": "#F3D9FF",
+    "dark": "#C340FF",
+    "glow": "#E09CFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 2
+ },
+ {
+  "id": "planet-lava",
+  "name": "Лавовый мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FF6B2E",
+    "light": "#FF966B",
+    "dark": "#D13D00",
+    "glow": "#FF6B2E"
+   },
+   {
+    "base": "#FFC22E",
+    "light": "#FFD46B",
+    "dark": "#D19400",
+    "glow": "#FFC22E"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "planet-ocean",
+  "name": "Океанский мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#3D8BFF",
+    "light": "#7AB0FF",
+    "dark": "#005AE0",
+    "glow": "#3D8BFF"
+   },
+   {
+    "base": "#3DDCFF",
+    "light": "#7AE7FF",
+    "dark": "#00B8E0",
+    "glow": "#3DDCFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "planet-glass",
+  "name": "Стеклянный мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#9FF0E0",
+    "light": "#D4F8F1",
+    "dark": "#50E4C6",
+    "glow": "#9FF0E0"
+   },
+   {
+    "base": "#9FDEF0",
+    "light": "#D4F0F8",
+    "dark": "#50C3E4",
+    "glow": "#9FDEF0"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "planet-spiky",
+  "name": "Шипастый мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#B0E05A",
+    "light": "#C9EA8E",
+    "dark": "#9BD82F",
+    "glow": "#B0E05A"
+   },
+   {
+    "base": "#78E05A",
+    "light": "#A2EA8E",
+    "dark": "#55D82F",
+    "glow": "#78E05A"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "planet-desert",
+  "name": "Пустынный мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#F0C987",
+    "light": "#F7E1BD",
+    "dark": "#E6A435",
+    "glow": "#F0C987"
+   },
+   {
+    "base": "#EBF087",
+    "light": "#F4F7BD",
+    "dark": "#DDE635",
+    "glow": "#EBF087"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 2
+ },
+ {
+  "id": "planet-jungle",
+  "name": "Зелёный мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#4FBF6B",
+    "light": "#7CCF91",
+    "dark": "#308344",
+    "glow": "#4FBF6B"
+   },
+   {
+    "base": "#62BF4F",
+    "light": "#8ACF7C",
+    "dark": "#3E8330",
+    "glow": "#62BF4F"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "planet-toxic",
+  "name": "Ядовитый мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#B6F23C",
+    "light": "#CBF675",
+    "dark": "#88C50D",
+    "glow": "#B6F23C"
+   },
+   {
+    "base": "#F2E23C",
+    "light": "#F6EB75",
+    "dark": "#C5B50D",
+    "glow": "#F2E23C"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "planet-iron",
+  "name": "Железный мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#9AA4B8",
+    "light": "#BEC4D1",
+    "dark": "#667491",
+    "glow": "#9AA4B8"
+   },
+   {
+    "base": "#9C9AB8",
+    "light": "#BFBED1",
+    "dark": "#686691",
+    "glow": "#9C9AB8"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "planet-crystal",
+  "name": "Кристальный мир",
+  "kind": "planet",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FF9BD0",
+    "light": "#FFD8ED",
+    "dark": "#FF3FA5",
+    "glow": "#FF9BD0"
+   },
+   {
+    "base": "#FF9BA6",
+    "light": "#FFD8DC",
+    "dark": "#FF3F54",
+    "glow": "#FF9BA6"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "planet-dead",
+  "name": "Мёртвый мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#8A8F9E",
+    "light": "#ABAFBA",
+    "dark": "#5D6170",
+    "glow": "#8A8F9E"
+   },
+   {
+    "base": "#8D8A9E",
+    "light": "#AEABBA",
+    "dark": "#5F5D70",
+    "glow": "#8D8A9E"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "planet-split",
+  "name": "Расколотая планета",
+  "kind": "planet",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FF8A5C",
+    "light": "#FFB699",
+    "dark": "#FF4800",
+    "glow": "#FF8A5C"
+   },
+   {
+    "base": "#FFCE5C",
+    "light": "#FFE099",
+    "dark": "#FFB200",
+    "glow": "#FFCE5C"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "ast-rock",
+  "name": "Каменный астероид",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#A89A8A",
+    "light": "#C2B8AD",
+    "dark": "#7B6C5B",
+    "glow": "#A89A8A"
+   },
+   {
+    "base": "#A8A68A",
+    "light": "#C2C1AD",
+    "dark": "#7B795B",
+    "glow": "#A8A68A"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 1
+ },
+ {
+  "id": "ast-iron",
+  "name": "Железный астероид",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#6E7A8C",
+    "light": "#9099A8",
+    "dark": "#464D59",
+    "glow": "#6E7A8C"
+   },
+   {
+    "base": "#6E6E8C",
+    "light": "#9090A8",
+    "dark": "#464659",
+    "glow": "#6E6E8C"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 2
+ },
+ {
+  "id": "ast-ice",
+  "name": "Ледяной астероид",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#BFE3F5",
+    "light": "#F2F9FD",
+    "dark": "#70C0E9",
+    "glow": "#BFE3F5"
+   },
+   {
+    "base": "#BFCCF5",
+    "light": "#F2F4FD",
+    "dark": "#708DE9",
+    "glow": "#BFCCF5"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 2
+ },
+ {
+  "id": "ast-swarm",
+  "name": "Рой",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#B09A86",
+    "light": "#C8B9AB",
+    "dark": "#846C56",
+    "glow": "#B09A86"
+   },
+   {
+    "base": "#B0AC86",
+    "light": "#C8C5AB",
+    "dark": "#848056",
+    "glow": "#B0AC86"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "ast-gold",
+  "name": "Золотой астероид",
+  "kind": "asteroid",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#E8C050",
+    "light": "#EFD386",
+    "dark": "#C3961A",
+    "glow": "#E8C050"
+   },
+   {
+    "base": "#D1E850",
+    "light": "#DFEF86",
+    "dark": "#A9C31A",
+    "glow": "#D1E850"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "ast-geode",
+  "name": "Геода",
+  "kind": "asteroid",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#8A5CD6",
+    "light": "#AD8DE2",
+    "dark": "#5B2BAB",
+    "glow": "#8A5CD6"
+   },
+   {
+    "base": "#BD5CD6",
+    "light": "#D18DE2",
+    "dark": "#912BAB",
+    "glow": "#BD5CD6"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "meteor",
+  "name": "Метеор",
+  "kind": "meteor",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFB347",
+    "light": "#FFCC84",
+    "dark": "#EA8900",
+    "glow": "#FFB347"
+   },
+   {
+    "base": "#FEFF47",
+    "light": "#FEFF84",
+    "dark": "#E9EA00",
+    "glow": "#FEFF47"
+   }
+  ],
+  "hx": 64,
+  "hy": 64,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 1
+ },
+ {
+  "id": "meteor-bolide",
+  "name": "Болид",
+  "kind": "meteor",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#7CFFB2",
+    "light": "#B9FFD6",
+    "dark": "#20FF7C",
+    "glow": "#7CFFB2"
+   },
+   {
+    "base": "#7CFFE9",
+    "light": "#B9FFF3",
+    "dark": "#20FFDA",
+    "glow": "#7CFFE9"
+   }
+  ],
+  "hx": 68,
+  "hy": 68,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "junk-satellite",
+  "name": "Старый спутник",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#A9B4C8",
+    "light": "#CED5E0",
+    "dark": "#7183A4",
+    "glow": "#A9B4C8"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 2
+ },
+ {
+  "id": "junk-stage",
+  "name": "Ступень ракеты",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#C9CED8",
+    "light": "#EDEEF2",
+    "dark": "#949EB2",
+    "glow": "#C9CED8"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "junk-capsule",
+  "name": "Капсула",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#E0A872",
+    "light": "#EBC7A4",
+    "dark": "#CA7A2C",
+    "glow": "#E0A872"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "junk-probe",
+  "name": "Зонд",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#8FA3C8",
+    "light": "#B8C5DC",
+    "dark": "#5371A8",
+    "glow": "#8FA3C8"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "anom-water",
+  "name": "Водяной шар",
+  "kind": "anomaly",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#5CD6FF",
+    "light": "#99E5FF",
+    "dark": "#00BFFF",
+    "glow": "#5CD6FF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 2
+ },
+ {
+  "id": "anom-eye",
+  "name": "Око",
+  "kind": "anomaly",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#7EE8FF",
+    "light": "#BBF3FF",
+    "dark": "#22D8FF",
+    "glow": "#7EE8FF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "anom-wormhole",
+  "name": "Червоточина",
+  "kind": "anomaly",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#B58CFF",
+    "light": "#DCC9FF",
+    "dark": "#7A30FF",
+    "glow": "#B58CFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "ship-shuttle",
+  "name": "Шаттл",
+  "kind": "ship",
+  "tier": "legend",
+  "palettes": [
+   {
+    "base": "#F4F6FF",
+    "light": "#F0F2FF",
+    "dark": "#98ABFF",
+    "glow": "#F4F6FF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "ship-ufo",
+  "name": "Тарелка",
+  "kind": "ship",
+  "tier": "legend",
+  "palettes": [
+   {
+    "base": "#9AF0B8",
+    "light": "#CFF8DD",
+    "dark": "#4AE480",
+    "glow": "#9AF0B8"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "ship-organic",
+  "name": "Живой корабль",
+  "kind": "ship",
+  "tier": "legend",
+  "palettes": [
+   {
+    "base": "#D58CFF",
+    "light": "#EBC9FF",
+    "dark": "#B330FF",
+    "glow": "#D58CFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ }
+]
