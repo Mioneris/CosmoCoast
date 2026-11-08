@@ -1,0 +1,85 @@
+{
+  "_comment": "Все числа из docs/spec.md (v3) и docs/STYLE.md. Оценки темпа — допущения, крутить здесь, не в коде.",
+  "version": 1,
+  "canvas": { "width": 540, "height": 960 },
+
+  "flight": {
+    "vanishPoint": { "x": 270, "y": 400 },
+    "spawnIntervalSec": { "min": 0.8, "max": 1.2 },
+    "maxBodies": 7,
+    "lifeSec": { "min": 4, "max": 6 },
+    "positionExponent": 1.5,
+    "scale": { "base": 0.12, "gain": 0.88, "exponent": 1.6 },
+    "alpha": { "base": 0.35, "gain": 0.65, "smoothstepTo": 0.35 },
+    "endZone": {
+      "xMin": 70, "xMax": 470, "yMin": 200, "yMax": 700,
+      "excluded": { "xMin": 330, "yMax": 290 }
+    },
+    "boxPxAtZ1": 160,
+    "sizeScale": { "S": 0.7, "M": 1.0, "L": 1.4 },
+    "rotationDegPerSec": { "min": 2, "max": 6 },
+    "noRotationKinds": ["comet", "meteor", "ship"]
+  },
+
+  "hit": { "minRadiusPx": 36 },
+
+  "spawn": {
+    "legendChance": 0.005,
+    "rareChance": 0.03,
+    "pity": { "rareAfterSpawns": 40, "legendAfterSpawns": 150 },
+    "undiscoveredWeight": 3,
+    "rareFindWindowSec": 10
+  },
+
+  "dust": {
+    "baseByKind": {
+      "comet": 1, "star": 2, "planet": 3, "asteroid": 1,
+      "meteor": 1, "junk": 2, "anomaly": 4, "ship": 3
+    },
+    "tierMultiplier": { "common": 1, "rare": 5, "legend": 20 },
+    "newCardBonus": 10
+  },
+
+  "supernova": { "chargeThreshold": 100, "popIntervalMs": 40 },
+  "doubleDust": { "multiplier": 2, "durationSec": 180 },
+
+  "jump": {
+    "progressTarget": 60,
+    "hyperjumpSec": 1.5,
+    "flashAlphaMax": 0.6,
+    "zoomMax": 1.06,
+    "texturesPerFrame": 4
+  },
+
+  "sectors": [
+    { "id": 1, "name": "Окраина",        "price": 0,    "emblem": "sector-1", "nebula": null },
+    { "id": 2, "name": "Туманность",     "price": 120,  "emblem": "sector-2", "nebula": { "colors": ["#7A5CFF", "#2FD6C4"], "alphaMax": 0.25 } },
+    { "id": 3, "name": "Пояс гигантов",  "price": 500,  "emblem": "sector-3", "nebula": { "colors": ["#FF8A4D", "#FFC46B"], "alphaMax": 0.25 } },
+    { "id": 4, "name": "Горячий рукав",  "price": 1500, "emblem": "sector-4", "nebula": { "colors": ["#FF4D8D", "#FF9A3D"], "alphaMax": 0.25 } },
+    { "id": 5, "name": "Край галактики", "price": 3500, "emblem": "sector-5", "nebula": { "colors": ["#4D6BFF", "#E8F0FF"], "alphaMax": 0.18 } }
+  ],
+
+  "nebula": { "blobs": 2, "blendMode": "ADD", "driftPxPerSec": 4 },
+
+  "ads": {
+    "interstitial": {
+      "minSessionSec": 120,
+      "minIntervalSec": 210,
+      "minSinceRewardedSec": 120
+    }
+  },
+
+  "particles": { "max": 300, "halfWhenExhausted": true },
+
+  "backgroundStars": [
+    { "layer": "far",  "count": 60, "sizePx": 2,  "alpha": 0.35, "speedFactor": 0.25 },
+    { "layer": "mid",  "count": 28, "sizePx": 3.5, "alpha": 0.6,  "speedFactor": 0.5 },
+    { "layer": "near", "count": 10, "sizePx": [12, 16], "alpha": 0.9, "speedFactor": 1.0 }
+  ],
+
+  "audio": { "minToneGapMs": 60, "maxVoices": 6, "supernovaToneIntervalMs": 40 },
+
+  "save": { "schemaVersion": 1, "autosaveSec": 30 },
+
+  "onboarding": { "firstBodySpeciesId": "planet-rock" }
+}

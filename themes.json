@@ -1,0 +1,14 @@
+{
+  "_comment": "Источник: docs/STYLE.md, раздел «Темы». Цена в пыли. Яркость верха и низа каждой темы ≤ 0.12. audio.lp: null = фильтр выключен (запасной вариант 2500 для synthwave и red-alert, решается в Ф8, гипотеза 5).",
+  "version": 1,
+  "crossfadeMs": 400,
+  "glowSpot": { "blendMode": "ADD", "alpha": 0.25, "radius": 140 },
+  "themes": [
+    { "id": "quiet-night", "name": "Тихая ночь",   "price": 0,    "top": "#0B1026", "bottom": "#1B2550", "particles": "#CFE0FF", "glow": "#5B7CFF", "audio": { "lp": null }, "mood": "спокойная" },
+    { "id": "sunset",      "name": "Закат",        "price": 0,    "top": "#231446", "bottom": "#8A3A62", "particles": "#FFD9A8", "glow": "#FF9A6B", "audio": { "lp": null }, "mood": "тёплая" },
+    { "id": "aurora",      "name": "Аврора",       "price": 300,  "top": "#04141F", "bottom": "#0E5A5A", "particles": "#9FFFD8", "glow": "#3DF2B0", "audio": { "lp": null }, "mood": "свежая" },
+    { "id": "lilac-smoke", "name": "Лиловый дым",  "price": 700,  "top": "#14082E", "bottom": "#5B2A91", "particles": "#E3C4FF", "glow": "#B15CFF", "audio": { "lp": null }, "mood": "мягко-яркая" },
+    { "id": "synthwave",   "name": "Синтвейв",     "price": 1200, "top": "#0A0124", "bottom": "#52106E", "particles": "#00F5FF", "glow": "#FF2BD6", "audio": { "lp": null }, "mood": "неон" },
+    { "id": "red-alert",   "name": "Алая тревога", "price": 2000, "top": "#1A0000", "bottom": "#7A0A1E", "particles": "#FF5A3C", "glow": "#FF1E3C", "audio": { "lp": null }, "mood": "агрессивная" }
+  ]
+}
