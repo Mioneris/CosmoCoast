@@ -42,6 +42,7 @@ I['play'] = [fs([(34, 24), (34, 76), (78, 50)], INK)]
 spk_body = lambda: fs([(20, 40), (32, 40), (50, 24), (50, 76), (32, 60), (20, 60)], INK, 8)
 I['sound-on'] = [spk_body(), line('M64 38Q74 50 64 62M74 26Q92 50 74 74', INK, 8)]
 I['sound-off'] = [spk_body(), line('M64 38L88 62M88 38L64 62', RED, 8)]
+I['music-note'] = [line('M41 70V26M77 62V16', INK, 8), line('M41 28L77 18', INK, 12), ell(27, 74, 15, 11, INK, None, -20), ell(63, 66, 15, 11, INK, None, -20)]
 I['atlas'] = [line('M50 26Q34 18 16 24V76Q34 70 50 78Q66 70 84 76V24Q66 18 50 26ZM50 26V78', INK, 8), spk(68, 50, 11, ACC)]
 I['themes'] = [line('M50 14C28 14 12 30 12 50C12 70 28 86 48 86C58 86 58 76 52 72C46 66 52 58 62 58H76C86 58 90 50 88 44C84 26 70 14 50 14Z', INK, 8),
                circ(30, 50, 6.5, RARE), circ(44, 32, 6.5, DUST), circ(66, 32, 6.5, ACC)]
