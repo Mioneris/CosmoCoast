@@ -72,7 +72,7 @@
   ],
 
   "audio": {
-    "minToneGapMs": 60, "maxVoices": 6, "supernovaToneIntervalMs": 40,
+    "minToneGapMs": 60, "maxVoices": 6,
     "sparkDelayMs": { "rare": 120, "legend": 200 },
     "musicCrossfadeMs": 1500, "musicLoopFadeMs": 2000, "musicPreviewMs": 15000,
     "musicGain": 0.5, "sfxGain": 1.0
