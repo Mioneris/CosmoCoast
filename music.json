@@ -150,6 +150,21 @@
       "author": "yd",
       "source": "https://opengameart.org/node/17424",
       "lite": false
+    },
+    {
+      "id": "still-orbit",
+      "file": "assets/audio/music/still-orbit.mp3",
+      "name": {
+        "ru": "Неподвижная орбита",
+        "en": "Still Orbit"
+      },
+      "mood": {
+        "ru": "тихие пэды",
+        "en": "quiet pads"
+      },
+      "author": "Alex Smith (cynicmusic)",
+      "source": "https://opengameart.org/node/97110",
+      "lite": false
     }
   ]
 }
