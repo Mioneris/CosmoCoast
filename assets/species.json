@@ -9,17 +9,18 @@
     "base": "#CFF1FF",
     "light": "#F0FBFF",
     "dark": "#73D6FF",
-    "glow": "#CFF1FF"
+    "glow": "#F0FBFF"
    },
    {
     "base": "#CFDDFF",
     "light": "#F0F4FF",
     "dark": "#739CFF",
-    "glow": "#CFDDFF"
+    "glow": "#F0F4FF"
    }
   ],
   "hx": 66,
   "hy": 66,
+  "hit_r": 18,
   "sizes": [
    "S",
    "M",
@@ -37,17 +38,18 @@
     "base": "#FFD27A",
     "light": "#FFE7B7",
     "dark": "#FFB31E",
-    "glow": "#FFD27A"
+    "glow": "#FFE7B7"
    },
    {
     "base": "#FF9B7A",
     "light": "#FFC9B7",
     "dark": "#FF561E",
-    "glow": "#FF9B7A"
+    "glow": "#FFC9B7"
    }
   ],
   "hx": 66,
   "hy": 66,
+  "hit_r": 17,
   "sizes": [
    "S",
    "M",
@@ -65,17 +67,18 @@
     "base": "#B9A6FF",
     "light": "#FF9FC6",
     "dark": "#714AFF",
-    "glow": "#B9A6FF"
+    "glow": "#E9E3FF"
    },
    {
     "base": "#DEA6FF",
     "light": "#FFA09F",
     "dark": "#BC4AFF",
-    "glow": "#DEA6FF"
+    "glow": "#F5E3FF"
    }
   ],
   "hx": 72,
   "hy": 72,
+  "hit_r": 13,
   "sizes": [
    "S",
    "M",
@@ -93,17 +96,18 @@
     "base": "#5CF2A0",
     "light": "#95F7C1",
     "dark": "#12E06F",
-    "glow": "#5CF2A0"
+    "glow": "#95F7C1"
    },
    {
     "base": "#5CF2DE",
     "light": "#95F7E9",
     "dark": "#12E0C5",
-    "glow": "#5CF2DE"
+    "glow": "#95F7E9"
    }
   ],
   "hx": 68,
   "hy": 68,
+  "hit_r": 19,
   "sizes": [
    "S",
    "M",
@@ -121,17 +125,18 @@
     "base": "#E0B8FF",
     "light": "#F8F0FF",
     "dark": "#B85CFF",
-    "glow": "#E0B8FF"
+    "glow": "#F8F0FF"
    },
    {
     "base": "#C2B8FF",
     "light": "#F2F0FF",
     "dark": "#735CFF",
-    "glow": "#C2B8FF"
+    "glow": "#F2F0FF"
    }
   ],
   "hx": 66,
   "hy": 66,
+  "hit_r": 24,
   "sizes": [
    "S",
    "M",
@@ -149,17 +154,18 @@
     "base": "#FF7A2E",
     "light": "#FFA16B",
     "dark": "#D14C00",
-    "glow": "#FF7A2E"
+    "glow": "#FFA16B"
    },
    {
     "base": "#FFD12E",
     "light": "#FFDE6B",
     "dark": "#D1A300",
-    "glow": "#FFD12E"
+    "glow": "#FFDE6B"
    }
   ],
   "hx": 66,
   "hy": 66,
+  "hit_r": 17,
   "sizes": [
    "S",
    "M",
@@ -177,17 +183,18 @@
     "base": "#7EE8D0",
     "light": "#B2F1E3",
     "dark": "#30DAB4",
-    "glow": "#7EE8D0"
+    "glow": "#B2F1E3"
    },
    {
     "base": "#7EE8A4",
     "light": "#B2F1C9",
     "dark": "#30DA6D",
-    "glow": "#7EE8A4"
+    "glow": "#B2F1C9"
    }
   ],
   "hx": 68,
   "hy": 68,
+  "hit_r": 15,
   "sizes": [
    "S",
    "M",
@@ -205,17 +212,18 @@
     "base": "#E8F0FF",
     "light": "#F0F5FF",
     "dark": "#8CB4FF",
-    "glow": "#E8F0FF"
+    "glow": "#F0F5FF"
    },
    {
     "base": "#EAE8FF",
     "light": "#F1F0FF",
     "dark": "#968CFF",
-    "glow": "#EAE8FF"
+    "glow": "#F1F0FF"
    }
   ],
   "hx": 70,
   "hy": 70,
+  "hit_r": 22,
   "sizes": [
    "S",
    "M",
@@ -233,17 +241,18 @@
     "base": "#FFE066",
     "light": "#FFECA3",
     "dark": "#FFCD0A",
-    "glow": "#FFE066"
+    "glow": "#FFECA3"
    },
    {
     "base": "#FFA066",
     "light": "#FFC6A3",
     "dark": "#FF670A",
-    "glow": "#FFA066"
+    "glow": "#FFC6A3"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 30,
   "sizes": [
    "S",
    "M"
@@ -260,17 +269,18 @@
     "base": "#FFA94D",
     "light": "#FFC78A",
     "dark": "#F07C00",
-    "glow": "#FFA94D"
+    "glow": "#FFC78A"
    },
    {
     "base": "#FFF34D",
     "light": "#FFF78A",
     "dark": "#F0E000",
-    "glow": "#FFF34D"
+    "glow": "#FFF78A"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 27,
   "sizes": [
    "S",
    "M"
@@ -287,17 +297,18 @@
     "base": "#CFE8FF",
     "light": "#F0F8FF",
     "dark": "#73BCFF",
-    "glow": "#CFE8FF"
+    "glow": "#F0F8FF"
    },
    {
     "base": "#CFD4FF",
     "light": "#F0F1FF",
     "dark": "#7382FF",
-    "glow": "#CFD4FF"
+    "glow": "#F0F1FF"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 30,
   "sizes": [
    "S",
    "M",
@@ -315,17 +326,18 @@
     "base": "#FF5A4D",
     "light": "#FF938A",
     "dark": "#F01200",
-    "glow": "#FF5A4D"
+    "glow": "#FF938A"
    },
    {
     "base": "#FFA44D",
     "light": "#FFC38A",
     "dark": "#F07500",
-    "glow": "#FFA44D"
+    "glow": "#FFC38A"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 27,
   "sizes": [
    "L"
   ],
@@ -341,17 +353,18 @@
     "base": "#BFD4FF",
     "light": "#F0F5FF",
     "dark": "#6396FF",
-    "glow": "#BFD4FF"
+    "glow": "#F0F5FF"
    },
    {
     "base": "#BFEFFF",
     "light": "#F0FBFF",
     "dark": "#63D8FF",
-    "glow": "#BFEFFF"
+    "glow": "#F0FBFF"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 27,
   "sizes": [
    "S",
    "M",
@@ -369,17 +382,18 @@
     "base": "#FFE066",
     "light": "#8FD0FF",
     "dark": "#FFCD0A",
-    "glow": "#FFE066"
+    "glow": "#FFECA3"
    },
    {
     "base": "#DEFF66",
     "light": "#8FA1FF",
     "dark": "#CAFF0A",
-    "glow": "#DEFF66"
+    "glow": "#EBFFA3"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 28,
   "sizes": [
    "S",
    "M",
@@ -397,17 +411,18 @@
     "base": "#C79BFF",
     "light": "#E9D8FF",
     "dark": "#AA68FF",
-    "glow": "#C79BFF"
+    "glow": "#E9D8FF"
    },
    {
     "base": "#F19BFF",
     "light": "#FAD8FF",
     "dark": "#EA68FF",
-    "glow": "#F19BFF"
+    "glow": "#FAD8FF"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 28,
   "sizes": [
    "S",
    "M",
@@ -436,6 +451,7 @@
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 27,
   "sizes": [
    "S",
    "M",
@@ -453,17 +469,18 @@
     "base": "#FF9B4D",
     "light": "#FFBD8A",
     "dark": "#F06900",
-    "glow": "#FF9B4D"
+    "glow": "#FFBD8A"
    },
    {
     "base": "#FFE54D",
     "light": "#FFEE8A",
     "dark": "#F0CD00",
-    "glow": "#FFE54D"
+    "glow": "#FFEE8A"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 36,
   "sizes": [
    "S",
    "M",
@@ -481,17 +498,18 @@
     "base": "#C98B5E",
     "light": "#D8AC8C",
     "dark": "#985E33",
-    "glow": "#C98B5E"
+    "glow": "#D8AC8C"
    },
    {
     "base": "#C9B85E",
     "light": "#D8CC8C",
     "dark": "#988833",
-    "glow": "#C9B85E"
+    "glow": "#D8CC8C"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 25,
   "sizes": [
    "S",
    "M"
@@ -508,17 +526,18 @@
     "base": "#A8DDF2",
     "light": "#DDF2FA",
     "dark": "#58BEE6",
-    "glow": "#A8DDF2"
+    "glow": "#DDF2FA"
    },
    {
     "base": "#A8BEF2",
     "light": "#DDE6FA",
     "dark": "#5882E6",
-    "glow": "#A8BEF2"
+    "glow": "#DDE6FA"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 25,
   "sizes": [
    "S",
    "M"
@@ -535,17 +554,18 @@
     "base": "#E8B27A",
     "light": "#F1D0AE",
     "dark": "#DA852C",
-    "glow": "#E8B27A"
+    "glow": "#F1D0AE"
    },
    {
     "base": "#E8E07A",
     "light": "#F1ECAE",
     "dark": "#DACE2C",
-    "glow": "#E8E07A"
+    "glow": "#F1ECAE"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 27,
   "sizes": [
    "L"
   ],
@@ -561,17 +581,18 @@
     "base": "#B79CFF",
     "light": "#E4D9FF",
     "dark": "#7440FF",
-    "glow": "#B79CFF"
+    "glow": "#E4D9FF"
    },
    {
     "base": "#E09CFF",
     "light": "#F3D9FF",
     "dark": "#C340FF",
-    "glow": "#E09CFF"
+    "glow": "#F3D9FF"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 36,
   "sizes": [
    "S",
    "M",
@@ -589,17 +610,18 @@
     "base": "#FF6B2E",
     "light": "#FF966B",
     "dark": "#D13D00",
-    "glow": "#FF6B2E"
+    "glow": "#FF966B"
    },
    {
     "base": "#FFC22E",
     "light": "#FFD46B",
     "dark": "#D19400",
-    "glow": "#FFC22E"
+    "glow": "#FFD46B"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 26,
   "sizes": [
    "S",
    "M",
@@ -617,17 +639,18 @@
     "base": "#3D8BFF",
     "light": "#7AB0FF",
     "dark": "#005AE0",
-    "glow": "#3D8BFF"
+    "glow": "#7AB0FF"
    },
    {
     "base": "#3DDCFF",
     "light": "#7AE7FF",
     "dark": "#00B8E0",
-    "glow": "#3DDCFF"
+    "glow": "#7AE7FF"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 25,
   "sizes": [
    "S",
    "M",
@@ -645,17 +668,18 @@
     "base": "#9FF0E0",
     "light": "#D4F8F1",
     "dark": "#50E4C6",
-    "glow": "#9FF0E0"
+    "glow": "#D4F8F1"
    },
    {
     "base": "#9FDEF0",
     "light": "#D4F0F8",
     "dark": "#50C3E4",
-    "glow": "#9FDEF0"
+    "glow": "#D4F0F8"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 26,
   "sizes": [
    "S",
    "M",
@@ -673,17 +697,18 @@
     "base": "#B0E05A",
     "light": "#C9EA8E",
     "dark": "#9BD82F",
-    "glow": "#B0E05A"
+    "glow": "#C9EA8E"
    },
    {
     "base": "#78E05A",
     "light": "#A2EA8E",
     "dark": "#55D82F",
-    "glow": "#78E05A"
+    "glow": "#A2EA8E"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 32,
   "sizes": [
    "S",
    "M",
@@ -701,17 +726,18 @@
     "base": "#F0C987",
     "light": "#F7E1BD",
     "dark": "#E6A435",
-    "glow": "#F0C987"
+    "glow": "#F7E1BD"
    },
    {
     "base": "#EBF087",
     "light": "#F4F7BD",
     "dark": "#DDE635",
-    "glow": "#EBF087"
+    "glow": "#F4F7BD"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 26,
   "sizes": [
    "S",
    "M",
@@ -729,17 +755,18 @@
     "base": "#4FBF6B",
     "light": "#7CCF91",
     "dark": "#308344",
-    "glow": "#4FBF6B"
+    "glow": "#7CCF91"
    },
    {
     "base": "#62BF4F",
     "light": "#8ACF7C",
     "dark": "#3E8330",
-    "glow": "#62BF4F"
+    "glow": "#8ACF7C"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 28,
   "sizes": [
    "S",
    "M",
@@ -757,17 +784,18 @@
     "base": "#B6F23C",
     "light": "#CBF675",
     "dark": "#88C50D",
-    "glow": "#B6F23C"
+    "glow": "#CBF675"
    },
    {
     "base": "#F2E23C",
     "light": "#F6EB75",
     "dark": "#C5B50D",
-    "glow": "#F2E23C"
+    "glow": "#F6EB75"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 25,
   "sizes": [
    "S",
    "M",
@@ -785,17 +813,18 @@
     "base": "#9AA4B8",
     "light": "#BEC4D1",
     "dark": "#667491",
-    "glow": "#9AA4B8"
+    "glow": "#BEC4D1"
    },
    {
     "base": "#9C9AB8",
     "light": "#BFBED1",
     "dark": "#686691",
-    "glow": "#9C9AB8"
+    "glow": "#BFBED1"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 26,
   "sizes": [
    "S",
    "M",
@@ -813,17 +842,18 @@
     "base": "#FF9BD0",
     "light": "#FFD8ED",
     "dark": "#FF3FA5",
-    "glow": "#FF9BD0"
+    "glow": "#FFD8ED"
    },
    {
     "base": "#FF9BA6",
     "light": "#FFD8DC",
     "dark": "#FF3F54",
-    "glow": "#FF9BA6"
+    "glow": "#FFD8DC"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 32,
   "sizes": [
    "S",
    "M",
@@ -841,17 +871,18 @@
     "base": "#8A8F9E",
     "light": "#ABAFBA",
     "dark": "#5D6170",
-    "glow": "#8A8F9E"
+    "glow": "#ABAFBA"
    },
    {
     "base": "#8D8A9E",
     "light": "#AEABBA",
     "dark": "#5F5D70",
-    "glow": "#8D8A9E"
+    "glow": "#AEABBA"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 25,
   "sizes": [
    "S",
    "M",
@@ -869,17 +900,18 @@
     "base": "#FF8A5C",
     "light": "#FFB699",
     "dark": "#FF4800",
-    "glow": "#FF8A5C"
+    "glow": "#FFB699"
    },
    {
     "base": "#FFCE5C",
     "light": "#FFE099",
     "dark": "#FFB200",
-    "glow": "#FFCE5C"
+    "glow": "#FFE099"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 28,
   "sizes": [
    "S",
    "M",
@@ -897,17 +929,18 @@
     "base": "#A89A8A",
     "light": "#C2B8AD",
     "dark": "#7B6C5B",
-    "glow": "#A89A8A"
+    "glow": "#C2B8AD"
    },
    {
     "base": "#A8A68A",
     "light": "#C2C1AD",
     "dark": "#7B795B",
-    "glow": "#A8A68A"
+    "glow": "#C2C1AD"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 20,
   "sizes": [
    "S",
    "M",
@@ -925,17 +958,18 @@
     "base": "#6E7A8C",
     "light": "#9099A8",
     "dark": "#464D59",
-    "glow": "#6E7A8C"
+    "glow": "#9099A8"
    },
    {
     "base": "#6E6E8C",
     "light": "#9090A8",
     "dark": "#464659",
-    "glow": "#6E6E8C"
+    "glow": "#9090A8"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 24,
   "sizes": [
    "S",
    "M",
@@ -953,17 +987,18 @@
     "base": "#BFE3F5",
     "light": "#F2F9FD",
     "dark": "#70C0E9",
-    "glow": "#BFE3F5"
+    "glow": "#F2F9FD"
    },
    {
     "base": "#BFCCF5",
     "light": "#F2F4FD",
     "dark": "#708DE9",
-    "glow": "#BFCCF5"
+    "glow": "#F2F4FD"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 21,
   "sizes": [
    "S",
    "M",
@@ -981,17 +1016,18 @@
     "base": "#B09A86",
     "light": "#C8B9AB",
     "dark": "#846C56",
-    "glow": "#B09A86"
+    "glow": "#C8B9AB"
    },
    {
     "base": "#B0AC86",
     "light": "#C8C5AB",
     "dark": "#848056",
-    "glow": "#B0AC86"
+    "glow": "#C8C5AB"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 32,
   "sizes": [
    "S",
    "M",
@@ -1009,17 +1045,18 @@
     "base": "#E8C050",
     "light": "#EFD386",
     "dark": "#C3961A",
-    "glow": "#E8C050"
+    "glow": "#EFD386"
    },
    {
     "base": "#D1E850",
     "light": "#DFEF86",
     "dark": "#A9C31A",
-    "glow": "#D1E850"
+    "glow": "#DFEF86"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 24,
   "sizes": [
    "S",
    "M",
@@ -1037,17 +1074,18 @@
     "base": "#8A5CD6",
     "light": "#AD8DE2",
     "dark": "#5B2BAB",
-    "glow": "#8A5CD6"
+    "glow": "#AD8DE2"
    },
    {
     "base": "#BD5CD6",
     "light": "#D18DE2",
     "dark": "#912BAB",
-    "glow": "#BD5CD6"
+    "glow": "#D18DE2"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 29,
   "sizes": [
    "S",
    "M",
@@ -1065,17 +1103,18 @@
     "base": "#FFB347",
     "light": "#FFCC84",
     "dark": "#EA8900",
-    "glow": "#FFB347"
+    "glow": "#FFCC84"
    },
    {
     "base": "#FEFF47",
     "light": "#FEFF84",
     "dark": "#E9EA00",
-    "glow": "#FEFF47"
+    "glow": "#FEFF84"
    }
   ],
   "hx": 64,
   "hy": 64,
+  "hit_r": 18,
   "sizes": [
    "S",
    "M",
@@ -1093,17 +1132,18 @@
     "base": "#7CFFB2",
     "light": "#B9FFD6",
     "dark": "#20FF7C",
-    "glow": "#7CFFB2"
+    "glow": "#B9FFD6"
    },
    {
     "base": "#7CFFE9",
     "light": "#B9FFF3",
     "dark": "#20FFDA",
-    "glow": "#7CFFE9"
+    "glow": "#B9FFF3"
    }
   ],
   "hx": 68,
   "hy": 68,
+  "hit_r": 19,
   "sizes": [
    "S",
    "M",
@@ -1121,11 +1161,12 @@
     "base": "#A9B4C8",
     "light": "#CED5E0",
     "dark": "#7183A4",
-    "glow": "#A9B4C8"
+    "glow": "#CED5E0"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 32,
   "sizes": [
    "S",
    "M",
@@ -1143,11 +1184,12 @@
     "base": "#C9CED8",
     "light": "#EDEEF2",
     "dark": "#949EB2",
-    "glow": "#C9CED8"
+    "glow": "#EDEEF2"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 29,
   "sizes": [
    "S",
    "M",
@@ -1165,11 +1207,12 @@
     "base": "#E0A872",
     "light": "#EBC7A4",
     "dark": "#CA7A2C",
-    "glow": "#E0A872"
+    "glow": "#EBC7A4"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 25,
   "sizes": [
    "S",
    "M",
@@ -1187,11 +1230,12 @@
     "base": "#8FA3C8",
     "light": "#B8C5DC",
     "dark": "#5371A8",
-    "glow": "#8FA3C8"
+    "glow": "#B8C5DC"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 32,
   "sizes": [
    "S",
    "M",
@@ -1209,11 +1253,12 @@
     "base": "#5CD6FF",
     "light": "#99E5FF",
     "dark": "#00BFFF",
-    "glow": "#5CD6FF"
+    "glow": "#99E5FF"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 24,
   "sizes": [
    "S",
    "M",
@@ -1231,11 +1276,12 @@
     "base": "#7EE8FF",
     "light": "#BBF3FF",
     "dark": "#22D8FF",
-    "glow": "#7EE8FF"
+    "glow": "#BBF3FF"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 27,
   "sizes": [
    "S",
    "M",
@@ -1253,11 +1299,12 @@
     "base": "#B58CFF",
     "light": "#DCC9FF",
     "dark": "#7A30FF",
-    "glow": "#B58CFF"
+    "glow": "#DCC9FF"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 30,
   "sizes": [
    "S",
    "M",
@@ -1275,11 +1322,12 @@
     "base": "#F4F6FF",
     "light": "#F0F2FF",
     "dark": "#98ABFF",
-    "glow": "#F4F6FF"
+    "glow": "#F0F2FF"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 30,
   "sizes": [
    "S",
    "M",
@@ -1297,11 +1345,12 @@
     "base": "#9AF0B8",
     "light": "#CFF8DD",
     "dark": "#4AE480",
-    "glow": "#9AF0B8"
+    "glow": "#CFF8DD"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 32,
   "sizes": [
    "S",
    "M",
@@ -1319,11 +1368,12 @@
     "base": "#D58CFF",
     "light": "#EBC9FF",
     "dark": "#B330FF",
-    "glow": "#D58CFF"
+    "glow": "#EBC9FF"
    }
   ],
   "hx": null,
   "hy": null,
+  "hit_r": 32,
   "sizes": [
    "S",
    "M",
