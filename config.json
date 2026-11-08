@@ -77,7 +77,19 @@
     { "layer": "near", "count": 10, "sizePx": [12, 16], "alpha": 0.9, "speedFactor": 1.0 }
   ],
 
-  "audio": { "minToneGapMs": 60, "maxVoices": 6, "supernovaToneIntervalMs": 40 },
+  "audio": {
+    "minToneGapMs": 60, "maxVoices": 6, "supernovaToneIntervalMs": 40,
+    "sparkDelayMs": { "rare": 120, "legend": 200 },
+    "musicCrossfadeMs": 1500, "musicLoopFadeMs": 2000, "musicPreviewMs": 15000,
+    "musicGain": 0.5, "sfxGain": 1.0
+  },
+
+  "music": {
+    "priceLadder": [0, 500, 700, 1200, 1700, 2300, 3000, 3800, 4700, 5700, 6800, 8000],
+    "adUnlockMaxPrice": 2000
+  },
+
+  "release": { "sectors": 5 },
 
   "save": { "schemaVersion": 1, "autosaveSec": 30 },
 

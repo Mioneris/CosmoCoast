@@ -1,0 +1,35 @@
+{
+  "_comment": "Каталог музыки. Источник: docs/spec.md, «Музыка». Порядок записей = порядок цен (config.json → music.priceLadder[индекс]), первая бесплатна; новые треки только в конец. lite: true — трек идёт в lite-сборку (сумма ≤ 12 МБ). Файлы: assets/audio/music/<id>.mp3, лицензии: assets/audio/LICENSES.md. Новые записи дописывает «Звук» (docs/requests/to-audio-3.md).",
+  "tracks": [
+    {
+      "id": "calm-ambient",
+      "file": "assets/audio/music/calm-ambient.mp3",
+      "name": {
+        "ru": "Тихий дрейф",
+        "en": "Quiet Drift"
+      },
+      "mood": {
+        "ru": "мягкий синтвейв",
+        "en": "soft synthwave"
+      },
+      "author": "Alex Smith (cynicmusic)",
+      "source": "https://opengameart.org/content/calm-ambient-1-synthwave-4k",
+      "lite": true
+    },
+    {
+      "id": "space-echo",
+      "file": "assets/audio/music/space-echo.mp3",
+      "name": {
+        "ru": "Космическое эхо",
+        "en": "Space Echo"
+      },
+      "mood": {
+        "ru": "глубокий космос",
+        "en": "deep space"
+      },
+      "author": "Centurion_of_war",
+      "source": "https://opengameart.org/content/space-echo",
+      "lite": true
+    }
+  ]
+}

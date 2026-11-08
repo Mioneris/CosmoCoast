@@ -22,14 +22,18 @@
 | `docs/STYLE.md` | штаб (и «Стиль» по запросу) |
 | `CLAUDE.md` | штаб; раздел «Команды» ведёт Claude Code |
 | `config.json`, `themes.json` | штаб (числа из spec); Claude Code только читает |
+| `music.json` | штаб (структура); «Звук» дописывает новые треки в конец (цены берутся из лестницы в `config.json`, существующие записи не править) |
+| `locales/**` | штаб (тексты EN и RU); Claude Code только читает |
 | `assets/**`, `tools/assets-gen/**` | «Рисование» |
-| `assets/audio/**`, `docs/requests/to-hq-audio.md`, `docs/labs/audio.md` | сессия «Звук» (запрос `docs/requests/to-audio.md`) |
+| `assets/audio/**`, `docs/requests/to-hq-audio.md`, `docs/labs/audio.md` | сессия «Звук» (запросы `docs/requests/to-audio.md` и `to-audio-3.md`) |
 | `src/**`, `tests/**`, `package.json`, конфиги сборки и линтера | Claude Code |
 | `reports/**` | Claude Code (`F<N>.md`, `F<N>-questions`); штаб (`F<N>-answers.md`) |
 | `.claude/**`, `tools/hooks/**` | штаб (хуки автопуша) |
 | `prototype/**` | никто, заморожен |
 
 Нужно изменить путь другого владельца — не править, а записать вопрос в отчёт.
+
+Исключение для запросов: новый файл `docs/requests/to-*.md` (включая отчёты `to-hq-*.md`) любая лаборатория создаёт по прямому указанию Ильяса; уже лежащие запросы не правятся (решено 08.11).
 
 ## 3. Как устроена фаза
 

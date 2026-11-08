@@ -42,9 +42,10 @@ tools/        assets-gen (есть), sim (Ф3)
 - Pity и счётчики сессии живут в `GameCore`, в сейв не пишутся (spec). Сейв: `core/save` собирает и разбирает JSON схемы `v`, неизвестные id игнорирует.
 
 ## Порты (services/ports.ts)
-- `StoragePort { load(): Promise<string | null>; save(json: string): Promise<void> }`. Адаптеры: Playgama storage, `localStorage` (фолбэк).
+- `StoragePort { load(): Promise<string | null>; save(json: string): Promise<void> }`. Адаптеры: Playgama Bridge storage (единственный в игре) и `MemoryStorage` для тестов и `sim`. `localStorage`, `sessionStorage`, IndexedDB и cookies в коде игры запрещены (Playgama 3.2.1; ESLint `no-restricted-globals`).
 - `AdsPort { isRewardedAvailable(): boolean; showInterstitial(): Promise<AdResult>; showRewarded(): Promise<RewardedResult> }`. Награда выдаётся только после `RewardedResult.ok`, отказ и ошибка ничего не меняют; недоступна реклама — кнопка скрыта. Гейты interstitial решает `core/ads-policy` по данным из `config.json`.
-- `AudioPort { play(slot: SoundSlot, opts?): void; setMuted(muted: boolean): void; pauseAll(): void; resumeAll(): void }`. Слоты звука — `docs/requests/to-audio.md`.
+- `AudioPort { play(slot: SoundSlot, opts?): void; setMusic(trackId: string | null, opts?: { fadeMs?: number }): void; previewMusic(trackId: string): void; stopPreview(): void; setMuted(muted: boolean): void; setPlatformAudio(enabled: boolean): void; pauseAll(reason: SilenceReason): void; resumeAll(reason: SilenceReason): void }`, где `SilenceReason = 'ad' | 'platform' | 'hidden'`. Музыка — состояние, а не событие, поэтому отдельный `setMusic`. Слоты эффектов — `docs/requests/to-audio.md`, каталог музыки — `music.json`.
+- Адаптер аудио (`services/audio/`) держит единый `VolumeController`: звук есть, только пока нет ни одной причины тишины (игрок через `setMuted`, платформа через `setPlatformAudio`, пауза платформы, реклама, скрытая вкладка; spec, «Звук»). Музыка стримится через `HTMLAudioElement`, подключённый к общему `AudioContext` (громкость и фильтр темы `audio.lp` — узлами `GainNode` и `BiquadFilterNode`, это же работает на iOS); эффекты — буферы. Один активный поток музыки, превью использует его же, возврат после превью — кроссфейдом.
 - Playgama Bridge подключается только в `services/playgama/` (имя пакета и API уточняются в Ф9).
 - Реклама: перед показом `AdFlow` ставит игру на паузу и выключает звук, после — восстанавливает (spec).
 
@@ -53,11 +54,12 @@ tools/        assets-gen (есть), sim (Ф3)
 - Ввод: `HudScene` выше `GameScene`. `GameScene` игнорирует тап, если под курсором есть объект HUD (проверка `currentlyOver`), поэтому кнопка приоритетнее тела под ней. Допущение: схема через `currentlyOver`, детали уточняет Ф4.
 - Текстуры: `TextureFactory` подставляет `{base} {light} {dark} {glow}` в SVG, ключ `speciesId:paletteIndex`, создаёт лениво. Очередь с бюджетом 4 текстуры за кадр: на загрузке (сектор 1) и во время гиперпрыжка (новый пул). Силуэт закрытой карточки строится из текстуры вида (однотонная заливка `#1B2250`); выгрузки текстур нет.
 - Лимиты: ≤7 тел, пул частиц ≤300 (при исчерпании новые рождаются вполовину), 98 фоновых звёзд одним батчем отдельно.
-- Звук: `audio-map` переводит события ядра в слоты `AudioPort` (тип тела, ★, ★★, UI), не чаще 1 тона на 60 мс и не более 6 голосов.
+- Звук: `audio-map` переводит события ядра в слоты `AudioPort` (тип тела, ★, ★★, UI): не чаще 1 тона на 60 мс (`minToneGapMs`), в волне сверхновой интервал `supernovaToneIntervalMs` без паузы 60 мс, не более 6 голосов; задержки искр из `audio.sparkDelayMs`.
+- Локализация (spec, «Язык»): `src/i18n` отдаёт `t(key)`; язык один раз из `platform.language` (через порт платформы), запасной `en`; строки — `locales/en.json`, `locales/ru.json`, названия и метки треков — `{ru, en}` в `music.json`. Строк интерфейса в коде нет; тест проверяет, что ключи `en` и `ru` совпадают.
 - Размер, шрифт, цвета, раскладка HUD — по `docs/STYLE.md`; в коде нет магических чисел, только ссылки на конфиг и константы раскладки (допущение: раскладка живёт в `game/layout.ts`, потому что это геометрия сцены, а не баланс).
 
 ## Данные и проверки
-- Типы данных лежат в `src/data/types.ts`; JSON импортируется как есть. Валидатора в рантайме нет (лишний вес), вместо этого `tests/data.test.ts` проверяет: 50 видов, 34 / 13 / 3 по тирам, 8+9+10+11+12 по секторам, `hit_r`, `sizes`, наличие палитр и SVG-файла у каждого id, согласованность `config.sectors` с `species.json`, цены тем и яркость фонов ≤ 0.12.
+- Типы данных лежат в `src/data/types.ts`; JSON импортируется как есть. Валидатора в рантайме нет (лишний вес), вместо этого `tests/data.test.ts` проверяет: `music.json` (1 ≤ треков ≤ длины `music.priceLadder`, id уникальны, первый трек бесплатен, файл каждого трека есть в `assets/audio/music/`, `name`/`mood` с `ru` и `en`),  50 видов, 34 / 13 / 3 по тирам, 8+9+10+11+12 по секторам, `hit_r`, `sizes`, наличие палитр и SVG-файла у каждого id, согласованность `config.sectors` с `species.json`, цены тем и яркость фонов ≤ 0.12.
 - Допущение: `config.json` и `themes.json` лежат в корне, в сборку копируются как есть и крутятся без правок кода (spec).
 - Правило изменений: баланс правится в данных, механика — сначала в `docs/spec.md`, потом в коде.
 
