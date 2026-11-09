@@ -26,3 +26,7 @@ diff -r /tmp/check assets                                  # убедиться,
 ## Сверка с репозиторием
 
 Регенерация воспроизводит все 94 SVG из `assets/` побайтно; отличия возможны только в `species.json` и `preview.html`, если их правили вручную. После ручной правки SVG прогон `generate.py` затрёт её, поэтому либо вносите правку и в скрипт, либо не запускайте генератор поверх `assets/` (собирайте в `COSMO_ASSETS_OUT`).
+
+## Обложки Playgama
+
+`make_covers.py` (в `generate.py` не входит) собирает `assets/store/cover-square.png` (800×800), `cover-portrait.png` (1080×1920) и `cover-landscape.png` (1920×1080) из SVG игры. Фон — тема «Тихая ночь» (`themes.json`) и туманность сектора 2 (`config.json`), название Nunito 800 переведено в контуры. Нужны `fontTools` и `brotli` (`pip install fonttools brotli`), `rsvg-convert` и `npm ci` (шрифт из `@fontsource/nunito`; другой путь — `COSMO_FONT`). Пишет только в `assets/store` (или `$COSMO_ASSETS_OUT/store`).
