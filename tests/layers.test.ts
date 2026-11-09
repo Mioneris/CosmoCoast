@@ -4,7 +4,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Первый прогон ESLint на холодную идёт секунды (2,6 с на машине Ильяса); дефолтные 5 с — впритык.
+vi.setConfig({ testTimeout: 30_000 });
 
 const ROOT = resolve(import.meta.dirname, '..');
 const eslint = new ESLint({ cwd: ROOT });
