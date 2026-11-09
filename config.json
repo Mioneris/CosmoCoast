@@ -10,7 +10,7 @@
     "lifeSec": { "min": 4, "max": 6 },
     "positionExponent": 1.5,
     "scale": { "base": 0.12, "gain": 0.88, "exponent": 1.6 },
-    "alpha": { "base": 0.35, "gain": 0.65, "smoothstepTo": 0.35 },
+    "alpha": { "base": 0.35, "gain": 0.65, "smoothstepTo": 0.55 },
     "endZone": {
       "xMin": 70, "xMax": 470, "yMin": 200, "yMax": 700,
       "excluded": { "xMin": 330, "yMax": 290 }
@@ -18,7 +18,8 @@
     "boxPxAtZ1": 160,
     "sizeScale": { "S": 0.7, "M": 1.0, "L": 1.4 },
     "rotationDegPerSec": { "min": 2, "max": 6 },
-    "noRotationKinds": ["comet", "meteor", "ship"]
+    "noRotationKinds": ["comet", "meteor", "ship"],
+    "satellites": { "planet": { "min": 0, "max": 3 }, "ring": { "min": 2, "max": 3 }, "ringIds": ["planet-ring"] }
   },
 
   "hit": { "minRadiusPx": 36 },
@@ -103,5 +104,5 @@
   "sim": { "tapShare": 0.67, "seeds": 20, "minutes": 120 },
   "balanceTargets": { "firstTenMinutes": { "minutes": 10, "minCards": 18, "minSector": 3 } },
 
-  "onboarding": { "firstBodySpeciesId": "planet-rock", "hints": { "jumpBarAtBodies": 5, "pulseCount": 3 } }
+  "onboarding": { "firstBodySpeciesId": "planet-rock", "firstBody": { "x": 270, "y": 480, "size": "M" }, "hints": { "jumpBarAtBodies": 5, "pulseCount": 3 } }
 }
