@@ -69,6 +69,8 @@
 
   "ads": { "interstitialPlacements": ["jump", "atlasClose", "themesClose"], "lateRewardMs": 3000 },
 
+  "input": { "guardMs": 300 },
+
   "particles": { "max": 300, "halfWhenExhausted": true },
 
   "backgroundStars": [
