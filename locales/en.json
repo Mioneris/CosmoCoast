@@ -40,7 +40,7 @@
   "ui.hint.goal": "Goal: collect all {m}",
   "ui.toast.newCard": "Discovered: {name}",
   "ui.toast.atlasComplete": "Galaxy charted!",
-  "ui.toast.adFailed": "Couldn't show the ad. Nothing was lost",
+  "ui.toast.adFailed": "Ad didn't load",
   "ui.rewarded.supernova": "Ad: Supernova",
   "ui.rewarded.double": "Ad: ×2 dust for 3 min",
   "ui.rewarded.doubleShort": "Ad ×2",
@@ -116,5 +116,6 @@
   "theme.lilac-smoke": "Lilac Haze",
   "theme.synthwave": "Synthwave",
   "theme.red-alert": "Scarlet Alarm",
-  "ui.atlas.count": "×{n}"
+  "ui.atlas.count": "×{n}",
+  "ui.hud.doubleActive": "×2 {time}"
 }

@@ -40,7 +40,7 @@
   "ui.hint.goal": "Цель: собрать все {m}",
   "ui.toast.newCard": "Открытие: {name}",
   "ui.toast.atlasComplete": "Вся галактика в атласе!",
-  "ui.toast.adFailed": "Не удалось показать рекламу. Ничего не потеряно",
+  "ui.toast.adFailed": "Реклама не загрузилась",
   "ui.rewarded.supernova": "Реклама: Сверхновая",
   "ui.rewarded.double": "Реклама: ×2 пыли на 3 мин",
   "ui.rewarded.doubleShort": "Реклама ×2",
@@ -116,5 +116,6 @@
   "theme.lilac-smoke": "Лиловый дым",
   "theme.synthwave": "Синтвейв",
   "theme.red-alert": "Алая тревога",
-  "ui.atlas.count": "×{n}"
+  "ui.atlas.count": "×{n}",
+  "ui.hud.doubleActive": "×2 {time}"
 }
