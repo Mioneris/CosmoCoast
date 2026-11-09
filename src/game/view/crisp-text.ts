@@ -23,13 +23,10 @@ export interface CrispTextSpec {
 
 export class CrispText {
   readonly object: Phaser.GameObjects.Text;
+  private spec: CrispTextSpec;
 
-  constructor(
-    scene: Phaser.Scene,
-    content: string,
-    private readonly spec: CrispTextSpec,
-    view: ViewRect,
-  ) {
+  constructor(scene: Phaser.Scene, content: string, spec: CrispTextSpec, view: ViewRect) {
+    this.spec = spec;
     this.object = scene.add
       .text(0, 0, content, {
         fontFamily: FONT_FAMILY,
@@ -40,6 +37,32 @@ export class CrispText {
       })
       .setOrigin(0, 0);
     this.layout(view);
+  }
+
+  /** Новый текст: растр и привязка к пикселю пересчитываются (ширина строки меняется). */
+  setContent(content: string, view: ViewRect): void {
+    if (this.object.text === content) return;
+    this.object.setText(content);
+    this.layout(view);
+  }
+
+  setColor(color: string, view: ViewRect): void {
+    if (this.spec.color === color) return;
+    this.spec = { ...this.spec, color };
+    this.object.setColor(color);
+    this.layout(view);
+  }
+
+  /** Новая точка привязки в логических px. */
+  moveTo(x: number, y: number, view: ViewRect): void {
+    if (this.spec.x === x && this.spec.y === y) return;
+    this.spec = { ...this.spec, x, y };
+    this.layout(view);
+  }
+
+  /** Ширина текста в логических px. */
+  get width(): number {
+    return this.object.displayWidth;
   }
 
   /** Перерисовывает растр под масштаб холста и ставит текст на целый пиксель. Звать на каждый resize. */

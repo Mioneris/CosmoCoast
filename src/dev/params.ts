@@ -1,19 +1,44 @@
 // Параметры адреса только для dev-сборки (import.meta.env.DEV). В продакшн-сборку не попадают:
 // main.ts вызывает их под условием, которое Vite вырезает.
-//   ?lang=ru|en — подменить язык платформы (проверка кириллицы);
-//   ?hold=1     — оставить загрузочный экран на месте (в Ф2 грузить нечего, он мелькает).
+//   ?lang=ru|en  — подменить язык платформы (проверка кириллицы);
+//   ?hold=1      — оставить загрузочный экран на месте;
+//   ?fps=1       — счётчик fps, число тел и частиц в углу;
+//   ?maxdpr=N    — подменить потолок DPR (config.render.maxDevicePixelRatio) для замера, N в [1, 4];
+//   ?sector=N    — стартовый сейв с открытыми секторами 1..N (гипотеза 8: темп секторов);
+//   ?bench=1     — замер fps: 7 тел всегда и полный пул частиц (tests/perf/fps.mjs).
 import type { Lang } from '../data/types';
 import { toLang } from '../i18n';
 
 export interface DevParams {
   readonly lang: Lang | null;
   readonly holdBoot: boolean;
+  readonly fps: boolean;
+  readonly maxDpr: number | null;
+  readonly sector: number | null;
+  readonly bench: boolean;
 }
 
-export function readDevParams(search: string): DevParams {
+const MAX_DPR_RANGE = { min: 1, max: 4 } as const;
+
+function flag(params: URLSearchParams, name: string): boolean {
+  return params.has(name) && params.get(name) !== '0';
+}
+
+function numberIn(raw: string | null, min: number, max: number): number | null {
+  if (raw === null || raw.trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+
+export function readDevParams(search: string, sectorCount = 5): DevParams {
   const params = new URLSearchParams(search);
+  const sector = numberIn(params.get('sector'), 1, sectorCount);
   return {
     lang: toLang(params.get('lang')),
-    holdBoot: params.has('hold') && params.get('hold') !== '0',
+    holdBoot: flag(params, 'hold'),
+    fps: flag(params, 'fps') || flag(params, 'bench'),
+    maxDpr: numberIn(params.get('maxdpr'), MAX_DPR_RANGE.min, MAX_DPR_RANGE.max),
+    sector: sector !== null && Number.isInteger(sector) ? sector : null,
+    bench: flag(params, 'bench'),
   };
 }

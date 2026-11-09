@@ -6,7 +6,7 @@ export interface GameConfigInput {
   readonly parent: string;
   /** Начальный размер холста в пикселях экрана. */
   readonly canvasSize: { readonly width: number; readonly height: number };
-  /** CSS-масштаб холста: 1 / min(DPR, 2). */
+  /** CSS-масштаб холста: 1 / min(DPR, потолок). */
   readonly cssZoom: number;
   readonly backgroundColor: string;
   readonly scenes: Phaser.Scene[];

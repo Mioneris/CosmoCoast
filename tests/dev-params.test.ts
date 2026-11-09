@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { benchConfig, devSaveForSector } from '../src/dev/dev-save';
 import { readDevParams } from '../src/dev/params';
+import { config } from '../src/data';
+import { GameCore } from '../src/core/game-core';
+import { createSeededRng } from '../src/core/random';
+import { gameData } from '../src/data';
 
 describe('dev-параметры адреса', () => {
   it('?lang подменяет язык только на поддерживаемый', () => {
@@ -14,5 +19,43 @@ describe('dev-параметры адреса', () => {
     expect(readDevParams('?hold').holdBoot).toBe(true);
     expect(readDevParams('?hold=0').holdBoot).toBe(false);
     expect(readDevParams('?lang=ru').holdBoot).toBe(false);
+  });
+
+  it('?fps и ?bench (bench включает счётчик)', () => {
+    expect(readDevParams('?fps=1').fps).toBe(true);
+    expect(readDevParams('?fps=0').fps).toBe(false);
+    expect(readDevParams('').fps).toBe(false);
+    expect(readDevParams('?bench=1')).toMatchObject({ bench: true, fps: true });
+  });
+
+  it('?maxdpr только в [1, 4]', () => {
+    expect(readDevParams('?maxdpr=3').maxDpr).toBe(3);
+    expect(readDevParams('?maxdpr=1.5').maxDpr).toBe(1.5);
+    expect(readDevParams('?maxdpr=0').maxDpr).toBeNull();
+    expect(readDevParams('?maxdpr=9').maxDpr).toBeNull();
+    expect(readDevParams('?maxdpr=abc').maxDpr).toBeNull();
+    expect(readDevParams('').maxDpr).toBeNull();
+  });
+
+  it('?sector — целое в 1..число секторов', () => {
+    expect(readDevParams('?sector=4').sector).toBe(4);
+    expect(readDevParams('?sector=6').sector).toBeNull();
+    expect(readDevParams('?sector=2.5').sector).toBeNull();
+    expect(readDevParams('?sector=3', 2).sector).toBeNull();
+  });
+});
+
+describe('dev-сейв и bench', () => {
+  it('?sector=N: ядро стартует с секторами 1..N, текущий N, без первого закреплённого тела', () => {
+    const core = new GameCore({ data: gameData, rng: createSeededRng(1), save: devSaveForSector(4, config) });
+    expect(core.status()).toMatchObject({ sector: 4, maxSector: 4, cards: 1 });
+    expect(core.tick(16).some((e) => e.type === 'BodySpawned')).toBe(false);
+  });
+
+  it('bench держит на экране flight.maxBodies тел', () => {
+    const data = { ...gameData, config: benchConfig(config) };
+    const core = new GameCore({ data, rng: createSeededRng(2), save: devSaveForSector(5, config) });
+    for (let i = 0; i < 200; i++) core.tick(16);
+    expect(core.frames()).toHaveLength(config.flight.maxBodies);
   });
 });

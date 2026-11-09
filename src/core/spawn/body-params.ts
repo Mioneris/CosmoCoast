@@ -26,7 +26,7 @@ export function makeBodySpec(rng: Rng, input: BodyParamsInput): BodySpec {
   const { species, tempo, flight } = input;
   const size = input.pinned?.size ?? pickSize(rng, species, tempo);
   const paletteIndex = randomInt(rng, 0, Math.max(0, species.palettes.length - 1));
-  const range = satelliteRange(species);
+  const range = satelliteRange(species, flight.satellites);
   const satelliteCount = range ? randomInt(rng, range.min, range.max) : 0;
   const satellites = Array.from({ length: satelliteCount }, () => rng.next());
   const rotates = !flight.noRotationKinds.includes(species.kind);

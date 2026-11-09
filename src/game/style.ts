@@ -1,9 +1,25 @@
-// Палитра UI по ролям и шрифт (docs/STYLE.md, «Палитра по ролям», «Шрифт»). Не зависит от темы.
+// Палитра UI по ролям, шрифт и визуальные числа FX (docs/STYLE.md: «Палитра по ролям», «Шрифт», «Язык форм»,
+// «Лопание (FX)», «UI», «Радиус диска»). Не зависит от темы. Числа баланса здесь не живут (они в config.json).
 
 export const UI_COLOR = {
   text: '#F4F6FF',
   textMuted: '#A9B1E0',
+  textOnAccent: '#0B1026',
+  surface: '#161B3F',
+  surface2: '#232A5E',
+  accent: '#7EE8FF',
+  accent2: '#B58CFF',
+  success: '#6BE3A0',
+  dust: '#FFD36B',
+  rare: '#FF7AD9',
+  dot: '#FF5A5A',
+  shade: '#0B1026',
+  white: '#FFFFFF',
+  dim: '#05060F',
 } as const;
+
+/** Поверхность панелей и кнопок (α .85), обводка UI 3 px белая α .25 (STYLE, «Язык форм»). */
+export const UI_SURFACE = { alpha: 0.85, strokePx: 3, strokeAlpha: 0.25, panelRadius: 16 } as const;
 
 export const FONT_FAMILY = 'Nunito';
 export const FONT_WEIGHT = 800;
@@ -15,3 +31,57 @@ export const FONT_SIZE = { S: 20, M: 30, L: 44 } as const;
 export function fontSpec(sizePx: number): string {
   return `${FONT_WEIGHT} ${sizePx}px ${FONT_FAMILY}`;
 }
+
+/** Язык форм тел (STYLE): свечение двумя кругами, тень-серп, дуга-блик, пятно-блик. */
+export const BODY_LOOK = {
+  glowOuter: { radius: 1.6, alpha: 0.12 },
+  glowInner: { radius: 1.3, alpha: 0.2 },
+  shadeAlpha: 0.3,
+  rimAlpha: 0.5,
+  rimWidth: 2,
+  spotAlpha: 0.3,
+  /** Радиус диска в единицах бокса 100: правило 20–30 (STYLE, «Радиус диска»). */
+  discRadius: { min: 20, max: 30 },
+  /** Исключения STYLE «Радиус диска (исключения)». Головы комет 13–19 берутся из hit_r вида. */
+  discRadiusById: { 'star-blue': 10, 'star-pulsar': 8, blackhole: 15, 'planet-ring': 20 } as Readonly<Record<string, number>>,
+  cometHead: { min: 13, max: 19 },
+  /** Кольца «Кольцевой планеты» — до 42 ед. */
+  ringOuter: 42,
+  /** Направление хвоста в текстуре: вверх-влево (spec, «Тело и параметры»). */
+  tailTextureDeg: 225,
+  /** Спутник moon (STYLE, «Правила для кода»): орбита 38–46 ед., период 4–6 с; размер — допущение. */
+  moon: { orbit: { min: 38, max: 46 }, periodSec: { min: 4, max: 6 }, radius: 7, color: '#C9CED8' },
+  /** Пролёт за край после BodyExpired: тело летит дальше по той же формуле и гаснет. Допущение (Ф4). */
+  exitFadeMs: 500,
+} as const;
+
+/** Лопание (STYLE, «Лопание (FX)»). */
+export const FX = {
+  bodyPop: { scale: 1.25, ms: 90 },
+  flash: { scaleTo: 1.2, ms: 120, color: '#FFFFFF', baseSizePx: 160 },
+  spark: { speedPx: { min: 180, max: 320 }, lifeMs: 450, whiteMix: 0.3, metalWhiteMix: 0.6, sizePx: 12, drag: 0.92 },
+  streak: { speedPx: { min: 140, max: 260 }, lifeMs: 450, lengthPx: 34 },
+  chunk: { speedPx: { min: 80, max: 200 }, lifeMs: 600, sizePx: 14 },
+  ring: { scaleFrom: 0.3, scaleTo: 2.2, strokeFrom: 6, strokeTo: 1, alphaFrom: 0.6, ms: 350 },
+  sparkle: { ms: 300, sizePx: 90, spinDeg: 90 },
+  dust: { color: UI_COLOR.dust, sizePx: 6, flyMs: 500, arcPx: 80 },
+  rare: { color: UI_COLOR.rare, ringDelayMs: 80, sparkMultiplier: 2, dust: 12, shake: { px: 4, ms: 150 }, vignetteAlpha: 0.06 },
+  legend: { color: UI_COLOR.dust, ringDelayMs: 160, shake: { px: 4, ms: 200 }, vignetteAlpha: 0.1 },
+  /** Виньетка вспыхивает и гаснет за это время. Допущение (Ф4). */
+  vignetteMs: 400,
+} as const;
+
+/** Пульс подсказок: scale 1→1.1→1 за 0.9 с (STYLE, «UI»). */
+export const PULSE = { amplitude: 0.1, periodMs: 900 } as const;
+
+/** Подсказка-палец: рука 96 px качается ±12 px по Y; период качания и ряби — допущение (Ф4). */
+export const HAND_HINT = { sizePx: 96, swingPx: 12, swingPeriodMs: 1200, rippleMs: 1200, rippleMaxScale: 1.8 } as const;
+
+/** Тост: показ 2 с, въезд сверху 200 мс; уход 200 мс — допущение (Ф4). */
+export const TOAST = { durationMs: 2000, enterMs: 200, leaveMs: 200, enterFromPx: 40 } as const;
+
+/** Кольцо заряда сверхновой: пульс полного заряда scale 1→1.08 за 0.9 с. */
+export const CHARGE_RING = { trackAlpha: 0.2, fullPulse: 0.08, fullPeriodMs: 900 } as const;
+
+/** Затемнение паузы (как у оверлея прыжка, STYLE «UI»). */
+export const PAUSE_DIM = { color: UI_COLOR.dim, alpha: 0.72 } as const;

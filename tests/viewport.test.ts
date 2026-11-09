@@ -2,6 +2,7 @@
 // привязка к целому пикселю для чёткого текста.
 import { describe, expect, it } from 'vitest';
 import { ZONE } from '../src/game/layout';
+import { config } from '../src/data';
 import { MAX_DEVICE_PIXEL_RATIO, canvasPixelSize, clampDevicePixelRatio } from '../src/game/render-scale';
 import { snapToPixel, visibleWorld } from '../src/game/view/viewport';
 
@@ -22,7 +23,7 @@ describe('окна разной формы', () => {
     const canvas = canvasPixelSize(w, h, dpr);
     const ratio = clampDevicePixelRatio(dpr);
 
-    it(`${name}: холст = окно × min(DPR, 2), целые пиксели`, () => {
+    it(`${name}: холст = окно × min(DPR, потолок), целые пиксели`, () => {
       expect(Number.isInteger(canvas.width) && Number.isInteger(canvas.height)).toBe(true);
       expect(Math.abs(canvas.width - w * ratio)).toBeLessThanOrEqual(0.5);
       expect(Math.abs(canvas.height - h * ratio)).toBeLessThanOrEqual(0.5);
@@ -53,8 +54,14 @@ describe('окна разной формы', () => {
 });
 
 describe('DPR и размер холста', () => {
-  it('DPR ограничен сверху двойкой, мусорный DPR считается 1', () => {
-    expect(clampDevicePixelRatio(3)).toBe(MAX_DEVICE_PIXEL_RATIO);
+  it('потолок DPR берётся из config.render.maxDevicePixelRatio', () => {
+    expect(MAX_DEVICE_PIXEL_RATIO).toBe(config.render.maxDevicePixelRatio);
+  });
+
+  it('DPR ограничен сверху потолком (подменяется для замера), мусорный DPR считается 1', () => {
+    expect(clampDevicePixelRatio(5)).toBe(MAX_DEVICE_PIXEL_RATIO);
+    expect(clampDevicePixelRatio(3, 3)).toBe(3);
+    expect(canvasPixelSize(360, 780, 3, 3)).toEqual({ width: 1080, height: 2340 });
     expect(clampDevicePixelRatio(1.5)).toBe(1.5);
     expect(clampDevicePixelRatio(Number.NaN)).toBe(1);
     expect(clampDevicePixelRatio(0)).toBe(1);

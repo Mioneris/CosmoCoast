@@ -1,5 +1,5 @@
 // Загрузочный экран: ждёт шрифт, показывает посылку игры и строку загрузки (docs/spec.md, «Цель и прогресс»),
-// затем переходит в пустую сцену. В Ф2 грузить больше нечего; JSON, текстуры сектора 1 — Ф3/Ф7.
+// затем запускает HUD и сцену игры. Грузить пока нечего: JSON вшит в бандл, текстуры сектора 1 — Ф7.
 import Phaser from 'phaser';
 import type { Theme } from '../../data/types';
 import { t } from '../../i18n';
@@ -38,7 +38,11 @@ export class BootScene extends Phaser.Scene {
     void waitForFont(tagline + loading).then(() => {
       if (!this.sys.isActive() || !this.view) return;
       this.showTexts(tagline, loading, this.view);
-      if (!this.deps.holdBoot) this.scene.start(SceneKey.Empty);
+      if (this.deps.holdBoot) return;
+      // HUD запускается первым: он подписывается на события ядра до первого tick сцены игры
+      // (иначе HintShown(tapHint) первого кадра пройдёт мимо). Поверх игры он по порядку сцен в конфиге.
+      this.scene.launch(SceneKey.Hud);
+      this.scene.start(SceneKey.Game);
     });
   }
 

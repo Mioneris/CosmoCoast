@@ -173,6 +173,17 @@ describe('параметры тела', () => {
     expect([...palettes].sort()).toEqual([0, 1]);
   });
 
+  it('спутники берутся из config.flight.satellites (диапазоны и ringIds)', () => {
+    const rng = createSeededRng(11);
+    const flight = { ...config.flight, satellites: { planet: { min: 1, max: 1 }, ring: { min: 3, max: 3 }, ringIds: ['planet-ice'] } };
+    const make = (id: string) => makeBodySpec(rng, { id: 1, species: speciesById(id), tempo: tempo1, flight, forced: null });
+    for (let i = 0; i < 50; i++) {
+      expect(make('planet-ice').satellites).toHaveLength(3);
+      expect(make('planet-ring').satellites).toHaveLength(1);
+      expect(make('star-yellow').satellites).toHaveLength(0);
+    }
+  });
+
   it('жизнь — lifeSec × lifeFactor темпа', () => {
     const rng = createSeededRng(12);
     const tempo = tempoFor(5, config.sectorTempo);

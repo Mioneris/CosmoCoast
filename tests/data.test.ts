@@ -144,6 +144,35 @@ describe('config.json: онбординг, цели, реклама, ввод, �
     expect(first?.sector).toBe(1);
   });
 
+  it('onboarding.firstBody: x, y внутри зоны конечных точек (вне прямоугольника «×2»), size из sizes вида', () => {
+    const { firstBody, firstBodySpeciesId } = config.onboarding;
+    const { endZone } = config.flight;
+    expect(firstBody.x).toBeGreaterThanOrEqual(endZone.xMin);
+    expect(firstBody.x).toBeLessThanOrEqual(endZone.xMax);
+    expect(firstBody.y).toBeGreaterThanOrEqual(endZone.yMin);
+    expect(firstBody.y).toBeLessThanOrEqual(endZone.yMax);
+    expect(firstBody.x > endZone.excluded.xMin && firstBody.y < endZone.excluded.yMax).toBe(false);
+    const first = species.find((s) => s.id === firstBodySpeciesId);
+    expect(first?.sizes).toContain(firstBody.size);
+  });
+
+  it('flight.satellites: целые 0 ≤ min ≤ max, ringIds — планеты из species.json', () => {
+    const { planet, ring, ringIds } = config.flight.satellites;
+    for (const [name, r] of Object.entries({ planet, ring })) {
+      expect(Number.isInteger(r.min) && Number.isInteger(r.max), name).toBe(true);
+      expect(r.min, name).toBeGreaterThanOrEqual(0);
+      expect(r.max, name).toBeGreaterThanOrEqual(r.min);
+    }
+    expect(ringIds.length).toBeGreaterThan(0);
+    for (const id of ringIds) expect(species.find((s) => s.id === id)?.kind, id).toBe('planet');
+  });
+
+  it('render.maxDevicePixelRatio в [1, 4], particles.max — положительное целое', () => {
+    expect(config.render.maxDevicePixelRatio).toBeGreaterThanOrEqual(1);
+    expect(config.render.maxDevicePixelRatio).toBeLessThanOrEqual(4);
+    expect(isPositiveInt(config.particles.max)).toBe(true);
+  });
+
   it('onboarding.hints и input.guardMs — положительные целые', () => {
     for (const [name, v] of Object.entries(config.onboarding.hints)) expect(isPositiveInt(v), name).toBe(true);
     expect(isPositiveInt(config.input.guardMs)).toBe(true);

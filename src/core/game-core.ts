@@ -493,8 +493,9 @@ export class GameCore {
     const body = this.spawner.spawnFirstBody(this.maxSector());
     this.bodies.push({ spec: body, ageMs: 0 });
     ev.push({ type: 'BodySpawned', body });
+    // Флаг tapHint ставится при первом лопании, а не при показе (spec, «Обучение»):
+    // перезагрузка до первого тапа снова показывает палец.
     if (shouldShowTapHint(cardsCount(this.progress), this.progress.flags)) {
-      this.setFlag('tapHint');
       this.tapHintActive = true;
       ev.push({ type: 'HintShown', hint: 'tapHint' });
     }
@@ -570,6 +571,7 @@ export class GameCore {
       this.spawner.restartTimer(this.maxSector());
       if (this.tapHintActive) {
         this.tapHintActive = false;
+        this.setFlag('tapHint');
         ev.push({ type: 'HintDismissed', hint: 'tapHint' });
       }
     }
@@ -635,7 +637,8 @@ export class GameCore {
     this.firstBodyDue = false;
     this.tapHintActive = false;
     this.hyperjump = { from: this.progress.sector, to, via, remainingMs: this.data.config.jump.hyperjumpSec * 1000 };
-    if (!this.progress.flags.firstJump) this.setFlag('firstJump');
+    // firstJump — только прыжок по полоске (spec, «Монетизация»): покупочный прыжок рекламу не открывает.
+    if (via === 'bar' && !this.progress.flags.firstJump) this.setFlag('firstJump');
     ev.push({ type: 'JumpStarted', from: this.progress.sector, to, via, clearedIds });
   }
 

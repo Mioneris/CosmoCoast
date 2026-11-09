@@ -1,7 +1,7 @@
 // Спавнер: таймер интервала, выбор вида и параметры тела (docs/spec.md, «Полёт и спавн»,
 // «Выбор вида на спавне»). Принудительные спавны (первое тело, «Редкая находка», pity)
 // обходят броски и темпом не меняются: их размер и жизнь — по темпу сектора 1 (spec, «Темп секторов»).
-import type { Config, SizeClass, Species } from '../../data/types';
+import type { Config, Species } from '../../data/types';
 import type { Catalog } from '../catalog/catalog';
 import type { Rng } from '../ports';
 import { uniform } from '../random';
@@ -17,8 +17,6 @@ export interface SpawnContext {
   /** Кандидаты «Редкой находки» (★ целевого сектора, ещё не открытые); пусто — обычный спавн. */
   readonly rareFind: readonly Species[];
 }
-
-const FIRST_BODY_SIZES: readonly SizeClass[] = ['M', 'S', 'L'];
 
 export class Spawner {
   readonly pity: PityCounters = newPityCounters();
@@ -62,12 +60,13 @@ export class Spawner {
     return this.spawn(ctx);
   }
 
-  /** Первое тело сессии: onboarding.firstBodySpeciesId по центру холста, крупно. */
+  /** Первое тело сессии: onboarding.firstBodySpeciesId в точке и размере onboarding.firstBody. */
   spawnFirstBody(maxSector: number): BodySpec {
-    const species = this.catalog.byId(this.config.onboarding.firstBodySpeciesId);
+    const { firstBodySpeciesId, firstBody } = this.config.onboarding;
+    const species = this.catalog.byId(firstBodySpeciesId);
     if (!species) throw new Error('onboarding.firstBodySpeciesId нет в species.json');
-    const size = FIRST_BODY_SIZES.find((s) => species.sizes.includes(s)) ?? 'M';
-    const at = { x: this.config.canvas.width / 2, y: this.config.canvas.height / 2 };
+    const size = firstBody.size;
+    const at = { x: firstBody.x, y: firstBody.y };
     this.countSpawn(species, maxSector);
     return makeBodySpec(this.rng, {
       id: this.nextId++,

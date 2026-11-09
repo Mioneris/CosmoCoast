@@ -74,6 +74,12 @@ export interface Config {
     readonly sizeScale: Readonly<Record<SizeClass, number>>;
     readonly rotationDegPerSec: Range;
     readonly noRotationKinds: readonly Kind[];
+    /** Спутники планет (spec, «Тело и параметры»): диапазоны и id кольцевых планет. */
+    readonly satellites: {
+      readonly planet: Range;
+      readonly ring: Range;
+      readonly ringIds: readonly string[];
+    };
   };
   readonly hit: { readonly minRadiusPx: number };
   readonly spawn: {
@@ -110,6 +116,7 @@ export interface Config {
     readonly lateRewardMs: number;
   };
   readonly input: { readonly guardMs: number };
+  readonly render: { readonly maxDevicePixelRatio: number };
   readonly particles: { readonly max: number; readonly halfWhenExhausted: boolean };
   readonly backgroundStars: readonly {
     readonly layer: string;
@@ -141,6 +148,8 @@ export interface Config {
   };
   readonly onboarding: {
     readonly firstBodySpeciesId: string;
+    /** Первое тело сессии (tapHint): точка в зоне и размер из sizes вида. */
+    readonly firstBody: { readonly x: number; readonly y: number; readonly size: SizeClass };
     readonly hints: { readonly jumpBarAtBodies: number; readonly pulseCount: number };
   };
 }

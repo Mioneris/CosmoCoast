@@ -1,4 +1,5 @@
-// Обучение (docs/spec.md, «Обучение»): три подсказки, каждая один раз (флаг ставится при показе).
+// Обучение (docs/spec.md, «Обучение»): три подсказки, каждая один раз. Флаги atlasHint и jumpHint
+// ставятся при показе, tapHint — при первом лопании (GameCore).
 import type { Config } from '../../data/types';
 
 export type HintId = 'tapHint' | 'atlasHint' | 'jumpHint';

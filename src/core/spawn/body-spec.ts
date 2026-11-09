@@ -19,7 +19,7 @@ export interface BodySpec {
   readonly rotationDegPerSec: number;
   /** Фазы спутников в [0, 1); длина — число спутников (только планеты). */
   readonly satellites: readonly number[];
-  /** Первое тело сессии: висит по центру, не улетает, z = 1. */
+  /** Первое тело сессии: висит в точке onboarding.firstBody, не улетает, z = 1. */
   readonly pinned: boolean;
   readonly forced: ForcedSpawn | null;
 }

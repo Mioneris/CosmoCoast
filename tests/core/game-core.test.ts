@@ -6,14 +6,41 @@ const target = config.jump.progressTarget;
 const spawnedBody = (ev: readonly GameEvent[]) => must(ofType(ev, 'BodySpawned')[0], 'BodySpawned').body;
 
 describe('первое тело сессии', () => {
-  it('при 0 карточек — onboarding.firstBodySpeciesId по центру с tapHint', () => {
+  it('при 0 карточек — onboarding.firstBodySpeciesId в точке и размере onboarding.firstBody с tapHint', () => {
     const core = makeCore();
     const ev = core.tick(16);
     const body = spawnedBody(ev);
+    const { firstBody } = config.onboarding;
     expect(body.speciesId).toBe(config.onboarding.firstBodySpeciesId);
     expect(body.speciesId).toBe('planet-rock');
     expect(body.pinned).toBe(true);
-    expect(body.end).toEqual({ x: config.canvas.width / 2, y: config.canvas.height / 2 });
+    expect(body.end).toEqual({ x: firstBody.x, y: firstBody.y });
+    expect(body.size).toBe(firstBody.size);
+    expect(ofType(ev, 'HintShown').map((e) => e.hint)).toEqual(['tapHint']);
+  });
+
+  it('первое тело берёт точку и размер из config.onboarding.firstBody, а не из констант', () => {
+    const moved = withConfig((c) => ({ ...c, onboarding: { ...c.onboarding, firstBody: { x: 200, y: 600, size: 'S' } } }));
+    const body = spawnedBody(makeCore(null, 1, moved).tick(16));
+    expect(body.end).toEqual({ x: 200, y: 600 });
+    expect(body.size).toBe('S');
+  });
+
+  it('tapHint: флаг ставится при первом лопании, а не при показе', () => {
+    const core = makeCore();
+    const body = spawnedBody(core.tick(16));
+    expect(core.status().flags.tapHint).toBe(false);
+    expect(core.hasUnsavedChanges()).toBe(false);
+    popBody(core, body.id);
+    expect(core.status().flags.tapHint).toBe(true);
+  });
+
+  it('tapHint: перезагрузка до первого тапа снова показывает палец', () => {
+    const core = makeCore();
+    core.tick(16);
+    const reloaded = makeCore(core.serialize());
+    const ev = reloaded.tick(16);
+    expect(spawnedBody(ev).pinned).toBe(true);
     expect(ofType(ev, 'HintShown').map((e) => e.hint)).toEqual(['tapHint']);
   });
 
@@ -228,6 +255,26 @@ describe('покупка сектора', () => {
     expect(has(done, 'JumpProgressChanged')).toBe(false);
     expect(core.status().jumpProgress).toBe(30);
     expect(core.status().sector).toBe(2);
+    expect(core.status().flags.firstJump).toBe(false);
+  });
+
+  it('firstJump: покупочный прыжок флаг не ставит и рекламу при закрытии атласа не открывает', () => {
+    const price = config.sectors[1]?.price ?? 0;
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, dust: price }));
+    core.buySector(2);
+    expect(ofType(core.closeAtlas(), 'JumpStarted')[0]?.via).toBe('purchase');
+    tickUntil(core, (e) => has(e, 'JumpCompleted'));
+    expect(core.status().flags.firstJump).toBe(false);
+    expect(ofType(core.closeAtlas(), 'InterstitialGate')[0]?.call).toBe(false);
+    expect(ofType(core.closeThemes(), 'InterstitialGate')[0]?.call).toBe(false);
+  });
+
+  it('firstJump: ставится на JumpStarted { via: bar }', () => {
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, jumpProgress: target - 1 }));
+    popMany(core, 1);
+    expect(core.status().flags.firstJump).toBe(false);
+    const go = core.startJump();
+    expect(ofType(go, 'JumpStarted')[0]?.via).toBe('bar');
     expect(core.status().flags.firstJump).toBe(true);
   });
 
