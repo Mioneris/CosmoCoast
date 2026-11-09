@@ -86,14 +86,18 @@ export interface Config {
     readonly patterns: {
       readonly depth: { readonly lifeFactor: number; readonly originEllipse: { readonly rx: number; readonly ry: number } };
       readonly flyby: {
-        readonly lifeFactor: number;
+        /** Не читается с Ф6в (жизнь = длина пути / скорость); ключ в config.json удалит штаб. */
+        readonly lifeFactor?: number;
+        /** Скорость по пути, px/с: бросается при спавне. */
+        readonly speedPxPerSec: Range;
         readonly z: Range;
         readonly edgeX: { readonly left: number; readonly right: number };
         readonly y: Range;
         readonly sag: Range;
       };
       readonly fall: {
-        readonly lifeFactor: number;
+        readonly lifeFactor?: number;
+        readonly speedPxPerSec: Range;
         readonly z: Range;
         readonly startY: number;
         readonly endY: number;
@@ -101,7 +105,8 @@ export interface Config {
         readonly angleDeg: Range;
       };
       readonly drift: {
-        readonly lifeFactor: number;
+        readonly lifeFactor?: number;
+        readonly speedPxPerSec: Range;
         readonly z: Range;
         readonly edgeX: { readonly left: number; readonly right: number };
         readonly y: Range;
@@ -109,6 +114,10 @@ export interface Config {
         readonly tumbleDegPerSec: Range;
       };
       readonly edgeFadeMs: number;
+      /** Откуда считать края боковых тел: видимая область окна (`visible`) или зона 540×960 с `edgeX` (`zone`). */
+      readonly edgeFrom: 'visible' | 'zone';
+      /** Запас за краем видимой области, px (при `edgeFrom: visible`). */
+      readonly edgeMarginPx: number;
     };
     /** Блуждающая точка схода V(t) (docs/STYLE.md, «Блуждающий курс»). */
     readonly drift: {

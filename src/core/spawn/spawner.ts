@@ -2,6 +2,8 @@
 // «Выбор вида на спавне»). Принудительные спавны (первое тело, «Редкая находка», pity)
 // обходят броски и темпом не меняются: их размер и жизнь — по темпу сектора 1 (spec, «Темп секторов»).
 import type { Config, Point, Species } from '../../data/types';
+import type { VisibleArea } from '../flight/visible';
+import { zoneArea } from '../flight/visible';
 import type { Catalog } from '../catalog/catalog';
 import type { Rng } from '../ports';
 import { uniform } from '../random';
@@ -15,6 +17,8 @@ export interface SpawnContext {
   readonly maxSector: number;
   /** Текущая V (блуждающая точка схода) в момент спавна. */
   readonly vanish: Point;
+  /** Видимая область окна на момент спавна (края боковых тел). */
+  readonly view: VisibleArea;
   readonly isDiscovered: (id: string) => boolean;
   /** Кандидаты «Редкой находки» (★ целевого сектора, ещё не открытые); пусто — обычный спавн. */
   readonly rareFind: readonly Species[];
@@ -77,6 +81,7 @@ export class Spawner {
       flight: this.config.flight,
       forced: 'firstBody',
       vanish,
+      view: zoneArea(this.config.canvas),
       pinned: { at, size },
     });
   }
@@ -86,7 +91,7 @@ export class Spawner {
     const { species, forced } = this.chooseSpecies(ctx);
     this.countSpawn(species, ctx.maxSector);
     const tempo = forced !== null ? this.referenceTempo : this.tempo(ctx.maxSector);
-    return makeBodySpec(this.rng, { id: this.nextId++, species, tempo, flight: this.config.flight, forced, vanish: ctx.vanish });
+    return makeBodySpec(this.rng, { id: this.nextId++, species, tempo, flight: this.config.flight, forced, vanish: ctx.vanish, view: ctx.view });
   }
 
   private availability(maxSector: number): TierAvailability {

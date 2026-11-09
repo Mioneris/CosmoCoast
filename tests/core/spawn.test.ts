@@ -7,11 +7,12 @@ import { advancePity, newPityCounters, rollTier } from '../../src/core/spawn/tie
 import { createCatalog } from '../../src/core/catalog/catalog';
 import { tempoFor } from '../../src/core/tempo/tempo';
 import type { Tier } from '../../src/data/types';
-import { catalog, config, data, speciesById } from './helpers';
+import { catalog, config, data, speciesById, ZONE_VIEW } from './helpers';
 
 const ctx = (maxSector: number, discovered: ReadonlySet<string> = new Set()): SpawnContext => ({
   maxSector,
   vanish: config.flight.vanishPoint,
+  view: ZONE_VIEW,
   isDiscovered: (id) => discovered.has(id),
   rareFind: [],
 });
@@ -137,8 +138,8 @@ describe('параметры тела', () => {
   it('размер — только из sizes вида; star-red всегда L', () => {
     const rng = createSeededRng(8);
     for (let i = 0; i < 200; i++) {
-      expect(makeBodySpec(rng, { id: i, species: speciesById('star-red'), tempo: tempo1, flight: config.flight, forced: null, vanish: config.flight.vanishPoint }).size).toBe('L');
-      const rock = makeBodySpec(rng, { id: i, species: speciesById('planet-rock'), tempo: tempo1, flight: config.flight, forced: null, vanish: config.flight.vanishPoint });
+      expect(makeBodySpec(rng, { id: i, species: speciesById('star-red'), tempo: tempo1, flight: config.flight, forced: null, vanish: config.flight.vanishPoint, view: ZONE_VIEW }).size).toBe('L');
+      const rock = makeBodySpec(rng, { id: i, species: speciesById('planet-rock'), tempo: tempo1, flight: config.flight, forced: null, vanish: config.flight.vanishPoint, view: ZONE_VIEW });
       expect(['S', 'M']).toContain(rock.size);
     }
   });
@@ -149,7 +150,7 @@ describe('параметры тела', () => {
       const tempo = tempoFor(maxSector, config.sectorTempo);
       let s = 0;
       for (let i = 0; i < 20_000; i++) {
-        if (makeBodySpec(rng, { id: i, species: speciesById('comet-ice'), tempo, flight: config.flight, forced: null, vanish: config.flight.vanishPoint }).size === 'S') s += 1;
+        if (makeBodySpec(rng, { id: i, species: speciesById('comet-ice'), tempo, flight: config.flight, forced: null, vanish: config.flight.vanishPoint, view: ZONE_VIEW }).size === 'S') s += 1;
       }
       return s;
     };
@@ -158,7 +159,7 @@ describe('параметры тела', () => {
 
   it('палитра 0/1, спутники только у планет (0–3, у кольцевой 2–3), без вращения у комет и кораблей', () => {
     const rng = createSeededRng(10);
-    const make = (id: string) => makeBodySpec(rng, { id: 1, species: speciesById(id), tempo: tempo1, flight: config.flight, forced: null, vanish: config.flight.vanishPoint });
+    const make = (id: string) => makeBodySpec(rng, { id: 1, species: speciesById(id), tempo: tempo1, flight: config.flight, forced: null, vanish: config.flight.vanishPoint, view: ZONE_VIEW });
     const palettes = new Set<number>();
     for (let i = 0; i < 300; i++) {
       const planet = make('planet-ice');
@@ -177,7 +178,7 @@ describe('параметры тела', () => {
   it('спутники берутся из config.flight.satellites (диапазоны и ringIds)', () => {
     const rng = createSeededRng(11);
     const flight = { ...config.flight, satellites: { planet: { min: 1, max: 1 }, ring: { min: 3, max: 3 }, ringIds: ['planet-ice'] } };
-    const make = (id: string) => makeBodySpec(rng, { id: 1, species: speciesById(id), tempo: tempo1, flight, forced: null, vanish: config.flight.vanishPoint });
+    const make = (id: string) => makeBodySpec(rng, { id: 1, species: speciesById(id), tempo: tempo1, flight, forced: null, vanish: config.flight.vanishPoint, view: ZONE_VIEW });
     for (let i = 0; i < 50; i++) {
       expect(make('planet-ice').satellites).toHaveLength(3);
       expect(make('planet-ring').satellites).toHaveLength(1);
@@ -189,7 +190,7 @@ describe('параметры тела', () => {
     const rng = createSeededRng(12);
     const tempo = tempoFor(5, config.sectorTempo);
     for (let i = 0; i < 200; i++) {
-      const body = makeBodySpec(rng, { id: i, species: speciesById('star-blue'), tempo, flight: config.flight, forced: null, vanish: config.flight.vanishPoint });
+      const body = makeBodySpec(rng, { id: i, species: speciesById('star-blue'), tempo, flight: config.flight, forced: null, vanish: config.flight.vanishPoint, view: ZONE_VIEW });
       expect(body.lifeSec).toBeGreaterThanOrEqual(config.flight.lifeSec.min * tempo.lifeFactor);
       expect(body.lifeSec).toBeLessThanOrEqual(config.flight.lifeSec.max * tempo.lifeFactor);
     }

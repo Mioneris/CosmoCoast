@@ -2,6 +2,7 @@
 import { createCatalog } from '../../src/core/catalog/catalog';
 import type { EventOf, GameEvent, GameEventType } from '../../src/core/events';
 import { GameCore } from '../../src/core/game-core';
+import { zoneArea } from '../../src/core/flight/visible';
 import type { GameData } from '../../src/core/game-data';
 import { createSeededRng } from '../../src/core/random';
 import { gameData } from '../../src/data';
@@ -9,6 +10,8 @@ import type { Config, Species } from '../../src/data/types';
 
 export const data: GameData = gameData;
 export const config = data.config;
+/** Видимая область по умолчанию — зона 540×960. */
+export const ZONE_VIEW = zoneArea(config.canvas);
 export const catalog = createCatalog(data.species, config.release.sectors, config.sectors.length);
 
 /** Данные с изменённым config (например, release.sectors = 3). */

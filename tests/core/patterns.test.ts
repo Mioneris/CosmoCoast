@@ -1,4 +1,4 @@
-// Траектории Ф6б: параметры при спавне, кадр по u, полосы y, фикс. z у боковых, V(t), хит-тест и хвост.
+// Траектории Ф6б и скорость/края Ф6в: параметры при спавне, кадр по u, полосы y, фикс. z у боковых, V(t), хит-тест и хвост.
 import { describe, expect, it } from 'vitest';
 import { bodyFrame } from '../../src/core/flight/body-frame';
 import { isInEndZone } from '../../src/core/flight/end-point';
@@ -9,7 +9,8 @@ import { createSeededRng } from '../../src/core/random';
 import { makeBodySpec } from '../../src/core/spawn/body-params';
 import { tempoFor } from '../../src/core/tempo/tempo';
 import type { PatternId } from '../../src/data/types';
-import { config, firstOf, makeCore, saveJson, speciesById } from './helpers';
+import type { VisibleArea } from '../../src/core/flight/visible';
+import { config, firstOf, makeCore, saveJson, speciesById, ZONE_VIEW } from './helpers';
 
 const { flight } = config;
 const { patterns } = flight;
@@ -22,9 +23,9 @@ function first<T>(xs: readonly T[]): T {
   return x;
 }
 
-function paths<T extends PatternId>(pattern: T, seed = 3): Extract<PathParams, { pattern: T }>[] {
+function paths<T extends PatternId>(pattern: T, seed = 3, view: VisibleArea = ZONE_VIEW): Extract<PathParams, { pattern: T }>[] {
   const rng = createSeededRng(seed);
-  return Array.from({ length: N }, () => planPath(rng, pattern, flight, V) as Extract<PathParams, { pattern: T }>);
+  return Array.from({ length: N }, () => planPath(rng, pattern, flight, V, view) as Extract<PathParams, { pattern: T }>);
 }
 
 const sample = (path: PathParams, life = 5, steps = 40) =>
@@ -61,7 +62,7 @@ describe('depth', () => {
   it('эллипс следует за текущей V', () => {
     const moved = { x: V.x + 70, y: V.y - 50 };
     const rng = createSeededRng(5);
-    const p = planPath(rng, 'depth', flight, moved) as Extract<PathParams, { pattern: 'depth' }>;
+    const p = planPath(rng, 'depth', flight, moved, ZONE_VIEW) as Extract<PathParams, { pattern: 'depth' }>;
     expect(((p.start.x - moved.x) / patterns.depth.originEllipse.rx) ** 2 + ((p.start.y - moved.y) / patterns.depth.originEllipse.ry) ** 2).toBeLessThanOrEqual(1 + 1e-9);
   });
 });
@@ -70,8 +71,9 @@ describe('flyby (комета)', () => {
   it('старт и финиш за краем, обе стороны, z в диапазоне и фиксирован', () => {
     const sides = new Set<number>();
     for (const p of paths('flyby')) {
-      expect([patterns.flyby.edgeX.left, patterns.flyby.edgeX.right]).toContain(p.from.x);
-      expect(p.to.x).toBe(p.from.x === patterns.flyby.edgeX.left ? patterns.flyby.edgeX.right : patterns.flyby.edgeX.left);
+      const edge = { left: ZONE_VIEW.left - patterns.edgeMarginPx, right: ZONE_VIEW.right + patterns.edgeMarginPx };
+      expect([edge.left, edge.right]).toContain(p.from.x);
+      expect(p.to.x).toBe(p.from.x === edge.left ? edge.right : edge.left);
       sides.add(Math.sign(p.to.x - p.from.x));
       expect(Math.abs(p.sag)).toBeGreaterThanOrEqual(patterns.flyby.sag.min);
       expect(Math.abs(p.sag)).toBeLessThanOrEqual(patterns.flyby.sag.max);
@@ -92,7 +94,8 @@ describe('flyby (комета)', () => {
     expect(ps.some((p) => p.sag < 0)).toBe(true);
     const p = first(ps);
     const mid = pathFrame(p, 0.5, 5, flight);
-    expect(mid.y).toBeCloseTo((p.from.y + p.to.y) / 2 + p.sag);
+    const k = (mid.x - p.from.x) / (p.to.x - p.from.x); // точка лежит на дуге y = lerp + sag·4k(1−k)
+    expect(mid.y).toBeCloseTo(p.from.y + (p.to.y - p.from.y) * k + p.sag * 4 * k * (1 - k));
   });
 });
 
@@ -117,7 +120,7 @@ describe('fall (метеор)', () => {
 describe('drift (астероид, мусор)', () => {
   it('поперёк экрана за краями, полоса y, подъём ≤ rise, z фиксирован', () => {
     for (const p of paths('drift')) {
-      expect([patterns.drift.edgeX.left, patterns.drift.edgeX.right]).toContain(p.from.x);
+      expect([ZONE_VIEW.left - patterns.edgeMarginPx, ZONE_VIEW.right + patterns.edgeMarginPx]).toContain(p.from.x);
       expect(Math.abs(p.to.y - p.from.y)).toBeLessThanOrEqual(patterns.drift.rise.max + 1e-9);
       for (const f of sample(p)) {
         expect(f.y).toBeGreaterThanOrEqual(patterns.drift.y.min - 1e-9);
@@ -129,15 +132,13 @@ describe('drift (астероид, мусор)', () => {
     }
   });
 
-  it('кувырок асимметричен по знаку и в диапазоне tumbleDegPerSec; жизнь ×lifeFactor', () => {
+  it('кувырок асимметричен по знаку и в диапазоне tumbleDegPerSec', () => {
     const rng = createSeededRng(9);
     const tempo = tempoFor(1, config.sectorTempo);
-    const specs = Array.from({ length: 300 }, (_, i) => makeBodySpec(rng, { id: i, species: firstOf((sp) => sp.kind === 'asteroid'), tempo, flight, forced: null, vanish: V }));
+    const specs = Array.from({ length: 300 }, (_, i) => makeBodySpec(rng, { id: i, species: firstOf((sp) => sp.kind === 'asteroid'), tempo, flight, forced: null, vanish: V, view: ZONE_VIEW }));
     for (const s of specs) {
       expect(Math.abs(s.rotationDegPerSec)).toBeGreaterThanOrEqual(patterns.drift.tumbleDegPerSec.min);
       expect(Math.abs(s.rotationDegPerSec)).toBeLessThanOrEqual(patterns.drift.tumbleDegPerSec.max);
-      expect(s.lifeSec).toBeGreaterThanOrEqual(flight.lifeSec.min * patterns.drift.lifeFactor);
-      expect(s.lifeSec).toBeLessThanOrEqual(flight.lifeSec.max * patterns.drift.lifeFactor);
     }
     expect(specs.some((s) => s.rotationDegPerSec < 0) && specs.some((s) => s.rotationDegPerSec > 0)).toBe(true);
   });
@@ -155,17 +156,127 @@ describe('fade у края боковых', () => {
   });
 });
 
-describe('жизнь = life × lifeFactor траектории × lifeFactor темпа', () => {
-  it('метеор живёт 0,8 от обычного, в секторе 5 ещё ×0,85', () => {
-    const rng = createSeededRng(2);
-    const t5 = tempoFor(5, config.sectorTempo);
-    for (let i = 0; i < 100; i++) {
-      const s = makeBodySpec(rng, { id: i, species: speciesById('meteor'), tempo: t5, flight, forced: null, vanish: V });
-      const k = patterns.fall.lifeFactor * t5.lifeFactor;
-      expect(s.lifeSec).toBeGreaterThanOrEqual(flight.lifeSec.min * k - 1e-9);
-      expect(s.lifeSec).toBeLessThanOrEqual(flight.lifeSec.max * k + 1e-9);
+describe('скорость боковых тел (px/с, Ф6в)', () => {
+  const STEP_MS = 1000 / 60;
+  const CASES = [
+    { id: 'comet-ice', pattern: 'flyby' },
+    { id: 'meteor', pattern: 'fall' },
+    { id: 'ast-rock', pattern: 'drift' },
+    { id: 'junk-satellite', pattern: 'drift' },
+  ] as const;
+
+  /** Пройденный путь по кадрам bodyFrame (шаг 1/60 с) и прошедшее время. */
+  function walk(spec: ReturnType<typeof makeBodySpec>, species: ReturnType<typeof speciesById>) {
+    let age = 0;
+    let dist = 0;
+    let prev = bodyFrame({ spec, ageMs: 0 }, species, flight, 36);
+    const steps: number[] = [];
+    while (age < spec.lifeSec * 1000) {
+      age = Math.min(age + STEP_MS, spec.lifeSec * 1000);
+      const f = bodyFrame({ spec, ageMs: age }, species, flight, 36);
+      const d = Math.hypot(f.x - prev.x, f.y - prev.y);
+      dist += d;
+      if (age < spec.lifeSec * 1000) steps.push(d / (STEP_MS / 1000)); // последний шаг неполный
+      prev = f;
+    }
+    return { speed: dist / spec.lifeSec, steps };
+  }
+
+  for (const sector of [1, 3, 5]) {
+    const tempo = tempoFor(sector, config.sectorTempo);
+    it(`сектор ${sector}: средняя скорость по кадрам в speedPxPerSec / lifeFactor темпа`, () => {
+      for (const c of CASES) {
+        const species = speciesById(c.id);
+        const range = patterns[c.pattern].speedPxPerSec;
+        const rng = createSeededRng(11);
+        for (let i = 0; i < 60; i++) {
+          const spec = makeBodySpec(rng, { id: i, species, tempo, flight, forced: null, vanish: V, view: ZONE_VIEW });
+          const { speed } = walk(spec, species);
+          expect(speed, c.id).toBeGreaterThanOrEqual((range.min / tempo.lifeFactor) * 0.995);
+          expect(speed, c.id).toBeLessThanOrEqual((range.max / tempo.lifeFactor) * 1.005);
+        }
+      }
+    });
+  }
+
+  it('скорость равномерна по пути: постоянна у всех (дуга кометы тоже, ±1%)', () => {
+    const tempo = tempoFor(1, config.sectorTempo);
+    const rng = createSeededRng(4);
+    for (const c of CASES) {
+      const species = speciesById(c.id);
+      for (let i = 0; i < 40; i++) {
+        const spec = makeBodySpec(rng, { id: i, species, tempo, flight, forced: null, vanish: V, view: ZONE_VIEW });
+        const { speed, steps } = walk(spec, species);
+        const tol = c.pattern === 'flyby' ? 0.01 : 0.001;
+        for (const v of steps) expect(Math.abs(v - speed) / speed, c.id).toBeLessThanOrEqual(tol);
+      }
     }
   });
+
+  it('depth по-прежнему живёт lifeSec × lifeFactor × темп; lifeFactor боковых не читается', () => {
+    const tempo = tempoFor(5, config.sectorTempo);
+    const patched = { ...flight, patterns: { ...patterns, fall: { ...patterns.fall, lifeFactor: 99 } } };
+    const a = makeBodySpec(createSeededRng(2), { id: 1, species: speciesById('meteor'), tempo, flight, forced: null, vanish: V, view: ZONE_VIEW });
+    const b = makeBodySpec(createSeededRng(2), { id: 1, species: speciesById('meteor'), tempo, flight: patched, forced: null, vanish: V, view: ZONE_VIEW });
+    expect(b.lifeSec).toBe(a.lifeSec);
+    const rng = createSeededRng(3);
+    for (let i = 0; i < 50; i++) {
+      const s = makeBodySpec(rng, { id: i, species: speciesById('planet-rock'), tempo, flight, forced: null, vanish: V, view: ZONE_VIEW });
+      expect(s.lifeSec).toBeGreaterThanOrEqual(flight.lifeSec.min * patterns.depth.lifeFactor * tempo.lifeFactor - 1e-9);
+      expect(s.lifeSec).toBeLessThanOrEqual(flight.lifeSec.max * patterns.depth.lifeFactor * tempo.lifeFactor + 1e-9);
+    }
+  });
+});
+
+describe('края от видимой области (Ф6в)', () => {
+  const NARROW: VisibleArea = ZONE_VIEW;
+  const WIDE: VisibleArea = { left: -330, right: 870, top: 0, bottom: 960 }; // окно 5:4
+  const TALL: VisibleArea = { left: 0, right: 540, top: -120, bottom: 1080 }; // телефон 9:20
+  const m = patterns.edgeMarginPx;
+
+  it('flyby и drift стартуют и уходят за краем окна с запасом edgeMarginPx — на узком и широком окне', () => {
+    for (const view of [NARROW, WIDE]) {
+      for (const pattern of ['flyby', 'drift'] as const) {
+        const sides = new Set<number>();
+        for (const p of paths(pattern, 3, view)) {
+          expect([view.left - m, view.right + m]).toContain(p.from.x);
+          expect(p.to.x).toBe(p.from.x === view.left - m ? view.right + m : view.left - m);
+          sides.add(Math.sign(p.to.x - p.from.x));
+        }
+        expect(sides.size).toBe(2);
+      }
+    }
+  });
+
+  it('при edgeFrom = zone края прежние (edgeX зоны)', () => {
+    const zoneFlight = { ...flight, patterns: { ...patterns, edgeFrom: 'zone' as const } };
+    const rng = createSeededRng(1);
+    for (let i = 0; i < 50; i++) {
+      const p = planPath(rng, 'flyby', zoneFlight, V, WIDE) as Extract<PathParams, { pattern: 'flyby' }>;
+      expect([patterns.flyby.edgeX.left, patterns.flyby.edgeX.right]).toContain(p.from.x);
+    }
+  });
+
+  for (const [name, view] of [['узкое', NARROW], ['широкое', WIDE], ['высокое', TALL]] as const) {
+    it(`fall, ${name} окно: метеор доходит до низа внутри видимой ширины, вход выше верха, угол в диапазоне`, () => {
+      let maxAngle = 0;
+      for (const p of paths('fall', 7, view)) {
+        expect(p.to.y).toBeGreaterThanOrEqual(Math.max(patterns.fall.endY, view.bottom + m));
+        expect(p.from.y).toBeLessThanOrEqual(Math.min(patterns.fall.startY, view.top - m));
+        expect(p.from.x).toBeGreaterThanOrEqual(view.left - 1e-6);
+        expect(p.from.x).toBeLessThanOrEqual(view.right + 1e-6);
+        expect(p.to.x).toBeGreaterThanOrEqual(view.left - 1e-6);
+        expect(p.to.x).toBeLessThanOrEqual(view.right + 1e-6);
+        const angle = (Math.atan(Math.abs(p.to.x - p.from.x) / (p.to.y - p.from.y)) * 180) / Math.PI;
+        expect(angle).toBeGreaterThanOrEqual(patterns.fall.angleDeg.min - 1e-6);
+        expect(angle).toBeLessThanOrEqual(patterns.fall.angleDeg.max + 1e-6);
+        maxAngle = Math.max(maxAngle, angle);
+      }
+      // на широком окне доступен весь диапазон угла; на узком верхняя граница урезана по ширине
+      if (view === WIDE) expect(maxAngle).toBeGreaterThan(patterns.fall.angleDeg.max - 5);
+      else expect(maxAngle).toBeLessThan(patterns.fall.angleDeg.max);
+    });
+  }
 });
 
 describe('V(t)', () => {

@@ -5,17 +5,19 @@ import type { Config } from '../../../data/types';
 import type { Rng } from '../../ports';
 import { randomSign, uniform } from '../../random';
 import { alphaAt, scaleAt } from '../depth';
+import { lateralEdges, type VisibleArea } from '../visible';
 import { edgeFade, lerpPoint } from './shared';
 import type { PathFrame, PathParams } from './types';
 
 type Flight = Config['flight'];
 type DriftPath = Extract<PathParams, { pattern: 'drift' }>;
 
-export function planDrift(rng: Rng, flight: Flight): DriftPath {
+export function planDrift(rng: Rng, flight: Flight, view: VisibleArea): DriftPath {
   const cfg = flight.patterns.drift;
   const rise = uniform(rng, -cfg.rise.max, cfg.rise.max);
   const y0 = uniform(rng, cfg.y.min + Math.max(0, -rise), cfg.y.max - Math.max(0, rise));
-  const [xa, xb] = randomSign(rng) > 0 ? [cfg.edgeX.left, cfg.edgeX.right] : [cfg.edgeX.right, cfg.edgeX.left];
+  const edge = lateralEdges(flight.patterns, cfg.edgeX, view);
+  const [xa, xb] = randomSign(rng) > 0 ? [edge.left, edge.right] : [edge.right, edge.left];
   return {
     pattern: 'drift',
     z: uniform(rng, cfg.z.min, cfg.z.max),

@@ -6,7 +6,17 @@ export type PathParams =
   /** Из глубины: S → E по z^positionExponent, z = u. */
   | { readonly pattern: 'depth'; readonly start: Point; readonly end: Point }
   /** Пролёт сбоку: дуга от from к to с прогибом sag (+ вниз, − вверх), z фиксирован. */
-  | { readonly pattern: 'flyby'; readonly z: number; readonly from: Point; readonly to: Point; readonly sag: number }
+  | {
+      readonly pattern: 'flyby';
+      readonly z: number;
+      readonly from: Point;
+      readonly to: Point;
+      readonly sag: number;
+      /** Длина дуги, px. */
+      readonly length: number;
+      /** Доля длины дуги в узлах параметра k = i / (n−1): по ней u (доля времени) переводится в k, скорость ровная. */
+      readonly arc: readonly number[];
+    }
   /** Падение сверху: прямая from → to под углом, z фиксирован. */
   | { readonly pattern: 'fall'; readonly z: number; readonly from: Point; readonly to: Point }
   /** Дрейф поперёк: прямая from → to, z фиксирован (кувырок — BodySpec.rotationDegPerSec). */

@@ -61,6 +61,7 @@ export class GameScene extends Phaser.Scene {
     this.hyper = null;
     attachViewport(this, (view) => {
       this.view = view;
+      session.core.setVisibleArea({ left: view.x, right: view.x + view.width, top: view.y, bottom: view.y + view.height });
       background.fit(view);
       this.backdrop.fit(view);
       this.fx.fit(view);

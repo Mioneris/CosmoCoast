@@ -11,6 +11,7 @@ import type { GameEvent, JumpVia, RewardKind } from './events';
 import { bodyFrame, type BodyFrame, type FlyingBody } from './flight/body-frame';
 import { pickHit } from './flight/hit-test';
 import { vanishAt } from './flight/vanishing';
+import { zoneArea, type VisibleArea } from './flight/visible';
 import type { GameData } from './game-data';
 import { atlasGoal, isComplete, sectorGoal, type Counter } from './goals/goals';
 import { checkBuyTrack, checkRewardTrack, checkSelectTrack, trackOffers, type TrackOffer } from './music/music';
@@ -112,6 +113,8 @@ export class GameCore {
 
   // Сессия: в сейв не пишется.
   private spawner!: Spawner;
+  /** Видимая область окна (сцена сообщает при старте и resize); по умолчанию зона. */
+  private visible: VisibleArea;
   private bodies: FlyingBody[] = [];
   /** Игровое время для V(t), мс: идёт только в tick вне гиперпрыжка. */
   private flightMs = 0;
@@ -137,6 +140,7 @@ export class GameCore {
     const { config } = this.data;
     this.catalog = createCatalog(this.data.species, config.release.sectors, config.sectors.length);
     this.offers = trackOffers(this.data.tracks, config.music);
+    this.visible = zoneArea(config.canvas);
     this.progress = parseSaveJson(options.save ?? null, this.data, this.catalog);
     this.resetSession();
   }
@@ -394,6 +398,11 @@ export class GameCore {
     return this.bodies.map((b) => bodyFrame(b, this.speciesOf(b.spec.speciesId), flight, hit.minRadiusPx));
   }
 
+  /** Видимая область окна в логических px: от неё считаются края боковых тел (уже летящие не пересчитываются). */
+  setVisibleArea(area: VisibleArea): void {
+    this.visible = area;
+  }
+
   /** Текущая точка схода V (дешёвый запрос для сцены; то же значение в status().vanish). */
   vanish(): Point {
     const { flight } = this.data.config;
@@ -560,6 +569,7 @@ export class GameCore {
     const ctx = {
       maxSector: this.maxSector(),
       vanish: this.vanish(),
+      view: this.visible,
       isDiscovered: this.isDiscovered,
       rareFind: pending ? rareFindCandidates(this.catalog, pending.sector, this.isDiscovered) : [],
     };

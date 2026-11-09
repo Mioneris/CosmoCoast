@@ -5,6 +5,7 @@ import { frameDepth, planDepth } from './depth';
 import { frameDrift, planDrift } from './drift';
 import { frameFall, planFall } from './fall';
 import { frameFlyby, planFlyby } from './flyby';
+import type { VisibleArea } from '../visible';
 import type { PathFrame, PathParams } from './types';
 
 export type { PathFrame, PathParams } from './types';
@@ -15,16 +16,16 @@ export function patternOf(kind: Kind, flight: Flight): PatternId {
   return flight.patternByKind[kind];
 }
 
-export function planPath(rng: Rng, pattern: PatternId, flight: Flight, vanish: Point): PathParams {
+export function planPath(rng: Rng, pattern: PatternId, flight: Flight, vanish: Point, view: VisibleArea): PathParams {
   switch (pattern) {
     case 'depth':
       return planDepth(rng, flight, vanish);
     case 'flyby':
-      return planFlyby(rng, flight);
+      return planFlyby(rng, flight, view);
     case 'fall':
-      return planFall(rng, flight);
+      return planFall(rng, flight, view);
     case 'drift':
-      return planDrift(rng, flight);
+      return planDrift(rng, flight, view);
   }
 }
 
@@ -45,4 +46,17 @@ export function pathFrame(path: PathParams, u: number, lifeSec: number, flight: 
 /** Конечная точка пути (для BodySpec.end). */
 export function pathEnd(path: PathParams): Point {
   return path.pattern === 'depth' ? path.end : path.to;
+}
+
+/** Длина пути, px. Боковые тела живут длину / скорость; у depth путь не прямой и не нужен. */
+export function pathLength(path: PathParams): number {
+  switch (path.pattern) {
+    case 'depth':
+      return Math.hypot(path.end.x - path.start.x, path.end.y - path.start.y);
+    case 'flyby':
+      return path.length;
+    case 'fall':
+    case 'drift':
+      return Math.hypot(path.to.x - path.from.x, path.to.y - path.from.y);
+  }
 }
