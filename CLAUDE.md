@@ -39,7 +39,7 @@
 - Источник правды — репо, не файлы проекта claude.ai.
 
 ## Команды
-Раздел ведёт Claude Code. Node ≥ 22.13 (ESLint 10, Vite 8).
+Раздел ведёт Claude Code. Node ≥ 22.13 (ESLint 10, Vite 8, Vitest 5): `nvm use` берёт версию из `.nvmrc`; `.npmrc` включает `engine-strict` (старый Node падает сразу с понятной ошибкой) и длинные таймауты сети.
 - `npm ci` — поставить зависимости строго по `package-lock.json`.
 - `npm run dev` — dev-сервер Vite, адрес `http://localhost:5173/`. Параметры только для dev: `?lang=ru|en` подменяет язык платформы, `?hold=1` держит загрузочный экран.
 - `npm run dev -- --host` — то же в локальной сети: открыть на телефоне адрес `Network: http://<ip>:5173/` из вывода (телефон в той же Wi-Fi).
