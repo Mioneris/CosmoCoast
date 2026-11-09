@@ -19,7 +19,16 @@
     "sizeScale": { "S": 0.7, "M": 1.0, "L": 1.4 },
     "rotationDegPerSec": { "min": 2, "max": 6 },
     "noRotationKinds": ["comet", "meteor", "ship"],
-    "satellites": { "planet": { "min": 0, "max": 3 }, "ring": { "min": 2, "max": 3 }, "ringIds": ["planet-ring"] }
+    "satellites": { "planet": { "min": 0, "max": 3 }, "ring": { "min": 2, "max": 3 }, "ringIds": ["planet-ring"] },
+    "patternByKind": { "planet": "depth", "star": "depth", "anomaly": "depth", "ship": "depth", "comet": "flyby", "meteor": "fall", "asteroid": "drift", "junk": "drift" },
+    "patterns": {
+      "depth": { "lifeFactor": 1.0, "originEllipse": { "rx": 150, "ry": 110 } },
+      "flyby": { "lifeFactor": 1.0, "z": { "min": 0.55, "max": 0.85 }, "edgeX": { "left": -80, "right": 620 }, "y": { "min": 300, "max": 690 }, "sag": { "min": 40, "max": 90 } },
+      "fall": { "lifeFactor": 0.8, "z": { "min": 0.6, "max": 0.9 }, "startY": -80, "endY": 1040, "x": { "min": 60, "max": 480 }, "angleDeg": { "min": 15, "max": 35 } },
+      "drift": { "lifeFactor": 1.4, "z": { "min": 0.45, "max": 0.8 }, "edgeX": { "left": -80, "right": 620 }, "y": { "min": 300, "max": 690 }, "rise": { "max": 120 }, "tumbleDegPerSec": { "min": 8, "max": 20 } },
+      "edgeFadeMs": 300
+    },
+    "drift": { "amplitude": { "x": 70, "y": 50 }, "periodSec": { "x": 37, "y": 29 }, "phaseY": 1.3, "nebulaShare": 0.2 }
   },
 
   "hit": { "minRadiusPx": 36 },
