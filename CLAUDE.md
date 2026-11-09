@@ -39,7 +39,14 @@
 - Источник правды — репо, не файлы проекта claude.ai.
 
 ## Команды
-Раздел ведёт Claude Code: заполнить в Ф2 (`dev`, `build`, `check`, `sim`). Пока `package.json` нет.
+Раздел ведёт Claude Code. Node ≥ 22.13 (ESLint 10, Vite 8).
+- `npm ci` — поставить зависимости строго по `package-lock.json`.
+- `npm run dev` — dev-сервер Vite, адрес `http://localhost:5173/`. Параметры только для dev: `?lang=ru|en` подменяет язык платформы, `?hold=1` держит загрузочный экран.
+- `npm run dev -- --host` — то же в локальной сети: открыть на телефоне адрес `Network: http://<ip>:5173/` из вывода (телефон в той же Wi-Fi).
+- `npm run build` — `tsc --noEmit` + продакшн-сборка в `dist/` (`base: './'`). В сборке только `index.html`, JS, CSS и шрифт; `assets/` не копируется. Посмотреть сборку: `npx vite preview --host`.
+- `npm run check` — `tsc --noEmit && eslint . && vitest run`: типы, границы слоёв, запрет Web Storage, данные, локали, тесты ядра. Гейт B.
+- `npm run pack` — `build` + `tools/check-urls.mjs` (внешние адреса в `dist/`) + проверка `dist/` (`index.html` в корне, имена `[A-Za-z0-9._-]`, файлов ≤ 8000, нет системных) + zip `out/cosmo-coast-<версия>-<хэш>.zip`, печатает размер в байтах. Отдельно: `node tools/check-urls.mjs dist`.
+- `npm run sim` — появится в Ф3.
 
 ## Как отвечать
 - Вопрос-выбор (архитектура, паттерн, стек): 3 варианта с защитой каждого и рекомендация, решение за Ильясом.

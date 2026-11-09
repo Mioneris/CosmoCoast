@@ -1,0 +1,237 @@
+// Проверка данных вместо рантайм-валидатора (docs/architecture.md, «Данные и проверки»).
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { config, musicFile, species, themesFile } from '../src/data';
+import type { InterstitialPlacement, Kind, SizeClass, Tier } from '../src/data/types';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const repoFile = (...parts: string[]): boolean => existsSync(resolve(ROOT, ...parts));
+
+const KINDS: readonly Kind[] = ['comet', 'star', 'planet', 'asteroid', 'meteor', 'junk', 'anomaly', 'ship'];
+const TIERS: readonly Tier[] = ['common', 'rare', 'legend'];
+const SIZES: readonly SizeClass[] = ['S', 'M', 'L'];
+const PLACEMENTS: readonly InterstitialPlacement[] = ['jump', 'atlasClose', 'themesClose'];
+const HEAD_KINDS: readonly Kind[] = ['comet', 'meteor'];
+const HEX = /^#[0-9A-Fa-f]{6}$/;
+const MAX_BG_LUMINANCE = 0.12; // STYLE: «относительная яркость любого фона темы ≤ 0.12»
+
+const sectorCount = config.sectors.length;
+const count = <T>(items: readonly T[], pred: (item: T) => boolean): number => items.filter(pred).length;
+const isPositiveInt = (n: number): boolean => Number.isInteger(n) && n > 0;
+
+/** Относительная яркость по WCAG 2.x. */
+function relativeLuminance(hex: string): number {
+  const channel = (i: number): number => {
+    const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+}
+
+describe('assets/species.json', () => {
+  it('50 видов с уникальными id', () => {
+    expect(species).toHaveLength(50);
+    expect(new Set(species.map((s) => s.id)).size).toBe(species.length);
+  });
+
+  it('тиры 34 / 13 / 3, ★★ только у кораблей', () => {
+    expect(count(species, (s) => s.tier === 'common')).toBe(34);
+    expect(count(species, (s) => s.tier === 'rare')).toBe(13);
+    expect(count(species, (s) => s.tier === 'legend')).toBe(3);
+    for (const s of species) {
+      expect(TIERS, s.id).toContain(s.tier);
+      if (s.tier === 'legend') expect(s.kind, s.id).toBe('ship');
+    }
+  });
+
+  it('сектора 8 + 9 + 10 + 11 + 12', () => {
+    expect(config.sectors.map((sec) => count(species, (s) => s.sector === sec.id))).toEqual([8, 9, 10, 11, 12]);
+  });
+
+  it('тип известен, hit_r в пределах бокса, sizes — непустое подмножество S/M/L', () => {
+    for (const s of species) {
+      expect(KINDS, s.id).toContain(s.kind);
+      expect(s.hit_r, s.id).toBeGreaterThan(0);
+      expect(s.hit_r, s.id).toBeLessThanOrEqual(50);
+      expect(s.sizes.length, s.id).toBeGreaterThan(0);
+      expect(new Set(s.sizes).size, s.id).toBe(s.sizes.length);
+      for (const size of s.sizes) expect(SIZES, s.id).toContain(size);
+    }
+  });
+
+  it('голова hx,hy задана у комет и метеоров (64–72) и отсутствует у остальных', () => {
+    for (const s of species) {
+      if (HEAD_KINDS.includes(s.kind)) {
+        for (const v of [s.hx, s.hy]) {
+          expect(v, s.id).toBeGreaterThanOrEqual(64);
+          expect(v, s.id).toBeLessThanOrEqual(72);
+        }
+      } else {
+        expect([s.hx, s.hy], s.id).toEqual([null, null]);
+      }
+    }
+  });
+
+  it('палитры: 1–2 штуки, четыре цвета #RRGGBB', () => {
+    for (const s of species) {
+      expect(s.palettes.length, s.id).toBeGreaterThanOrEqual(1);
+      expect(s.palettes.length, s.id).toBeLessThanOrEqual(2);
+      for (const p of s.palettes) {
+        for (const color of [p.base, p.light, p.dark, p.glow]) expect(color, s.id).toMatch(HEX);
+      }
+    }
+  });
+
+  it('у каждого id есть SVG в assets/bodies/', () => {
+    for (const s of species) expect(repoFile('assets', 'bodies', `${s.id}.svg`), s.id).toBe(true);
+  });
+});
+
+describe('config.json: сектора', () => {
+  it('id идут 1..N подряд, N = release.sectors', () => {
+    expect(config.sectors.map((s) => s.id)).toEqual(Array.from({ length: sectorCount }, (_, i) => i + 1));
+    expect(config.release.sectors).toBe(sectorCount);
+  });
+
+  it('первый сектор бесплатный, цены растут', () => {
+    expect(config.sectors[0]?.price).toBe(0);
+    for (let i = 1; i < sectorCount; i++) {
+      expect(config.sectors[i]?.price).toBeGreaterThan(config.sectors[i - 1]?.price ?? Infinity);
+    }
+  });
+
+  it('сектор каждого вида есть в config.sectors, у каждого сектора есть виды и эмблема', () => {
+    const ids = new Set<number>(config.sectors.map((s) => s.id));
+    for (const s of species) expect(ids.has(s.sector), s.id).toBe(true);
+    for (const sec of config.sectors) {
+      expect(count(species, (s) => s.sector === sec.id), `sector ${sec.id}`).toBeGreaterThan(0);
+      expect(repoFile('assets', 'emblems', `${sec.emblem}.svg`), sec.emblem).toBe(true);
+    }
+  });
+});
+
+describe('config.json: темп секторов (sectorTempo)', () => {
+  const { spawnIntervalFactor, lifeFactor, sizeWeight } = config.sectorTempo;
+  const series: Record<string, readonly number[]> = {
+    spawnIntervalFactor,
+    lifeFactor,
+    'sizeWeight.S': sizeWeight.S,
+    'sizeWeight.M': sizeWeight.M,
+    'sizeWeight.L': sizeWeight.L,
+  };
+
+  it('каждый массив длиной ровно в число секторов, значения > 0', () => {
+    for (const [name, values] of Object.entries(series)) {
+      expect(values, name).toHaveLength(sectorCount);
+      for (const v of values) expect(v, name).toBeGreaterThan(0);
+    }
+  });
+
+  it('интервал спавна и жизнь тела не растут с сектором', () => {
+    for (const [name, values] of Object.entries({ spawnIntervalFactor, lifeFactor })) {
+      for (let i = 1; i < values.length; i++) {
+        expect(values[i], `${name}[${i}]`).toBeLessThanOrEqual(values[i - 1] ?? -Infinity);
+      }
+    }
+  });
+});
+
+describe('config.json: онбординг, цели, реклама, ввод, звук', () => {
+  it('onboarding.firstBodySpeciesId есть в species.json и лежит в секторе 1', () => {
+    const first = species.find((s) => s.id === config.onboarding.firstBodySpeciesId);
+    expect(first).toBeDefined();
+    expect(first?.sector).toBe(1);
+  });
+
+  it('onboarding.hints и input.guardMs — положительные целые', () => {
+    for (const [name, v] of Object.entries(config.onboarding.hints)) expect(isPositiveInt(v), name).toBe(true);
+    expect(isPositiveInt(config.input.guardMs)).toBe(true);
+  });
+
+  it('balanceTargets.firstTenMinutes достижимы по данным', () => {
+    const { minSector, minCards, minutes } = config.balanceTargets.firstTenMinutes;
+    expect(minutes).toBeGreaterThan(0);
+    expect(minSector).toBeGreaterThanOrEqual(1);
+    expect(minSector).toBeLessThanOrEqual(config.release.sectors);
+    expect(minCards).toBeGreaterThan(0);
+    expect(minCards).toBeLessThanOrEqual(count(species, (s) => s.sector <= minSector));
+  });
+
+  it('ads.interstitialPlacements ⊆ {jump, atlasClose, themesClose}, requireFirstJump ⊆ placements', () => {
+    const { interstitialPlacements, requireFirstJump } = config.ads;
+    for (const p of interstitialPlacements) expect(PLACEMENTS).toContain(p);
+    for (const p of requireFirstJump) expect(interstitialPlacements).toContain(p);
+  });
+
+  it('файл слота audio.legendArp.slot есть в assets/audio/sfx/ (OGG и MP3)', () => {
+    const { slot } = config.audio.legendArp;
+    for (const ext of ['ogg', 'mp3']) expect(repoFile('assets', 'audio', 'sfx', `${slot}.${ext}`), ext).toBe(true);
+  });
+});
+
+describe('themes.json', () => {
+  const { themes } = themesFile;
+
+  it('id уникальны, первая тема — «Тихая ночь», бесплатная', () => {
+    expect(new Set(themes.map((th) => th.id)).size).toBe(themes.length);
+    expect(themes[0]?.id).toBe('quiet-night');
+    expect(themes[0]?.price).toBe(0);
+  });
+
+  it('цены — неотрицательные целые и не убывают', () => {
+    for (let i = 0; i < themes.length; i++) {
+      const price = themes[i]?.price ?? -1;
+      expect(Number.isInteger(price) && price >= 0, themes[i]?.id).toBe(true);
+      if (i > 0) expect(price, themes[i]?.id).toBeGreaterThanOrEqual(themes[i - 1]?.price ?? Infinity);
+    }
+  });
+
+  it('цвета #RRGGBB, яркость верха и низа фона ≤ 0.12', () => {
+    for (const th of themes) {
+      for (const color of [th.top, th.bottom, th.particles, th.glow]) expect(color, th.id).toMatch(HEX);
+      expect(relativeLuminance(th.top), `${th.id} top`).toBeLessThanOrEqual(MAX_BG_LUMINANCE);
+      expect(relativeLuminance(th.bottom), `${th.id} bottom`).toBeLessThanOrEqual(MAX_BG_LUMINANCE);
+    }
+  });
+});
+
+describe('music.json', () => {
+  const { tracks } = musicFile;
+  const ladder = config.music.priceLadder;
+
+  it('1 ≤ треков ≤ длины music.priceLadder, первый трек бесплатен', () => {
+    expect(tracks.length).toBeGreaterThanOrEqual(1);
+    expect(tracks.length).toBeLessThanOrEqual(ladder.length);
+    expect(ladder[0]).toBe(0);
+  });
+
+  it('id уникальны', () => {
+    expect(new Set(tracks.map((tr) => tr.id)).size).toBe(tracks.length);
+  });
+
+  it('previewStartSec, если задан, — число ≥ 0', () => {
+    for (const tr of tracks) {
+      if (tr.previewStartSec !== undefined) {
+        expect(typeof tr.previewStartSec, tr.id).toBe('number');
+        expect(tr.previewStartSec, tr.id).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  it('name и mood заданы на ru и en', () => {
+    for (const tr of tracks) {
+      for (const text of [tr.name, tr.mood]) {
+        expect(text.ru.trim(), tr.id).not.toBe('');
+        expect(text.en.trim(), tr.id).not.toBe('');
+      }
+    }
+  });
+
+  it('файл каждого трека лежит в assets/audio/music/', () => {
+    for (const tr of tracks) {
+      expect(tr.file.startsWith('assets/audio/music/'), tr.id).toBe(true);
+      expect(repoFile(tr.file), tr.id).toBe(true);
+    }
+  });
+});

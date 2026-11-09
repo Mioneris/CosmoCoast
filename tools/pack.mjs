@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+// npm run pack: сборка → проверка внешних адресов → проверка dist → zip в out/.
+// Имя архива: cosmo-coast-<версия>-<короткий хэш>.zip (docs/playgama.md, §8). Печатает размер в байтах.
+// Ф9/Ф10 добавят: playgama-bridge-config.json на месте, исключение для playgama-bridge.js.
+import { execSync } from 'node:child_process';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, relative, resolve, sep } from 'node:path';
+import { zipSync } from 'fflate';
+import { listFiles, scanUrls } from './check-urls.mjs';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const DIST = resolve(ROOT, 'dist');
+const OUT = resolve(ROOT, 'out');
+const MAX_FILES = 8000; // YouTube Playables (Playgama 1.3.2)
+const SAFE_NAME = /^[A-Za-z0-9._-]+$/;
+const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
+
+function fail(message, details = []) {
+  console.error(`pack: ${message}`);
+  for (const line of details) console.error(`  ✗ ${line}`);
+  process.exit(1);
+}
+
+function run(command) {
+  execSync(command, { cwd: ROOT, stdio: 'inherit' });
+}
+
+function shortHash() {
+  try {
+    return execSync('git rev-parse --short HEAD', { cwd: ROOT, encoding: 'utf8' }).trim();
+  } catch {
+    return 'nogit';
+  }
+}
+
+function isDirty() {
+  try {
+    return execSync('git status --porcelain', { cwd: ROOT, encoding: 'utf8' }).trim() !== '';
+  } catch {
+    return false;
+  }
+}
+
+function checkDist(files) {
+  const paths = files.map((file) => relative(DIST, file).split(sep).join('/'));
+  if (!paths.includes('index.html')) fail('нет index.html в корне dist/');
+  if (paths.length > MAX_FILES) fail(`файлов ${paths.length}, больше ${MAX_FILES}`);
+  const badNames = paths.filter((p) => p.split('/').some((part) => !SAFE_NAME.test(part)));
+  if (badNames.length > 0) fail('имена файлов вне [A-Za-z0-9._-]:', badNames);
+  const system = paths.filter((p) => SYSTEM_FILES.has(basename(p)) || p.startsWith('__MACOSX/'));
+  if (system.length > 0) fail('системные файлы в сборке:', system);
+  return paths;
+}
+
+function main() {
+  run('npm run build');
+
+  const { violations, allowed } = scanUrls(DIST);
+  if (violations.length > 0) fail('внешние адреса в dist/:', violations.map((v) => `${v.url} (${v.file})`));
+  console.log(`pack: внешних адресов нет; разрешены по allowlist: ${[...allowed.keys()].join(', ') || '—'}`);
+
+  const files = listFiles(DIST);
+  const paths = checkDist(files);
+
+  const { version } = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
+  const archiveName = `cosmo-coast-${version}-${shortHash()}.zip`;
+  const entries = Object.fromEntries(paths.map((p, i) => [p, readFileSync(files[i])]));
+  const zip = zipSync(entries, { level: 9 });
+
+  mkdirSync(OUT, { recursive: true });
+  const archivePath = resolve(OUT, archiveName);
+  writeFileSync(archivePath, zip);
+
+  if (isDirty()) console.warn('pack: внимание — в рабочей копии есть незакоммиченные изменения, хэш в имени их не отражает');
+  console.log(`pack: ${relative(ROOT, archivePath)} — файлов ${paths.length}, ${statSync(archivePath).size} байт`);
+}
+
+main();
