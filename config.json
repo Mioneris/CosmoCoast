@@ -61,7 +61,7 @@
 
   "nebula": { "blobs": 2, "blendMode": "ADD", "driftPxPerSec": 4 },
 
-  "ads": { "interstitialPlacement": "jump" },
+  "ads": { "interstitialPlacement": "jump", "lateRewardMs": 3000 },
 
   "particles": { "max": 300, "halfWhenExhausted": true },
 
@@ -73,6 +73,8 @@
 
   "audio": {
     "minToneGapMs": 60, "maxVoices": 6,
+    "legendArp": { "slot": "pop-rare", "semitones": [0, 4, 7, 14], "gapMs": 70 },
+    "slotGainDb": {},
     "sparkDelayMs": { "rare": 120, "legend": 200 },
     "musicCrossfadeMs": 1500, "musicLoopFadeMs": 2000, "musicPreviewMs": 15000,
     "musicGain": 0.5, "sfxGain": 1.0
@@ -86,6 +88,7 @@
   "release": { "sectors": 5 },
 
   "save": { "schemaVersion": 1, "autosaveSec": 30 },
+  "analytics": { "performanceSampleSec": 30 },
 
   "onboarding": { "firstBodySpeciesId": "planet-rock" }
 }
