@@ -12,7 +12,7 @@
   "ui.pause.resume": "Resume",
   "ui.pause.sound": "Sound",
   "ui.close": "Close",
-  "ui.price": "◆ {n}",
+  "ui.price": "{n}",
   "ui.buyFor": "Buy for {n}",
   "ui.buy": "Buy",
   "ui.select": "Select",

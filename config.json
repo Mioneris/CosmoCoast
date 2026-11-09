@@ -71,6 +71,8 @@
 
   "input": { "guardMs": 300 },
 
+  "render": { "maxDevicePixelRatio": 2 },
+
   "particles": { "max": 300, "halfWhenExhausted": true },
 
   "backgroundStars": [

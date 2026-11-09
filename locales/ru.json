@@ -12,7 +12,7 @@
   "ui.pause.resume": "Продолжить",
   "ui.pause.sound": "Звук",
   "ui.close": "Закрыть",
-  "ui.price": "◆ {n}",
+  "ui.price": "{n}",
   "ui.buyFor": "Купить за {n}",
   "ui.buy": "Купить",
   "ui.select": "Выбрать",
