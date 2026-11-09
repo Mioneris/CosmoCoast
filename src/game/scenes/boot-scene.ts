@@ -4,9 +4,10 @@ import Phaser from 'phaser';
 import type { Theme } from '../../data/types';
 import { t } from '../../i18n';
 import { BOOT_LAYOUT, DEPTH } from '../layout';
-import { FONT_FAMILY, FONT_SIZE, FONT_WEIGHT, UI_COLOR, fontSpec } from '../style';
+import { FONT_SIZE, UI_COLOR, fontSpec } from '../style';
 import { ThemeBackground } from '../view/background';
-import { attachViewport } from '../view/viewport';
+import { CrispText } from '../view/crisp-text';
+import { attachViewport, type ViewRect } from '../view/viewport';
 import { SceneKey } from './keys';
 
 export interface BootSceneDeps {
@@ -16,8 +17,8 @@ export interface BootSceneDeps {
 }
 
 export class BootScene extends Phaser.Scene {
-  private texts: Phaser.GameObjects.Text[] = [];
-  private renderScale = 1;
+  private texts: CrispText[] = [];
+  private view: ViewRect | null = null;
 
   constructor(private readonly deps: BootSceneDeps) {
     super(SceneKey.Boot);
@@ -27,47 +28,32 @@ export class BootScene extends Phaser.Scene {
     this.texts = [];
     const background = new ThemeBackground(this, this.deps.theme);
     attachViewport(this, (view) => {
+      this.view = view;
       background.fit(view);
-      this.renderScale = view.scale;
-      // Текст растеризуется в пикселях холста: при смене масштаба перерисовываем, иначе он мылится.
-      for (const text of this.texts) text.setResolution(view.scale);
+      for (const text of this.texts) text.layout(view);
     });
 
     const tagline = t('ui.boot.tagline');
     const loading = t('ui.boot.loading');
     void waitForFont(tagline + loading).then(() => {
-      if (!this.sys.isActive()) return;
-      this.showTexts(tagline, loading);
+      if (!this.sys.isActive() || !this.view) return;
+      this.showTexts(tagline, loading, this.view);
       if (!this.deps.holdBoot) this.scene.start(SceneKey.Empty);
     });
   }
 
-  private showTexts(tagline: string, loading: string): void {
+  private showTexts(tagline: string, loading: string, view: ViewRect): void {
     const { tagline: tl, loading: ld } = BOOT_LAYOUT;
-    const base = {
-      fontFamily: FONT_FAMILY,
-      fontStyle: String(FONT_WEIGHT),
-      align: 'center',
-      resolution: this.renderScale,
-    } as const;
-
-    const taglineText = this.add
-      .text(tl.x, tl.y, tagline, {
-        ...base,
-        fontSize: `${tl.fontSize}px`,
-        color: UI_COLOR.text,
-        wordWrap: { width: tl.wrapWidth, useAdvancedWrap: true },
-        lineSpacing: tl.lineSpacing,
-      })
-      .setOrigin(0.5)
-      .setDepth(DEPTH.ui);
-
-    const loadingText = this.add
-      .text(ld.x, ld.y, loading, { ...base, fontSize: `${ld.fontSize}px`, color: UI_COLOR.textMuted })
-      .setOrigin(0.5)
-      .setDepth(DEPTH.ui);
-
-    this.texts = [taglineText, loadingText];
+    this.texts = [
+      new CrispText(
+        this,
+        tagline,
+        { x: tl.x, y: tl.y, fontSize: tl.fontSize, color: UI_COLOR.text, wrapWidth: tl.wrapWidth, lineSpacing: tl.lineSpacing },
+        view,
+      ),
+      new CrispText(this, loading, { x: ld.x, y: ld.y, fontSize: ld.fontSize, color: UI_COLOR.textMuted }, view),
+    ];
+    for (const text of this.texts) text.object.setDepth(DEPTH.ui);
   }
 }
 

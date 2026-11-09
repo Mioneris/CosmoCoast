@@ -57,6 +57,10 @@ body {
   height: 100%;
 }
 
+/* Холст в пикселях экрана (окно × DPR) растянут ровно на окно: Phaser ставит размер в px,
+   а дробная часть CSS-пикселя давала бы полоску по краю. */
 #game canvas {
   display: block;
+  width: 100% !important;
+  height: 100% !important;
 }

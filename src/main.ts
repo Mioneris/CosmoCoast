@@ -7,7 +7,7 @@ import { readDevParams } from './dev/params';
 import { createGameConfig } from './game/game-config';
 import { BootScene } from './game/scenes/boot-scene';
 import { EmptyScene } from './game/scenes/empty-scene';
-import { initialBaseSize, keepCanvasSharp } from './game/view/sharp-canvas';
+import { cssZoom, initialCanvasSize, keepCanvasFitted } from './game/view/screen-fit';
 import { getLanguage, setLanguage } from './i18n';
 import type { PlatformPort } from './services/ports';
 import { StubPlatform } from './services/platform/stub';
@@ -31,15 +31,19 @@ function main(): void {
   document.body.style.background = theme.top;
   blockContextMenu();
 
+  const parent = document.getElementById(GAME_PARENT_ID);
+  if (!parent) throw new Error(`Нет контейнера #${GAME_PARENT_ID} в index.html`);
+
   const game = new Phaser.Game(
     createGameConfig({
       parent: GAME_PARENT_ID,
-      baseSize: initialBaseSize(window),
+      canvasSize: initialCanvasSize(parent, window),
+      cssZoom: cssZoom(window),
       backgroundColor: theme.top,
       scenes: [new BootScene({ theme, holdBoot: dev?.holdBoot ?? false }), new EmptyScene({ theme })],
     }),
   );
-  game.events.once(Phaser.Core.Events.READY, () => keepCanvasSharp(game, window));
+  game.events.once(Phaser.Core.Events.READY, () => keepCanvasFitted(game, parent, window));
 }
 
 main();
