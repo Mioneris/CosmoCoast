@@ -68,6 +68,8 @@ export interface PopFx {
   readonly boxSidePx: number;
   /** Радиус диска тела в px (STYLE «Радиус диска»): база кольца лопания. */
   readonly discRadiusPx: number;
+  /** Ось хвоста (рад) у комет и метеоров: штрихи лопания идут вдоль неё. Нет — вдоль луча от V. */
+  readonly tailAxis?: number;
 }
 
 export class FxLayer {
@@ -141,8 +143,8 @@ export class FxLayer {
       const v = this.between(FX.spark.speedPx.min, FX.spark.speedPx.max);
       this.emit('spark', TEX.spark, fx.x, fx.y, Math.cos(a) * v, Math.sin(a) * v, FX.spark.lifeMs, FX.spark.sizePx, sparkTint);
     }
-    // штрихи по оси хвоста: хвост смотрит на V, разлёт вдоль этой оси в обе стороны
-    const axis = Math.atan2(fx.y - this.vanish.y, fx.x - this.vanish.x);
+    // штрихи по оси хвоста (против движения), разлёт вдоль неё в обе стороны
+    const axis = fx.tailAxis ?? Math.atan2(fx.y - this.vanish.y, fx.x - this.vanish.x);
     for (let i = 0; i < streaks; i++) {
       const a = axis + (this.random() < 0.5 ? 0 : Math.PI) + (this.random() - 0.5) * 0.6;
       const v = this.between(FX.streak.speedPx.min, FX.streak.speedPx.max);

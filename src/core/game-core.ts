@@ -1,7 +1,7 @@
 // Фасад ядра (docs/architecture.md, «Ядро: GameCore»): одно состояние, меняется только командами;
 // каждая команда возвращает GameEvent[] и не делает побочных эффектов (ни Phaser, ни рекламы, ни записи).
 // Время — только tick(dtMs) из сцены игры: пока она стоит, стоят полёт, спавн, ×2 и окно «Редкой находки».
-import type { Species } from '../data/types';
+import type { Point, Species } from '../data/types';
 import { shouldCallInterstitial } from './ads/interstitial-gate';
 import { createCatalog, type Catalog } from './catalog/catalog';
 import { addCharge, bodyCharge, bodyDust } from './economy/dust';
@@ -10,6 +10,7 @@ import { SupernovaWave, waveOrder } from './economy/supernova';
 import type { GameEvent, JumpVia, RewardKind } from './events';
 import { bodyFrame, type BodyFrame, type FlyingBody } from './flight/body-frame';
 import { pickHit } from './flight/hit-test';
+import { vanishAt } from './flight/vanishing';
 import type { GameData } from './game-data';
 import { atlasGoal, isComplete, sectorGoal, type Counter } from './goals/goals';
 import { checkBuyTrack, checkRewardTrack, checkSelectTrack, trackOffers, type TrackOffer } from './music/music';
@@ -51,6 +52,8 @@ export interface CoreStatus {
   readonly jumpTarget: number;
   readonly jumpOverlayOpen: boolean;
   readonly hyperjumping: boolean;
+  /** Текущая точка схода V (блуждает в игровом времени, в гиперпрыжке замирает). */
+  readonly vanish: Point;
   readonly waveActive: boolean;
   readonly doubleDust: { readonly active: boolean; readonly remainingMs: number };
   readonly cards: number;
@@ -110,6 +113,8 @@ export class GameCore {
   // Сессия: в сейв не пишется.
   private spawner!: Spawner;
   private bodies: FlyingBody[] = [];
+  /** Игровое время для V(t), мс: идёт только в tick вне гиперпрыжка. */
+  private flightMs = 0;
   private doubleDust!: DoubleDust;
   private wave: SupernovaWave | null = null;
   private hyperjump: Hyperjump | null = null;
@@ -171,6 +176,7 @@ export class GameCore {
       this.tickHyperjump(dtMs, ev);
       return ev;
     }
+    this.flightMs += dtMs;
     if (this.firstBodyDue) this.spawnFirstBody(ev);
     if (this.doubleDust.tick(dtMs)) ev.push({ type: 'DoubleDustChanged', active: false, remainingMs: 0 });
     this.ageBodies(dtMs, ev);
@@ -388,6 +394,12 @@ export class GameCore {
     return this.bodies.map((b) => bodyFrame(b, this.speciesOf(b.spec.speciesId), flight, hit.minRadiusPx));
   }
 
+  /** Текущая точка схода V (дешёвый запрос для сцены; то же значение в status().vanish). */
+  vanish(): Point {
+    const { flight } = this.data.config;
+    return vanishAt(this.flightMs / 1000, flight.vanishPoint, flight.drift);
+  }
+
   status(): CoreStatus {
     const p = this.progress;
     const nextSector = nextSectorToBuy(p.sectors, this.catalog.releasedSectors);
@@ -405,6 +417,7 @@ export class GameCore {
       jumpTarget: this.currentJumpTarget(),
       jumpOverlayOpen: this.jumpOverlayOpen,
       hyperjumping: this.hyperjump !== null,
+      vanish: this.vanish(),
       waveActive: this.wave !== null,
       doubleDust: { active: this.doubleDust.active, remainingMs: this.doubleDust.remaining },
       cards: cardsCount(p),
@@ -466,6 +479,7 @@ export class GameCore {
     this.spawner = new Spawner(config, this.catalog, this.rng);
     this.doubleDust = new DoubleDust(config.doubleDust);
     this.bodies = [];
+    this.flightMs = 0;
     this.wave = null;
     this.hyperjump = null;
     this.freshSectors = new Set();
@@ -510,7 +524,7 @@ export class GameCore {
 
   private spawnFirstBody(ev: GameEvent[]): void {
     this.firstBodyDue = false;
-    const body = this.spawner.spawnFirstBody(this.maxSector());
+    const body = this.spawner.spawnFirstBody(this.maxSector(), this.vanish());
     this.bodies.push({ spec: body, ageMs: 0 });
     ev.push({ type: 'BodySpawned', body });
     // Флаг tapHint ставится при первом лопании, а не при показе (spec, «Обучение»):
@@ -545,6 +559,7 @@ export class GameCore {
     const pending = this.rareFindPending;
     const ctx = {
       maxSector: this.maxSector(),
+      vanish: this.vanish(),
       isDiscovered: this.isDiscovered,
       rareFind: pending ? rareFindCandidates(this.catalog, pending.sector, this.isDiscovered) : [],
     };

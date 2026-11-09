@@ -1,7 +1,8 @@
 // Параметры тела от вида (docs/spec.md, «Тело и параметры»): размер по sizes вида с весами темпа,
 // палитра 0/1, спутники, вращение, конечная точка, жизнь с множителем темпа.
 import type { Config, Point, SizeClass, Species } from '../../data/types';
-import { pickEndPoint } from '../flight/end-point';
+import { patternOf, pathEnd, planPath } from '../flight/patterns';
+import type { PathParams } from '../flight/patterns/types';
 import type { Rng } from '../ports';
 import { pickWeighted, randomInt, randomSign, uniform } from '../random';
 import type { Tempo } from '../tempo/tempo';
@@ -14,6 +15,8 @@ export interface BodyParamsInput {
   readonly tempo: Tempo;
   readonly flight: Config['flight'];
   readonly forced: ForcedSpawn | null;
+  /** Текущая V в момент спавна (исток depth-тел). */
+  readonly vanish: Point;
   /** Закреплённое тело (первое тело сессии): позиция и размер заданы. */
   readonly pinned?: { readonly at: Point; readonly size: SizeClass };
 }
@@ -29,12 +32,16 @@ export function makeBodySpec(rng: Rng, input: BodyParamsInput): BodySpec {
   const range = satelliteRange(species, flight.satellites);
   const satelliteCount = range ? randomInt(rng, range.min, range.max) : 0;
   const satellites = Array.from({ length: satelliteCount }, () => rng.next());
+  const pattern = patternOf(species.kind, flight);
   const rotates = !flight.noRotationKinds.includes(species.kind);
-  const rotationDegPerSec = rotates
-    ? randomSign(rng) * uniform(rng, flight.rotationDegPerSec.min, flight.rotationDegPerSec.max)
-    : 0;
-  const end = input.pinned?.at ?? pickEndPoint(rng, flight.endZone);
-  const lifeSec = uniform(rng, flight.lifeSec.min, flight.lifeSec.max) * tempo.lifeFactor;
+  // drift-тела кувыркаются быстрее обычного вращения (patterns.drift.tumbleDegPerSec)
+  const spin = pattern === 'drift' ? flight.patterns.drift.tumbleDegPerSec : flight.rotationDegPerSec;
+  const rotationDegPerSec = rotates ? randomSign(rng) * uniform(rng, spin.min, spin.max) : 0;
+  const path: PathParams = input.pinned
+    ? { pattern: 'depth', start: input.pinned.at, end: input.pinned.at }
+    : planPath(rng, pattern, flight, input.vanish);
+  const end = pathEnd(path);
+  const lifeSec = uniform(rng, flight.lifeSec.min, flight.lifeSec.max) * flight.patterns[pattern].lifeFactor * tempo.lifeFactor;
   return {
     id: input.id,
     speciesId: species.id,
@@ -42,6 +49,7 @@ export function makeBodySpec(rng: Rng, input: BodyParamsInput): BodySpec {
     tier: species.tier,
     paletteIndex,
     size,
+    path,
     end,
     lifeSec,
     rotationDegPerSec,

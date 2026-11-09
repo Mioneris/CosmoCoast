@@ -16,6 +16,7 @@ const spec = (over: Partial<BodySpec>): BodySpec => ({
   tier: 'common',
   paletteIndex: 0,
   size: 'M',
+  path: { pattern: 'depth', start: { x: 270, y: 400 }, end: { x: 470, y: 700 } },
   end: { x: 470, y: 700 },
   lifeSec: 5,
   rotationDegPerSec: 3,
@@ -62,6 +63,7 @@ describe('формулы глубины (STYLE «Холст и глубина z�
   it('кадр тела: z = возраст / жизнь, бокс = boxPxAtZ1 × размер × масштаб', () => {
     const frame = bodyFrame({ spec: spec({ size: 'L' }), ageMs: 2500 }, speciesById('planet-rock'), flight, config.hit.minRadiusPx);
     expect(frame.z).toBeCloseTo(0.5);
+    expect(frame.u).toBeCloseTo(0.5);
     expect(frame.boxSidePx).toBeCloseTo(flight.boxPxAtZ1 * flight.sizeScale.L * scaleAt(0.5, flight.scale));
     expect(frame.hitRadiusPx).toBeGreaterThanOrEqual(config.hit.minRadiusPx);
   });
@@ -84,7 +86,7 @@ describe('конечная точка E', () => {
 });
 
 describe('хит-тест', () => {
-  const frame = (id: number, z: number, x: number, y: number, r = 40) => ({ id, z, x, y, scale: 1, alpha: 1, boxSidePx: 100, hitRadiusPx: r });
+  const frame = (id: number, z: number, x: number, y: number, r = 40) => ({ id, u: z, vx: 0, vy: 0, z, x, y, scale: 1, alpha: 1, boxSidePx: 100, hitRadiusPx: r });
 
   it('из перекрытых зон лопается тело с бо́льшим z', () => {
     const hit = pickHit([frame(1, 0.4, 100, 100), frame(2, 0.8, 110, 100), frame(3, 0.6, 105, 100)], 105, 100);

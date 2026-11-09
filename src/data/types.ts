@@ -3,6 +3,7 @@
 
 export type Kind = 'comet' | 'star' | 'planet' | 'asteroid' | 'meteor' | 'junk' | 'anomaly' | 'ship';
 export type Tier = 'common' | 'rare' | 'legend';
+export type PatternId = 'depth' | 'flyby' | 'fall' | 'drift';
 export type SizeClass = 'S' | 'M' | 'L';
 export type SectorId = 1 | 2 | 3 | 4 | 5;
 export type InterstitialPlacement = 'jump' | 'atlasClose' | 'themesClose';
@@ -79,6 +80,42 @@ export interface Config {
       readonly planet: Range;
       readonly ring: Range;
       readonly ringIds: readonly string[];
+    };
+    /** Тип тела → траектория (docs/STYLE.md, «Холст и глубина z»). */
+    readonly patternByKind: Readonly<Record<Kind, PatternId>>;
+    readonly patterns: {
+      readonly depth: { readonly lifeFactor: number; readonly originEllipse: { readonly rx: number; readonly ry: number } };
+      readonly flyby: {
+        readonly lifeFactor: number;
+        readonly z: Range;
+        readonly edgeX: { readonly left: number; readonly right: number };
+        readonly y: Range;
+        readonly sag: Range;
+      };
+      readonly fall: {
+        readonly lifeFactor: number;
+        readonly z: Range;
+        readonly startY: number;
+        readonly endY: number;
+        readonly x: Range;
+        readonly angleDeg: Range;
+      };
+      readonly drift: {
+        readonly lifeFactor: number;
+        readonly z: Range;
+        readonly edgeX: { readonly left: number; readonly right: number };
+        readonly y: Range;
+        readonly rise: { readonly max: number };
+        readonly tumbleDegPerSec: Range;
+      };
+      readonly edgeFadeMs: number;
+    };
+    /** Блуждающая точка схода V(t) (docs/STYLE.md, «Блуждающий курс»). */
+    readonly drift: {
+      readonly amplitude: { readonly x: number; readonly y: number };
+      readonly periodSec: { readonly x: number; readonly y: number };
+      readonly phaseY: number;
+      readonly nebulaShare: number;
     };
   };
   readonly hit: { readonly minRadiusPx: number };

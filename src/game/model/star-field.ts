@@ -30,6 +30,8 @@ export interface StarFieldOptions {
   /** Средняя жизнь тела, с: скорость z тела = 1 / жизнь, звезды — speedFactor / жизнь. */
   readonly bodyLifeSec: number;
   /** Где возрождается звезда: z в [0, respawnZ]. */
+  /** Запас длины луча на блуждание V, px (по умолчанию 0). */
+  readonly reachMargin?: number;
   readonly respawnZ: number;
   readonly random: () => number;
 }
@@ -37,26 +39,33 @@ export interface StarFieldOptions {
 export class StarField {
   readonly stars: Star[] = [];
   private reach = 1;
+  private vanish: Point;
 
   constructor(
     private readonly layers: readonly StarLayerSpec[],
     private readonly options: StarFieldOptions,
   ) {
+    this.vanish = options.vanish;
     layers.forEach((layer, index) => {
       for (let i = 0; i < layer.count; i++) this.stars.push(this.place({ layer: index, dirX: 1, dirY: 0, z: 0, x: 0, y: 0 }, options.random()));
     });
   }
 
+  /** Блуждающая V (Ф6б): лучи звёзд идут из неё, возрождение — рядом с ней. Вызывать до update. */
+  setVanish(v: Point): void {
+    this.vanish = v;
+  }
+
   /** Видимая область изменилась: длина луча — до самого дальнего угла окна (звёзды закрывают всё окно). */
   fit(view: Rect): void {
-    const { vanish } = this.options;
+    const base = this.options.vanish; // длина луча — от базовой V с запасом reachMargin на блуждание
     const corners: Point[] = [
       { x: view.x, y: view.y },
       { x: view.x + view.width, y: view.y },
       { x: view.x, y: view.y + view.height },
       { x: view.x + view.width, y: view.y + view.height },
     ];
-    this.reach = Math.max(...corners.map((c) => Math.hypot(c.x - vanish.x, c.y - vanish.y)));
+    this.reach = Math.max(...corners.map((c) => Math.hypot(c.x - base.x, c.y - base.y))) + (this.options.reachMargin ?? 0);
     for (const s of this.stars) this.project(s);
   }
 
@@ -81,7 +90,8 @@ export class StarField {
   }
 
   private project(s: Star): void {
-    const { vanish, positionExponent } = this.options;
+    const { vanish } = this;
+    const { positionExponent } = this.options;
     const k = this.reach * Math.max(0, s.z) ** positionExponent;
     s.x = vanish.x + s.dirX * k;
     s.y = vanish.y + s.dirY * k;

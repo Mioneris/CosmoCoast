@@ -1,5 +1,5 @@
 // E2E-проверка ввода и подсказок Ф4, экранов Ф5 (атлас, «Темы», музыка) и Ф6 (оверлей прыжка, гиперпрыжок,
-// покупка сектора по варианту B, сверхновая, ×2, «Редкая находка», перчатка-подсказка) в браузере (dev-сервер Vite + Chromium из Playwright).
+// покупка сектора по варианту B, сверхновая, ×2, «Редкая находка», перчатка-подсказка) и Ф6б (траектории по типам, блуждающая V) в браузере (dev-сервер Vite + Chromium из Playwright).
 // Разовая проверка для отчёта, в npm run check не входит. Запуск: node tests/e2e/smoke.mjs
 // Игра доступна как window.__cosmoGame только в dev-сборке. Печатает ✓/✗ по пунктам, код выхода 1 при ✗.
 /* global process */
@@ -577,6 +577,49 @@ try {
   });
   check(firstSpawn.landedSector === 2 && firstSpawn.tier === 'rare' && firstSpawn.sector === 2, 'Ф6: после прыжка первым спавном приходит ★ сектора 2', JSON.stringify(firstSpawn));
   await rf.close();
+
+  // Ф6б: траектории по типам. На ?sector=5 за 20 с на экране были тела всех четырёх траекторий;
+  // тап по летящей сбоку комете её лопает; боковые тела не заходят в y < 300 и y > 690; V блуждает и на паузе стоит.
+  const tp = await browser.newPage({ viewport: { width: W, height: H } });
+  tp.on('pageerror', (e) => errors.push(e.message));
+  await tp.goto('http://localhost:5198/?sector=5&dust=0');
+  await tp.waitForFunction(() => window.__cosmoGame?.scene.isActive('hud'));
+  await tp.waitForTimeout(500);
+  const seen = new Set();
+  let lateralOut = 0;
+  let cometTap = null;
+  const v0 = await tp.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.core.vanish());
+  let vMoved = 0;
+  for (let i = 0; i < 200 && !(seen.size === 4 && cometTap); i++) {
+    const snap = await tp.evaluate(() => {
+      const c = window.__cosmoGame.scene.getScene('game').deps.session.core;
+      const frames = c.frames();
+      const specs = c.bodySpecs();
+      return { v: c.vanish(), bodies: specs.map((sp, k) => ({ id: sp.id, kind: sp.kind, pattern: sp.path.pattern, f: frames[k] })) };
+    });
+    vMoved = Math.max(vMoved, Math.hypot(snap.v.x - v0.x, snap.v.y - v0.y));
+    for (const b of snap.bodies) {
+      if (b.f.alpha > 0.5) seen.add(b.pattern);
+      if (b.pattern === 'flyby' || b.pattern === 'drift') if (b.f.y < 300 - 1 || b.f.y > 690 + 1) lateralOut += 1;
+      if (!cometTap && b.pattern === 'flyby' && b.f.u > 0.3 && b.f.u < 0.6 && b.f.x > 40 && b.f.x < 500) {
+        await tp.mouse.click(b.f.x, b.f.y);
+        cometTap = b.id;
+      }
+    }
+    await tp.waitForTimeout(100);
+  }
+  check(seen.size === 4, 'Ф6б: на ?sector=5 за 20 с были тела всех четырёх траекторий', [...seen].join(','));
+  check(lateralOut === 0, 'Ф6б: flyby и drift не заходят в y < 300 и y > 690');
+  await tp.waitForTimeout(100);
+  const stillThere = cometTap === null ? true : await tp.evaluate((id) => window.__cosmoGame.scene.getScene('game').deps.session.core.bodySpecs().some((sp) => sp.id === id), cometTap);
+  check(cometTap !== null && !stillThere, 'Ф6б: тап по летящей сбоку комете её лопает', String(cometTap));
+  check(vMoved > 5, 'Ф6б: точка схода V блуждает', `${vMoved.toFixed(1)} px`);
+  await tp.evaluate(() => window.__cosmoGame.scene.pause('game'));
+  const vp1 = await tp.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.core.vanish());
+  await tp.waitForTimeout(600);
+  const vp2 = await tp.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.core.vanish());
+  check(vp1.x === vp2.x && vp1.y === vp2.y, 'Ф6б: на паузе V стоит');
+  await tp.close();
 
   check(errors.length === 0, 'ошибок в консоли нет', errors.join(' | '));
 } finally {

@@ -1,9 +1,9 @@
 // Тела на экране: рисует по core.frames() (позиция, масштаб, alpha, порядок по z), вращение и спутники.
-// Механику не считает: z, позицию и зону попадания даёт ядро. После BodyExpired тело в ядре снято,
-// а вид дотягивает пролёт за край той же формулой пути и гасит его (STYLE, «Холст и глубина z»).
+// Механику не считает: траекторию, z и зону попадания даёт ядро. Хвост кометы и метеора (вид с головой hx,hy)
+// повёрнут против вектора движения кадра. После BodyExpired тело в ядре снято: depth-тело вид дотягивает
+// за край той же формулой пути и гасит; боковые траектории кончаются за краем сами (STYLE, «Холст и глубина z»).
 import type Phaser from 'phaser';
-import type { BodyFrame } from '../../core/flight/body-frame';
-import { alphaAt, positionAt, scaleAt } from '../../core/flight/depth';
+import { bodyFrame, type BodyFrame } from '../../core/flight/body-frame';
 import type { BodySpec } from '../../core/spawn/body-spec';
 import type { Config, Species } from '../../data/types';
 import { DEPTH } from '../layout';
@@ -91,7 +91,9 @@ export class BodyLayer {
   /** Ядро сняло тело (z ≥ 1): дальше только визуальный пролёт за край с fade. */
   expire(id: number): void {
     const view = this.views.get(id);
-    if (view) view.exitMs = 0;
+    if (!view) return;
+    if (view.spec.path.pattern === 'depth') view.exitMs = 0;
+    else this.destroy(id);
   }
 
   /** Все тела сразу (гиперпрыжок, Ф6): убрать без анимации. */
@@ -114,30 +116,16 @@ export class BodyLayer {
   }
 
   private exitFrame(view: BodyView): BodyFrame {
-    const { flight } = this.deps;
-    const z = view.ageMs / (view.spec.lifeSec * 1000);
-    const p = positionAt(z, flight.vanishPoint, view.spec.end, flight.positionExponent);
-    const scale = scaleAt(z, flight.scale);
-    return {
-      id: view.spec.id,
-      z,
-      x: p.x,
-      y: p.y,
-      scale,
-      alpha: alphaAt(z, flight.alpha),
-      boxSidePx: flight.boxPxAtZ1 * flight.sizeScale[view.spec.size] * scale,
-      hitRadiusPx: 0,
-    };
+    return bodyFrame({ spec: view.spec, ageMs: view.ageMs }, view.species, this.deps.flight, 0);
   }
 
   private draw(view: BodyView, frame: BodyFrame, fade: number): void {
     const { image, spec } = view;
-    const { vanishPoint } = this.deps.flight;
     const depth = DEPTH.bodies + frame.z * Z_DEPTH_STEP;
     image.setPosition(frame.x, frame.y).setDisplaySize(frame.boxSidePx, frame.boxSidePx).setAlpha(frame.alpha * fade).setDepth(depth);
     if (view.species.hx !== null) {
-      // хвост на V: rotation = atan2(V − P) − 225°
-      image.setRotation(Math.atan2(vanishPoint.y - frame.y, vanishPoint.x - frame.x) - BODY_LOOK.tailTextureDeg * DEG);
+      // хвост против движения: rotation = atan2(−v) − 225°
+      image.setRotation(Math.atan2(-frame.vy, -frame.vx) - BODY_LOOK.tailTextureDeg * DEG);
     } else {
       image.setRotation(spec.rotationDegPerSec * DEG * (view.ageMs / 1000));
     }

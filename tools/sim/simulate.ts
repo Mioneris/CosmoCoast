@@ -1,7 +1,7 @@
 // Headless-прогон GameCore с seeded Rng и модельным временем (docs/spec.md, «Модель игрока для sim»).
 // Модель игрока (Допущение, решено Claude в Ф3):
 //   - лопается доля config.sim.tapShare заспавненных тел; решение — при спавне, отдельным seeded Rng игрока;
-//   - тап по выбранному телу — настоящим tap(x, y) в момент, когда его z дошёл до случайного TAP_Z,
+//   - тап по выбранному телу — настоящим tap(x, y) в момент, когда прогресс его жизни u дошёл до случайного TAP_U (для всех траекторий),
 //     поэтому хит-тест (ближайшее тело с бо́льшим z) работает как в игре; первое тело лопается сразу;
 //   - сектор покупается сразу, как хватает пыли (атлас открыть → купить → закрыть → прыжок без оверлея);
 //     темы (по возрастанию цены), затем треки — только после последнего выпущенного сектора;
@@ -14,8 +14,8 @@ import { createSeededRng, uniform } from '../../src/core/random';
 
 /** Шаг модельного времени, мс (≈20 кадров в секунду; формулы ядра от шага не зависят). */
 export const STEP_MS = 50;
-/** Глубина, на которой игрок тапает выбранное тело: равномерно в этом диапазоне. */
-export const TAP_Z = { min: 0.3, max: 0.9 } as const;
+/** Прогресс жизни u = возраст / жизнь, на котором игрок тапает выбранное тело: равномерно в этом диапазоне. */
+export const TAP_U = { min: 0.3, max: 0.9 } as const;
 /** Отдельный поток случайности игрока, чтобы его решения не сдвигали броски ядра. */
 const PLAYER_SEED_SALT = 0x9e3779b9;
 
@@ -62,7 +62,7 @@ export function simulate({ data, seed, minutes }: SimOptions): SimResult {
         case 'BodySpawned':
           spawned += 1;
           if (e.body.pinned) plans.set(e.body.id, 0);
-          else if (player.next() < config.sim.tapShare) plans.set(e.body.id, uniform(player, TAP_Z.min, TAP_Z.max));
+          else if (player.next() < config.sim.tapShare) plans.set(e.body.id, uniform(player, TAP_U.min, TAP_U.max));
           break;
         case 'BodyExpired':
           plans.delete(e.id);
@@ -101,8 +101,8 @@ export function simulate({ data, seed, minutes }: SimOptions): SimResult {
   const tapReadyBodies = (): void => {
     for (let guard = 0; guard < config.flight.maxBodies; guard++) {
       const ready = core.frames().find((f) => {
-        const targetZ = plans.get(f.id);
-        return targetZ !== undefined && f.z >= targetZ;
+        const targetU = plans.get(f.id);
+        return targetU !== undefined && f.u >= targetU;
       });
       if (!ready) return;
       const before = popped;

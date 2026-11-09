@@ -1,5 +1,6 @@
 // Описание тела, которое ядро отдаёт виду (docs/architecture.md, «Ядро: GameCore»).
 // Позицию, масштаб и alpha в кадре считает flight по z = возраст / жизнь.
+import type { PathParams } from '../flight/patterns/types';
 import type { Kind, Point, SizeClass, Tier } from '../../data/types';
 
 /** Почему тело появилось мимо обычных бросков. */
@@ -12,7 +13,9 @@ export interface BodySpec {
   readonly tier: Tier;
   readonly paletteIndex: number;
   readonly size: SizeClass;
-  /** Конечная точка E (для закреплённого тела — его неподвижная позиция). */
+  /** Путь тела: траектория по типу и её параметры, брошенные при спавне. */
+  readonly path: PathParams;
+  /** Конечная точка пути (для depth — E; для закреплённого тела — его неподвижная позиция). */
   readonly end: Point;
   readonly lifeSec: number;
   /** Скорость вращения со знаком, °/с; 0 у кометы, метеора и корабля. */

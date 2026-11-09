@@ -51,6 +51,8 @@ export class SpaceBackdrop {
   private nebulaMs = 0;
   private view: ViewRect | null = null;
   private currentSector: number | null = null;
+  /** Текущая V: пятно glow и звёзды идут за ней, туманность смещается на nebulaShare её сдвига. */
+  private vanish: Point;
   private readonly glowSpot: Phaser.GameObjects.Image;
   private readonly hyperGlow: Phaser.GameObjects.Image;
   private readonly hyperVignette: Phaser.GameObjects.Image;
@@ -69,6 +71,7 @@ export class SpaceBackdrop {
   ) {
     const { config, themes, theme } = deps;
     const { vanishPoint } = config.flight;
+    this.vanish = vanishPoint;
     this.tintFrom = this.tintTo = { glow: hexToInt(theme.glow), particles: hexToInt(theme.particles) };
     this.glowSpot = scene.add
       .image(vanishPoint.x, vanishPoint.y, TEX.glow)
@@ -91,6 +94,7 @@ export class SpaceBackdrop {
       layers.map((l) => ({ count: l.count, speedFactor: l.speedFactor })),
       {
         vanish: vanishPoint,
+        reachMargin: Math.hypot(config.flight.drift.amplitude.x, config.flight.drift.amplitude.y),
         positionExponent: config.flight.positionExponent,
         bodyLifeSec: (config.flight.lifeSec.min + config.flight.lifeSec.max) / 2,
         respawnZ: RESPAWN_Z,
@@ -114,6 +118,14 @@ export class SpaceBackdrop {
       this.starSize.push(size);
       this.starSparkle.push(sparkle);
     }
+  }
+
+  /** Блуждающая V (Ф6б): двигает пятно glow, вспышку гиперпрыжка и лучи звёзд. */
+  setVanish(v: Point): void {
+    this.vanish = v;
+    this.field.setVanish(v);
+    this.glowSpot.setPosition(v.x, v.y);
+    this.hyperGlow.setPosition(v.x, v.y);
   }
 
   fit(view: ViewRect): void {
@@ -212,11 +224,14 @@ export class SpaceBackdrop {
     this.syncStars();
     this.nebulaMs += dtMs;
     this.updateFades(dtMs);
+    const { vanishPoint, drift } = this.deps.config.flight;
+    const shiftX = (this.vanish.x - vanishPoint.x) * drift.nebulaShare;
+    const shiftY = (this.vanish.y - vanishPoint.y) * drift.nebulaShare;
     const omega = this.deps.config.nebula.driftPxPerSec / NEBULA_DRIFT_RADIUS_PX;
     this.nebula.forEach((img, i) => {
       const spot = NEBULA_SPOTS[i % NEBULA_SPOTS.length] ?? { x: 0, y: 0 };
       const a = (this.nebulaMs / 1000) * omega + i * Math.PI;
-      img.setPosition(spot.x + Math.cos(a) * NEBULA_DRIFT_RADIUS_PX, spot.y + Math.sin(a) * NEBULA_DRIFT_RADIUS_PX);
+      img.setPosition(spot.x + Math.cos(a) * NEBULA_DRIFT_RADIUS_PX + shiftX, spot.y + Math.sin(a) * NEBULA_DRIFT_RADIUS_PX + shiftY);
     });
   }
 

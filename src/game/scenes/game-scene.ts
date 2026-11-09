@@ -76,14 +76,17 @@ export class GameScene extends Phaser.Scene {
     const { session, stats } = this.deps;
     session.run((core) => core.tick(dt));
     const frame = this.stepHyperjump(dt);
-    this.bodies.update(dt, session.core.frames());
+    const frames = session.core.frames();
+    this.bodies.update(dt, frames);
+    // V блуждает в игровом времени ядра; в гиперпрыжке и на паузе ядро её не двигает
+    this.backdrop.setVanish(session.core.vanish());
     this.backdrop.update(dt, frame?.speed ?? 1);
     this.background.update(dt);
     this.deps.devFrame?.(this.fx);
     const shake = this.fx.update(dt);
     if (this.view) this.cameras.main.setZoom(this.view.scale * (frame?.zoom ?? 1));
     this.cameras.main.centerOn(ZONE.centerX - shake.x, ZONE.centerY - shake.y);
-    stats.bodies = session.core.frames().length;
+    stats.bodies = frames.length;
     stats.particles = this.fx.particlesInUse;
     stats.particlesMax = this.fx.particlesMax;
   }
@@ -107,7 +110,7 @@ export class GameScene extends Phaser.Scene {
         case 'BodyPopped': {
           const popped = this.bodies.pop(e.id);
           const species = this.speciesOf(e.speciesId);
-          this.fx.pop({ kind: species.kind, tier: e.tier, x: e.x, y: e.y, color: popped?.color ?? 0xffffff, boxSidePx: popped?.boxSidePx ?? 0, discRadiusPx: ((popped?.boxSidePx ?? 0) * discRadius(species)) / BOX_UNITS });
+          this.fx.pop({ kind: species.kind, tier: e.tier, x: e.x, y: e.y, color: popped?.color ?? 0xffffff, boxSidePx: popped?.boxSidePx ?? 0, discRadiusPx: ((popped?.boxSidePx ?? 0) * discRadius(species)) / BOX_UNITS, tailAxis: popped && species.hx !== null ? popped.rotation - (3 * Math.PI) / 4 : undefined });
           break;
         }
         case 'JumpStarted':

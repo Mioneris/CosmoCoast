@@ -1,7 +1,7 @@
 // Спавнер: таймер интервала, выбор вида и параметры тела (docs/spec.md, «Полёт и спавн»,
 // «Выбор вида на спавне»). Принудительные спавны (первое тело, «Редкая находка», pity)
 // обходят броски и темпом не меняются: их размер и жизнь — по темпу сектора 1 (spec, «Темп секторов»).
-import type { Config, Species } from '../../data/types';
+import type { Config, Point, Species } from '../../data/types';
 import type { Catalog } from '../catalog/catalog';
 import type { Rng } from '../ports';
 import { uniform } from '../random';
@@ -13,6 +13,8 @@ import { advancePity, newPityCounters, rollTier, type PityCounters, type TierAva
 
 export interface SpawnContext {
   readonly maxSector: number;
+  /** Текущая V (блуждающая точка схода) в момент спавна. */
+  readonly vanish: Point;
   readonly isDiscovered: (id: string) => boolean;
   /** Кандидаты «Редкой находки» (★ целевого сектора, ещё не открытые); пусто — обычный спавн. */
   readonly rareFind: readonly Species[];
@@ -61,7 +63,7 @@ export class Spawner {
   }
 
   /** Первое тело сессии: onboarding.firstBodySpeciesId в точке и размере onboarding.firstBody. */
-  spawnFirstBody(maxSector: number): BodySpec {
+  spawnFirstBody(maxSector: number, vanish: Point): BodySpec {
     const { firstBodySpeciesId, firstBody } = this.config.onboarding;
     const species = this.catalog.byId(firstBodySpeciesId);
     if (!species) throw new Error('onboarding.firstBodySpeciesId нет в species.json');
@@ -74,6 +76,7 @@ export class Spawner {
       tempo: this.referenceTempo,
       flight: this.config.flight,
       forced: 'firstBody',
+      vanish,
       pinned: { at, size },
     });
   }
@@ -83,7 +86,7 @@ export class Spawner {
     const { species, forced } = this.chooseSpecies(ctx);
     this.countSpawn(species, ctx.maxSector);
     const tempo = forced !== null ? this.referenceTempo : this.tempo(ctx.maxSector);
-    return makeBodySpec(this.rng, { id: this.nextId++, species, tempo, flight: this.config.flight, forced });
+    return makeBodySpec(this.rng, { id: this.nextId++, species, tempo, flight: this.config.flight, forced, vanish: ctx.vanish });
   }
 
   private availability(maxSector: number): TierAvailability {
