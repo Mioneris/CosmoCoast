@@ -240,29 +240,76 @@ describe('покупка сектора', () => {
     expect(core.snapshot().sectors).toEqual([1]);
   });
 
-  it('покупка → прыжок при закрытии атласа без оверлея и interstitial; полоска не сбрасывается', () => {
+  it('закрытие атласа после покупки не прыгает и не зовёт interstitial; сектор остаётся «свежим»', () => {
     const price = config.sectors[1]?.price ?? 0;
-    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, dust: price, jumpProgress: 30 }));
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, dust: price, jumpProgress: 30, flags: { firstJump: true } }));
     core.openAtlas();
-    const bought = core.buySector(2);
-    expect(bought).toContainEqual({ type: 'SectorBought', sector: 2, price });
+    expect(core.buySector(2)).toContainEqual({ type: 'SectorBought', sector: 2, price });
     expect(core.status().dust).toBe(0);
+    expect(core.sectorRows().find((r) => r.id === 2)).toMatchObject({ state: 'open', fresh: true });
     const closed = core.closeAtlas();
     expect(closed[0]).toEqual({ type: 'InterstitialGate', placement: 'atlasClose', call: false });
-    expect(ofType(closed, 'JumpStarted')[0]).toMatchObject({ to: 2, via: 'purchase' });
-    expect(has(closed, 'JumpReady')).toBe(false);
+    expect(has(closed, 'JumpStarted')).toBe(false);
+    expect(core.status().hyperjumping).toBe(false);
+    expect(core.status().sector).toBe(1);
+    expect(core.sectorRows().find((r) => r.id === 2)?.fresh).toBe(true);
+    // следующее закрытие атласа без покупки — снова с рекламой
+    expect(ofType(core.closeAtlas(), 'InterstitialGate')[0]?.call).toBe(true);
+  });
+
+  it('flyToBoughtSector: JumpStarted purchase без interstitial, полоска и firstJump не трогаются', () => {
+    const price = config.sectors[1]?.price ?? 0;
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, dust: price, jumpProgress: 30 }));
+    core.buySector(2);
+    core.closeAtlas();
+    const go = core.flyToBoughtSector();
+    expect(ofType(go, 'JumpStarted')[0]).toMatchObject({ from: 1, to: 2, via: 'purchase' });
+    expect(has(go, 'InterstitialGate')).toBe(false);
+    expect(has(go, 'JumpReady')).toBe(false);
     const done = tickUntil(core, (e) => has(e, 'JumpCompleted'));
     expect(has(done, 'JumpProgressChanged')).toBe(false);
     expect(core.status().jumpProgress).toBe(30);
     expect(core.status().sector).toBe(2);
     expect(core.status().flags.firstJump).toBe(false);
+    expect(core.sectorRows().find((r) => r.id === 2)).toMatchObject({ state: 'here', fresh: false });
+  });
+
+  it('flyToBoughtSector отклоняется без свежего сектора и во время гиперпрыжка', () => {
+    const price = config.sectors[1]?.price ?? 0;
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, dust: price }));
+    expect(core.flyToBoughtSector()).toEqual([{ type: 'CommandRejected', command: 'flyToBoughtSector', reason: 'noFreshSector' }]);
+    core.buySector(2);
+    core.flyToBoughtSector();
+    expect(core.flyToBoughtSector()).toEqual([{ type: 'CommandRejected', command: 'flyToBoughtSector', reason: 'hyperjump' }]);
+  });
+
+  it('«свежий» сектор гаснет при прилёте любым способом (прыжок по полоске)', () => {
+    const price = config.sectors[1]?.price ?? 0;
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, dust: price, jumpProgress: target - 1 }));
+    core.buySector(2);
+    popMany(core, 1);
+    core.startJump();
+    tickUntil(core, (e) => has(e, 'JumpCompleted'));
+    expect(core.status().sector).toBe(2);
+    expect(core.sectorRows().find((r) => r.id === 2)?.fresh).toBe(false);
+    expect(core.flyToBoughtSector()[0]).toMatchObject({ type: 'CommandRejected' });
+  });
+
+  it('признак «свежий» не пишется в сейв и пропадает после load', () => {
+    const price = config.sectors[1]?.price ?? 0;
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, dust: price }));
+    core.buySector(2);
+    expect(core.serialize()).not.toContain('fresh');
+    const after = makeCore(core.serialize(), 2);
+    expect(after.sectorRows().find((r) => r.id === 2)).toMatchObject({ state: 'open', fresh: false });
   });
 
   it('firstJump: покупочный прыжок флаг не ставит и рекламу при закрытии атласа не открывает', () => {
     const price = config.sectors[1]?.price ?? 0;
     const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, dust: price }));
     core.buySector(2);
-    expect(ofType(core.closeAtlas(), 'JumpStarted')[0]?.via).toBe('purchase');
+    core.closeAtlas();
+    expect(ofType(core.flyToBoughtSector(), 'JumpStarted')[0]?.via).toBe('purchase');
     tickUntil(core, (e) => has(e, 'JumpCompleted'));
     expect(core.status().flags.firstJump).toBe(false);
     expect(ofType(core.closeAtlas(), 'InterstitialGate')[0]?.call).toBe(false);

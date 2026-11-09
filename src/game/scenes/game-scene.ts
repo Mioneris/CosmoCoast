@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import type { GameEvent } from '../../core/events';
 import type { Config, Species, Theme, ThemesFile } from '../../data/types';
 import { ZONE } from '../layout';
+import { hyperjumpFrame, nebulaStartMs, type HyperjumpFrame } from '../model/hyperjump-timeline';
 import type { PerfStats } from '../perf-stats';
 import type { GameSession } from '../session';
 import { createCodeTextures } from '../textures/code-textures';
@@ -12,7 +13,7 @@ import { ThemeBackground } from '../view/background';
 import { BodyLayer } from '../view/body-layer';
 import { FxLayer } from '../view/fx-layer';
 import { SpaceBackdrop } from '../view/space-backdrop';
-import { attachViewport } from '../view/viewport';
+import { attachViewport, type ViewRect } from '../view/viewport';
 import { NEBULA_FADE_MS } from '../style';
 import { discRadius } from '../textures/body-placeholder';
 import { SceneKey } from './keys';
@@ -40,6 +41,9 @@ export class GameScene extends Phaser.Scene {
   private bodies!: BodyLayer;
   private fx!: FxLayer;
   private backdrop!: SpaceBackdrop;
+  private view: ViewRect | null = null;
+  /** Гиперпрыжок идёт: время считает эта сцена по dt кадра (как ядро), пока игра не на паузе. */
+  private hyper: { elapsedMs: number; to: number; nebulaStarted: boolean } | null = null;
 
   constructor(private readonly deps: GameSceneDeps) {
     super(SceneKey.Game);
@@ -54,7 +58,9 @@ export class GameScene extends Phaser.Scene {
     this.backdrop.setSector(session.core.status().sector);
     this.bodies = new BodyLayer(this, { flight: config.flight, speciesById: (id) => this.speciesOf(id) });
     this.fx = new FxLayer(this, config.particles, random, config.flight.vanishPoint);
+    this.hyper = null;
     attachViewport(this, (view) => {
+      this.view = view;
       background.fit(view);
       this.backdrop.fit(view);
       this.fx.fit(view);
@@ -69,11 +75,13 @@ export class GameScene extends Phaser.Scene {
     const dt = Math.min(Math.max(0, delta), MAX_FRAME_MS);
     const { session, stats } = this.deps;
     session.run((core) => core.tick(dt));
+    const frame = this.stepHyperjump(dt);
     this.bodies.update(dt, session.core.frames());
-    this.backdrop.update(dt);
+    this.backdrop.update(dt, frame?.speed ?? 1);
     this.background.update(dt);
     this.deps.devFrame?.(this.fx);
     const shake = this.fx.update(dt);
+    if (this.view) this.cameras.main.setZoom(this.view.scale * (frame?.zoom ?? 1));
     this.cameras.main.centerOn(ZONE.centerX - shake.x, ZONE.centerY - shake.y);
     stats.bodies = session.core.frames().length;
     stats.particles = this.fx.particlesInUse;
@@ -103,20 +111,48 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'JumpStarted':
+          // одинаково для via 'bar' и 'purchase': тела снимаются, гиперпрыжок начинается с нуля
           this.bodies.clear(e.clearedIds);
-          // покупка сектора (Ф5): простой переход, туманность нового сектора наплывает за 400 мс; гиперпрыжок — Ф6
-          if (e.via === 'purchase') this.backdrop.setSector(e.to, NEBULA_FADE_MS);
+          this.hyper = { elapsedMs: 0, to: e.to, nebulaStarted: false };
           break;
         case 'ThemeChanged':
           this.changeTheme(e.id);
           break;
         case 'JumpCompleted':
-          this.backdrop.setSector(e.sector);
+          this.endHyperjump(e.sector);
           break;
         default:
           break;
       }
     }
+  }
+
+  /** Шаг гиперпрыжка: кадр таблицы STYLE по прошедшему игровому времени; null — прыжка нет. */
+  private stepHyperjump(dtMs: number): HyperjumpFrame | null {
+    const hyper = this.hyper;
+    const { session, config } = this.deps;
+    if (!hyper) {
+      session.hyperjumpFrame = null;
+      return null;
+    }
+    hyper.elapsedMs += dtMs;
+    const totalMs = config.jump.hyperjumpSec * 1000;
+    const frame = hyperjumpFrame(hyper.elapsedMs, { totalMs, flashAlphaMax: config.jump.flashAlphaMax, zoomMax: config.jump.zoomMax });
+    if (!hyper.nebulaStarted && hyper.elapsedMs >= nebulaStartMs(totalMs, NEBULA_FADE_MS)) {
+      hyper.nebulaStarted = true;
+      this.backdrop.setSector(hyper.to, NEBULA_FADE_MS);
+    }
+    this.backdrop.setHyperjump(frame);
+    session.hyperjumpFrame = frame;
+    return frame;
+  }
+
+  private endHyperjump(sector: number): void {
+    this.hyper = null;
+    this.deps.session.hyperjumpFrame = null;
+    this.backdrop.setHyperjump(null);
+    this.backdrop.setSector(sector);
+    if (this.view) this.cameras.main.setZoom(this.view.scale);
   }
 
   /** Тема сменилась в «Темах»: кроссфейд градиента, свечения и тона звёзд без перезапуска сцены (идёт, пока игра не на паузе). */

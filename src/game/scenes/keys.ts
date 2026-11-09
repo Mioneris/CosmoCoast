@@ -5,4 +5,5 @@ export const SceneKey = {
   Pause: 'pause',
   Atlas: 'atlas',
   Themes: 'themes',
+  Jump: 'jump',
 } as const;

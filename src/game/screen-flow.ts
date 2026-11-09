@@ -22,16 +22,24 @@ export interface ScreenDeps {
   readonly ads: AdsPort;
 }
 
+export interface CloseOptions {
+  /** Не звать interstitial при любом ответе ядра: закрытие атласа кнопкой «Поехали!» в строке сектора (spec, вариант B). */
+  readonly skipInterstitial?: boolean;
+  /** После возврата в игру (игра уже идёт, ввод заглушен): например, команда гиперпрыжка. */
+  readonly after?: () => void;
+}
+
 /** Закрыть экран `scene`: ядро, реклама по ответу ядра, возврат в игру. */
-export async function closeScreen(scene: Phaser.Scene, deps: ScreenDeps, kind: ScreenKind): Promise<void> {
+export async function closeScreen(scene: Phaser.Scene, deps: ScreenDeps, kind: ScreenKind, options: CloseOptions = {}): Promise<void> {
   const events = deps.session.run(closeCommand(kind));
   const gate = events.find((e) => e.type === 'InterstitialGate');
-  if (gate?.type === 'InterstitialGate' && gate.call) await deps.ads.showInterstitial(gate.placement);
+  if (gate?.type === 'InterstitialGate' && gate.call && !options.skipInterstitial) await deps.ads.showInterstitial(gate.placement);
   deps.session.armGuard();
   const plugin = scene.scene;
   (plugin.get(SceneKey.Hud) as unknown as Coverable).setCovered(false);
   plugin.resume(SceneKey.Game);
   plugin.stop();
+  options.after?.();
 }
 
 /** Экран можно открыть: игра идёт, пауза и другие экраны закрыты. */

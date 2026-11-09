@@ -2,6 +2,9 @@
 // hudView — что показать по CoreStatus; hudEffects — разовые эффекты по событиям (тост, пульс, палец).
 import type { CoreStatus } from '../../core/game-core';
 import type { GameEvent } from '../../core/events';
+import type { Reward } from '../../core/game-core';
+import type { JumpReadyInfo } from './jump-overlay-model';
+import { rewardedView, type RewardedView } from './rewarded-model';
 
 export interface HudView {
   readonly dust: number;
@@ -13,9 +16,11 @@ export interface HudView {
   readonly atlas: { readonly visible: boolean; readonly n: number; readonly m: number; readonly dot: boolean };
   readonly charge: { readonly ratio: number; readonly full: boolean };
   readonly sound: boolean;
+  /** Кнопки rewarded: сверхновая (с кольцом) и «×2». */
+  readonly rewarded: RewardedView;
 }
 
-export function hudView(status: CoreStatus, jumpTarget: number, chargeThreshold: number): HudView {
+export function hudView(status: CoreStatus, jumpTarget: number, chargeThreshold: number, rewardedAvailable = false): HudView {
   const ratio = (v: number, of: number): number => (of > 0 ? Math.max(0, Math.min(1, v / of)) : 0);
   return {
     dust: status.dust,
@@ -30,6 +35,7 @@ export function hudView(status: CoreStatus, jumpTarget: number, chargeThreshold:
     atlas: { visible: status.cards > 0, n: status.atlas.n, m: status.atlas.total, dot: status.atlasDot },
     charge: { ratio: ratio(status.charge, chargeThreshold), full: status.chargeFull },
     sound: status.sound,
+    rewarded: rewardedView(status, rewardedAvailable),
   };
 }
 
@@ -41,8 +47,10 @@ export type HudEffect =
   | { readonly kind: 'pulse'; readonly targets: readonly PulseTarget[] }
   | { readonly kind: 'pulseStop'; readonly targets: readonly PulseTarget[] }
   | { readonly kind: 'tapHint'; readonly show: boolean }
-  /** Экран следующей фазы (оверлей прыжка — Ф6): HUD пишет в консоль. */
-  | { readonly kind: 'stub'; readonly what: 'jumpOverlay' };
+  /** Полоска пульсирует, пока игрок не откроет оверлей (после «×», spec «Прыжок»). */
+  | { readonly kind: 'pulseHold'; readonly targets: readonly PulseTarget[] }
+  /** Открыть оверлей прыжка. */
+  | { readonly kind: 'openJumpOverlay'; readonly info: JumpReadyInfo };
 
 /** События, после которых HUD перечитывает status() ядра. */
 const REFRESH_ON: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
@@ -57,6 +65,9 @@ const REFRESH_ON: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
   'JumpCompleted',
   'SectorBought',
   'StateLoaded',
+  'DoubleDustChanged',
+  'JumpStarted',
+  'JumpOverlayClosed',
 ]);
 
 export interface HudReaction {
@@ -88,7 +99,13 @@ export function hudReaction(events: readonly GameEvent[]): HudReaction {
         effects.push({ kind: 'pulseStop', targets: ['atlas'] });
         break;
       case 'JumpReady':
-        effects.push({ kind: 'stub', what: 'jumpOverlay' });
+        effects.push({ kind: 'pulseStop', targets: ['jumpBar'] }, { kind: 'openJumpOverlay', info: { target: e.target, sameSector: e.sameSector, rareFindOffered: e.rareFindOffered } });
+        break;
+      case 'JumpOverlayClosed':
+        effects.push({ kind: 'pulseHold', targets: ['jumpBar'] });
+        break;
+      case 'JumpStarted':
+        effects.push({ kind: 'pulseStop', targets: ['jumpBar'] });
         break;
       default:
         break;
@@ -97,15 +114,18 @@ export function hudReaction(events: readonly GameEvent[]): HudReaction {
   return { refresh, effects };
 }
 
-/** Кнопки HUD и что они делают: пауза, звук, атлас и «Темы» — по-настоящему (Ф5); сверхновая и оверлей прыжка — заглушки Ф6. */
-export type HudButtonId = 'pause' | 'sound' | 'atlas' | 'supernova' | 'themes' | 'jumpBar';
+/** Кнопки HUD и что они делают. */
+export type HudButtonId = 'pause' | 'sound' | 'atlas' | 'supernova' | 'themes' | 'jumpBar' | 'double';
 
 export type HudCommand =
   | { readonly kind: 'pause' }
   | { readonly kind: 'toggleSound' }
   | { readonly kind: 'openAtlas' }
   | { readonly kind: 'openThemes' }
-  | { readonly kind: 'stub'; readonly what: 'supernova' | 'jumpOverlay' };
+  /** Тап по полной полоске: ядро снова открывает оверлей (JumpReady). */
+  | { readonly kind: 'openJumpOverlay' }
+  /** Rewarded-кнопка: показать рекламу, при watched — grantRewarded. */
+  | { readonly kind: 'rewarded'; readonly reward: Extract<Reward, { kind: 'supernova' | 'doubleDust' }> };
 
 export function hudCommand(id: HudButtonId, view: HudView): HudCommand | null {
   switch (id) {
@@ -118,8 +138,10 @@ export function hudCommand(id: HudButtonId, view: HudView): HudCommand | null {
     case 'themes':
       return { kind: 'openThemes' };
     case 'supernova':
-      return { kind: 'stub', what: 'supernova' };
+      return view.rewarded.supernovaReady ? { kind: 'rewarded', reward: { kind: 'supernova' } } : null;
+    case 'double':
+      return view.rewarded.doubleOffer ? { kind: 'rewarded', reward: { kind: 'doubleDust' } } : null;
     case 'jumpBar':
-      return view.jumpFull ? { kind: 'stub', what: 'jumpOverlay' } : null;
+      return view.jumpFull ? { kind: 'openJumpOverlay' } : null;
   }
 }

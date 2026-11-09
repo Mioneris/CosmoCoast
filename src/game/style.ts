@@ -105,3 +105,32 @@ export const NEBULA_FADE_MS = 400;
 
 /** Карточка с NEW считается просмотренной, когда целиком на экране столько мс (допущение Ф5). */
 export const CARD_SEEN_DWELL_MS = 1200;
+
+/** Гиперпрыжок (STYLE, «Гиперпрыжок, 1.5 с»): таблица по времени, мс от начала при эталонных 1500 мс. Числа вида — здесь, α вспышки и zoom — config.jump. */
+export const HYPERJUMP = {
+  referenceMs: 1500,
+  accelEndMs: 300,
+  cruiseEndMs: 1000,
+  flashPeakMs: 1100,
+  flashEndMs: 1200,
+  labelFadeOutMs: 1350,
+  streakMax: 14,
+  speedMax: 12,
+  glowAlpha: 0.55,
+  vignetteAlpha: 0.35,
+  /** Базовая длина штриха ×1, px: у точки это её диаметр, но не меньше этого. */
+  streakBasePx: 4,
+  glowSizePx: 720,
+  labelFontSize: 44,
+  labelY: 400,
+} as const;
+
+/** Оверлей прыжка (STYLE, «UI → Оверлей прыжка»). */
+export const JUMP_OVERLAY = {
+  dim: { color: UI_COLOR.dim, alpha: 0.72 },
+  appearScaleFrom: 0.9,
+  appearMs: 200,
+} as const;
+
+/** Кнопка «Поехали!» в строке сектора: пульс 1→1.06 за 0.9 с (STYLE, «Атлас»). */
+export const GO_PULSE = { amplitude: 0.06, periodMs: 900 } as const;

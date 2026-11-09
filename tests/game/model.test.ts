@@ -187,7 +187,8 @@ describe('раскладка HUD (STYLE «UI»)', () => {
       expect(b.y, id).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width, id).toBeLessThanOrEqual(ZONE.width);
       expect(b.y + b.height, id).toBeLessThanOrEqual(ZONE.height);
-      if (id !== 'jumpBar') expect(Math.min(b.width, b.height), id).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
+      // полоска (зона 340×40) и «×2» (176×56, размер задан STYLE «UI») меньше 64 по построению
+      if (id !== 'jumpBar' && id !== 'double') expect(Math.min(b.width, b.height), id).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
     }
   });
 

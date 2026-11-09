@@ -1,0 +1,205 @@
+// Оверлей прыжка (docs/STYLE.md, «Оверлей прыжка»; spec «Прыжок»): затемнение, карточка 440×540 с эмблемой-
+// плейсхолдером, «Прыжок в сектор N», название, «Поехали!», «Реклама: Редкая находка» и «×».
+// Игра на время оверлея стоит. Экран ничего не решает: «Поехали!» → core.startJump → по InterstitialGate
+// AdsPort.showInterstitial → закрытие (гиперпрыжок идёт в сцене игры); «×» → core.dismissJumpOverlay;
+// «Редкая находка» → rewarded → core.grantRewarded (rewarded-flow.ts).
+import Phaser from 'phaser';
+import type { GameEvent } from '../../core/events';
+import type { Config } from '../../data/types';
+import { t } from '../../i18n';
+import type { AdsPort } from '../../services/ports';
+import { JUMP_LAYOUT, centered } from '../layout';
+import { easeOutCubic } from '../model/anim';
+import { ButtonPress } from '../model/button-press';
+import { hexToInt } from '../model/color';
+import { jumpOverlayView, type JumpOverlayView, type JumpReadyInfo } from '../model/jump-overlay-model';
+import { watchRewarded } from '../rewarded-flow';
+import type { GameSession } from '../session';
+import { JUMP_OVERLAY, UI_COLOR, UI_SURFACE } from '../style';
+import { Baked } from '../view/baked';
+import { addZoneButton } from '../view/button-zone';
+import { CrispText } from '../view/crisp-text';
+import { emblemPlaceholder, iconClose, iconRewardedBadge, surfaceCircle } from '../view/hud-widgets';
+import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
+import { SceneKey } from './keys';
+
+type JumpButton = 'go' | 'rare' | 'close';
+
+export interface JumpSceneDeps {
+  readonly session: GameSession;
+  readonly config: Config;
+  readonly ads: AdsPort;
+}
+
+const CARD_FILL = '#1B1F4A';
+const L = JUMP_LAYOUT;
+
+export class JumpScene extends Phaser.Scene {
+  private info!: JumpReadyInfo;
+  private view!: ViewRect;
+  private model!: JumpOverlayView;
+  private press!: ButtonPress<JumpButton>;
+  private art!: Baked;
+  private rareText!: CrispText;
+  private rareZone!: Phaser.GameObjects.Zone;
+  private group!: Phaser.GameObjects.Container;
+  private readonly texts: CrispText[] = [];
+  private busy = false;
+  private ageMs = 0;
+
+  constructor(private readonly deps: JumpSceneDeps) {
+    super(SceneKey.Jump);
+  }
+
+  init(info: JumpReadyInfo): void {
+    this.info = info;
+  }
+
+  create(): void {
+    const { session, ads } = this.deps;
+    this.busy = false;
+    this.ageMs = 0;
+    this.texts.length = 0;
+    this.press = new ButtonPress<JumpButton>(session.guard);
+    this.model = jumpOverlayView(this.info, ads.isRewardedAvailable());
+    this.view = visibleWorld(this.scale.gameSize.width, this.scale.gameSize.height);
+    // оверлей только что появился: палец, лопнувший последнее тело, не нажмёт «Поехали!» (Допущение, Ф6)
+    session.armGuard();
+
+    const dim = this.add.rectangle(0, 0, 1, 1, hexToInt(JUMP_OVERLAY.dim.color), JUMP_OVERLAY.dim.alpha).setOrigin(0, 0).setInteractive();
+    this.group = this.add.container(0, 0);
+
+    const card = centered(L.card.cx, L.card.cy, L.card.width, L.card.height);
+    this.art = new Baked(this, card, (g) => this.drawArt(g), this.view);
+    this.group.add(this.art.image);
+
+    this.text(t('ui.jump.title', { n: this.model.target }), L.card.cx, L.title.cy, L.title.fontSize, UI_COLOR.text);
+    this.text(t(`sector.${this.model.target}`), L.card.cx, L.name.cy, L.name.fontSize, UI_COLOR.textMuted);
+    if (this.model.showNoOthers) this.text(t('ui.jump.noOthers'), L.card.cx, L.noOthers.cy, L.noOthers.fontSize, UI_COLOR.textMuted);
+    this.text(t('ui.jump.go'), L.go.cx, L.go.cy, L.go.fontSize, UI_COLOR.textOnAccent);
+    // подпись «Редкой находки» сдвинута вправо на ширину значка; значок рисует art
+    this.rareText = this.text(t('ui.rewarded.rareFind'), L.rare.cx + L.rare.badgePx / 2 + 4, L.rare.cy, L.rare.fontSize, UI_COLOR.accent);
+    this.rareText.object.setVisible(this.model.showRareFind);
+
+    const deps = { press: this.press, nowMs: () => session.nowMs(), onFire: (id: JumpButton) => this.onButton(id) };
+    addZoneButton(this, deps, 'go', centered(L.go.cx, L.go.cy, L.go.width, L.go.height));
+    this.rareZone = addZoneButton(this, deps, 'rare', centered(L.rare.cx, L.rare.cy, L.rare.width, L.rare.height));
+    this.setRareVisible(this.model.showRareFind);
+    addZoneButton(this, deps, 'close', centered(L.close.cx, L.close.cy, L.close.zone, L.close.zone), true);
+    this.input.on(Phaser.Input.Events.POINTER_UP, (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (over.every((o) => o.name !== 'go' && o.name !== 'rare' && o.name !== 'close')) this.press.cancel();
+    });
+
+    attachViewport(this, (v) => {
+      this.view = v;
+      dim.setPosition(v.x, v.y).setSize(v.width, v.height);
+      dim.input?.hitArea.setTo(0, 0, v.width, v.height);
+      this.art.bake(v);
+      for (const text of this.texts) text.layout(v);
+    });
+    const unsubscribe = session.subscribe((events) => this.onEvents(events));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
+    this.applyAppear();
+  }
+
+  override update(_time: number, delta: number): void {
+    this.ageMs += delta;
+    this.applyAppear();
+  }
+
+  /** Появление: scale .9→1 и fade за 200 мс вокруг центра карточки. */
+  private applyAppear(): void {
+    const k = easeOutCubic(Math.min(1, this.ageMs / JUMP_OVERLAY.appearMs));
+    const s = JUMP_OVERLAY.appearScaleFrom + (1 - JUMP_OVERLAY.appearScaleFrom) * k;
+    this.group.setScale(s).setPosition(L.card.cx * (1 - s), L.card.cy * (1 - s)).setAlpha(k);
+  }
+
+  private text(content: string, x: number, y: number, fontSize: number, color: string): CrispText {
+    const text = new CrispText(this, content, { x, y, fontSize, color }, this.view);
+    this.group.add(text.object);
+    this.texts.push(text);
+    return text;
+  }
+
+  private drawArt(g: Phaser.GameObjects.Graphics): void {
+    const c = L.card;
+    g.fillStyle(hexToInt(CARD_FILL), 1).fillRoundedRect(c.cx - c.width / 2, c.cy - c.height / 2, c.width, c.height, c.radius);
+    g.lineStyle(UI_SURFACE.strokePx, 0xffffff, UI_SURFACE.strokeAlpha).strokeRoundedRect(c.cx - c.width / 2, c.cy - c.height / 2, c.width, c.height, c.radius);
+    const sector = this.deps.config.sectors.find((s) => s.id === this.model.target);
+    emblemPlaceholder(g, c.cx, L.emblem.cy, L.emblem.size, sector?.nebula?.colors[0] ?? UI_COLOR.accent);
+    const go = L.go;
+    g.fillStyle(hexToInt(UI_COLOR.accent), 1).fillRoundedRect(go.cx - go.width / 2, go.cy - go.height / 2, go.width, go.height, go.height / 2);
+    g.lineStyle(UI_SURFACE.strokePx, 0xffffff, UI_SURFACE.strokeAlpha).strokeRoundedRect(go.cx - go.width / 2, go.cy - go.height / 2, go.width, go.height, go.height / 2);
+    if (this.rareVisible) {
+      const r = L.rare;
+      g.lineStyle(r.strokePx, hexToInt(UI_COLOR.accent), 1).strokeRoundedRect(r.cx - r.width / 2 + r.strokePx / 2, r.cy - r.height / 2 + r.strokePx / 2, r.width - r.strokePx, r.height - r.strokePx, r.height / 2);
+      const textW = this.rareText ? this.rareText.width : 0;
+      iconRewardedBadge(g, r.cx - textW / 2 - r.badgePx / 2 - 4, r.cy, r.badgePx);
+    }
+    surfaceCircle(g, L.close.cx, L.close.cy, L.close.size / 2);
+    iconClose(g, L.close.cx, L.close.cy, L.close.iconPx + 8);
+  }
+
+  private rareVisible = false;
+
+  private setRareVisible(visible: boolean): void {
+    this.rareVisible = visible;
+    this.rareText.object.setVisible(visible);
+    if (this.rareZone.input) this.rareZone.input.enabled = visible;
+    this.art.redraw();
+  }
+
+  // ---------- ввод ----------
+
+  private onButton(id: JumpButton): void {
+    if (this.busy) return;
+    if (id === 'go') void this.go();
+    else if (id === 'rare') void this.rareFind();
+    else this.dismiss();
+  }
+
+  /** «×»: прыжок отложен, полоска пульсирует (HUD по JumpOverlayClosed), игра идёт дальше. */
+  private dismiss(): void {
+    this.deps.session.run((core) => core.dismissJumpOverlay());
+    this.finish();
+  }
+
+  /** «Поехали!»: команда ядра, по InterstitialGate — реклама, потом закрытие; гиперпрыжок идёт в сцене игры. */
+  private async go(): Promise<void> {
+    this.busy = true;
+    const { session, ads } = this.deps;
+    const events = session.run((core) => core.startJump());
+    if (!events.some((e) => e.type === 'JumpStarted')) {
+      this.busy = false;
+      return;
+    }
+    const gate = events.find((e) => e.type === 'InterstitialGate');
+    if (gate?.type === 'InterstitialGate' && gate.call) {
+      try {
+        await ads.showInterstitial(gate.placement);
+      } catch {
+        // реклама не показалась — прыжок не страдает
+      }
+    }
+    this.finish();
+  }
+
+  private async rareFind(): Promise<void> {
+    this.busy = true;
+    try {
+      await watchRewarded(this, this.deps, { kind: 'rareFind' });
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private finish(): void {
+    this.deps.session.armGuard();
+    this.scene.resume(SceneKey.Game);
+    this.scene.stop();
+  }
+
+  private onEvents(events: readonly GameEvent[]): void {
+    if (events.some((e) => e.type === 'RareFindArmed')) this.setRareVisible(false);
+  }
+}

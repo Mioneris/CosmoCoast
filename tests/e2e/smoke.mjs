@@ -1,4 +1,5 @@
-// E2E-проверка ввода и подсказок Ф4 и экранов Ф5 (атлас, «Темы», музыка) в браузере (dev-сервер Vite + Chromium из Playwright).
+// E2E-проверка ввода и подсказок Ф4, экранов Ф5 (атлас, «Темы», музыка) и Ф6 (оверлей прыжка, гиперпрыжок,
+// покупка сектора по варианту B, сверхновая, ×2, «Редкая находка», перчатка-подсказка) в браузере (dev-сервер Vite + Chromium из Playwright).
 // Разовая проверка для отчёта, в npm run check не входит. Запуск: node tests/e2e/smoke.mjs
 // Игра доступна как window.__cosmoGame только в dev-сборке. Печатает ✓/✗ по пунктам, код выхода 1 при ✗.
 /* global process */
@@ -61,16 +62,13 @@ try {
   const hint = await page.evaluate(() => window.__cosmoGame.scene.getScene('hud').hint.group.visible);
   check(hint, 'палец и «Тапни» видны');
 
-  // тап по кнопкам HUD (звук, сверхновая) не доходит до core.tap
-  for (const [, x, y] of [
-    ['звук', 478, 56],
-    ['сверхновая', 270, 850],
-  ]) {
+  // тап по кнопке HUD (звук) не доходит до core.tap (сверхновая без ?ads=ok скрыта: тап там — обычный тап по игре, Ф6)
+  for (const [, x, y] of [['звук', 478, 56]]) {
     await page.mouse.click(x, y);
     await page.waitForTimeout(80);
   }
   s = await state();
-  check(s.tapCalls === 0, 'тап по кнопкам HUD (звук, сверхновая) не доходит до core.tap', `вызовов ${s.tapCalls}`);
+  check(s.tapCalls === 0, 'тап по кнопке HUD (звук) не доходит до core.tap', `вызовов ${s.tapCalls}`);
   check(s.status.sound === false, 'кнопка «Звук» переключила звук');
   await page.mouse.click(478, 56);
   await page.waitForTimeout(80);
@@ -214,7 +212,7 @@ try {
   await a.close();
 
   // --- фильтры, скролл, тап против перетаскивания, сектора, тема, трек ---
-  const b = await open('sector=3&dust=4000&ads=ok');
+  const b = await open('sector=3&dust=4000&ads=ok&bar=30');
   await b.mouse.click(100, 850);
   await b.waitForTimeout(600);
   const cardsN = await scene(b, 'atlas', (s) => s.cards.length);
@@ -251,20 +249,42 @@ try {
   check((await scene(b, 'atlas', (s) => s.cardsScroll.offset)) === offBefore, 'Ф5: сдвиг меньше 12 px — тап, не перетаскивание');
   check((await b.evaluate(() => window.__tapCalls)) === 0, 'Ф5: свайп и тапы в атласе не доходят до core.tap (тела не лопаются)');
 
-  // сектора: «Купить» у сектора 4 (1500), пыль списана, закрытие без рекламы → прыжок
+  // сектора (вариант B): «Купить» у сектора 4 (1500); закрытие «×» не прыгает и рекламы нет; «Поехали!» в строке → гиперпрыжок
   await b.mouse.click(396, 144);
   await b.waitForTimeout(400);
   await b.mouse.click(423, 686); // строка 4: y = 188 + 3·144 + 38 .. 94
   await b.waitForTimeout(200);
   const bought = await core(b, (c) => ({ dust: c.status().dust, max: c.status().maxSector }));
   check(bought.dust === 2500 && bought.max === 4, 'Ф5: покупка сектора списала пыль и открыла сектор', JSON.stringify(bought));
+  check(await scene(b, 'atlas', (s) => s.sectorItems[3].goVisible()), 'Ф6: в строке купленного сектора кнопка «Поехали!»');
   const inter1 = logs.filter((l) => l.includes('[ads] interstitial')).length;
   await b.mouse.click(478, 56);
+  await b.waitForTimeout(600);
+  const afterClose = await core(b, (c) => ({ jump: c.status().hyperjumping, sector: c.status().sector }));
+  check(!afterClose.jump && afterClose.sector === 3, 'Ф6: закрытие атласа после покупки не прыгает', JSON.stringify(afterClose));
+  check(logs.filter((l) => l.includes('[ads] interstitial')).length === inter1, 'Ф6: закрытие атласа после покупки без [ads]');
+  check(await core(b, (c) => c.sectorRows().find((r) => r.id === 4).fresh), 'Ф6: «Поехали!» остаётся после закрытия «×»');
+  await b.waitForTimeout(400);
+  await b.mouse.click(100, 850); // открыть атлас снова
+  await b.waitForTimeout(600);
+  await b.mouse.click(396, 144);
+  await b.waitForTimeout(400);
+  check(await scene(b, 'atlas', (s) => s.sectorItems[3].goVisible()), 'Ф6: в повторно открытом атласе кнопка «Поехали!» на месте');
+  const pulsed = [];
+  for (let i = 0; i < 12; i++) {
+    pulsed.push(await scene(b, 'atlas', (s) => s.children.list.length && s.sectorsKit.layer.list.filter((o) => o.texture && o.texture.key.includes('btn:accent') && o.visible).map((o) => o.displayWidth)[0]));
+    await b.waitForTimeout(80);
+  }
+  const pulseW = pulsed.filter((x) => typeof x === 'number');
+  check(pulseW.length > 0 && Math.max(...pulseW) - Math.min(...pulseW) > 1, 'Ф6: кнопка «Поехали!» пульсирует', pulseW.map((x) => x.toFixed(1)).join(' '));
+  await b.mouse.click(423, 686);
   await b.waitForTimeout(500);
-  check(await core(b, (c) => c.status().hyperjumping), 'Ф5: закрытие атласа после покупки запустило переход (JumpStarted purchase)');
-  check(logs.filter((l) => l.includes('[ads] interstitial')).length === inter1, 'Ф5: покупочный прыжок без рекламы');
+  check(!(await b.evaluate(() => window.__cosmoGame.scene.isActive('atlas'))), 'Ф6: «Поехали!» закрыла атлас');
+  check(await core(b, (c) => c.status().hyperjumping), 'Ф6: после «Поехали!» идёт гиперпрыжок (JumpStarted purchase)');
+  check(logs.filter((l) => l.includes('[ads] interstitial')).length === inter1, 'Ф6: покупочный прыжок без [ads]');
   await b.waitForTimeout(1800);
-  check(await core(b, (c) => c.status().sector === 4), 'Ф5: сектор сменился после перехода');
+  const arrived = await core(b, (c) => ({ sector: c.status().sector, bar: c.status().jumpProgress, first: c.status().flags.firstJump }));
+  check(arrived.sector === 4 && arrived.bar === 30 && arrived.first === false, 'Ф6: прилёт в сектор 4, полоска не сброшена, firstJump не поставлен', JSON.stringify(arrived));
 
   // «Темы»: купить тему, применить, без перезапуска сцены
   await b.evaluate(() => { window.__gameSceneRef = window.__cosmoGame.scene.getScene('game'); });
@@ -324,6 +344,239 @@ try {
   const zone = await scene(d, 'hud', (h) => h.zones.get('jumpBar').input.enabled);
   check(zone === false, 'Ф5: зона полоски выключена, пока полоска не полная');
   await d.close();
+
+
+  // ================= Ф6: оверлей прыжка, гиперпрыжок, rewarded =================
+  const popOne = async (pg) => {
+    for (let i = 0; i < 80; i++) {
+      const ok = await pg.evaluate(() => {
+        const s = window.__cosmoGame.scene.getScene('game').deps.session;
+        const f = s.core.frames()[0];
+        if (!f) return false;
+        s.run((c) => c.tap(f.x, f.y));
+        return true;
+      });
+      if (ok) return;
+      await pg.waitForTimeout(100);
+    }
+    throw new Error('нет тел для лопания');
+  };
+  const sampleHyper = (pg, ms) =>
+    pg.evaluate(
+      (ms) =>
+        new Promise((resolve) => {
+          const g = window.__cosmoGame;
+          const game = g.scene.getScene('game');
+          const hud = g.scene.getScene('hud');
+          const out = [];
+          const t0 = performance.now();
+          const step = () => {
+            const f = game.deps.session.hyperjumpFrame;
+            out.push({ f: f && { ...f }, zoom: game.cameras.main.zoom / game.view.scale, hudFlash: hud.flash.visible ? hud.flash.alpha : 0, label: hud.arrival.object.visible ? hud.arrival.object.text : null, streaking: game.backdrop.streaking });
+            if (performance.now() - t0 < ms) requestAnimationFrame(step);
+            else resolve(out);
+          };
+          step();
+        }),
+      ms,
+    );
+
+  // --- перчатка-подсказка: одна текстура hand.svg, 96 px, кончик пальца в (x+18, y+30) от тела ---
+  const h0 = await open('');
+  const hand = await scene(h0, 'hud', (h) => {
+    const img = h.hint.hand;
+    return { key: img.texture.key, w: img.displayWidth, h: img.displayHeight, srcW: img.texture.getSourceImage().width, tipX: img.x + (40 * img.displayWidth) / 100, tipY: h.hint.handY + (10 * img.displayHeight) / 100, visible: h.hint.group.visible };
+  });
+  check(hand.key === 'icon-hand' && hand.w === 96 && hand.h === 96 && hand.srcW >= 96, 'Ф6: подсказка — текстура icon-hand (hand.svg) 96 px', JSON.stringify(hand));
+  check(Math.abs(hand.tipX - 288) < 0.01 && Math.abs(hand.tipY - 510) < 0.01 && hand.visible, 'Ф6: кончик пальца в (x+18, y+30) от тела', `${hand.tipX}, ${hand.tipY}`);
+  await h0.close();
+
+  // --- полоска → оверлей → «×» → пульс → снова оверлей → «Поехали!» → [ads] interstitial jump → гиперпрыжок → новый сектор ---
+  const j = await open('sector=2&bar=59');
+  const spawnedBefore = await core(j, (c) => c.status().jumpProgress);
+  check(spawnedBefore === 59, 'Ф6: стартовая полоска 59 (?bar)');
+  await popOne(j);
+  await j.waitForTimeout(100);
+  await j.mouse.click(446, 254); // «×» сразу после открытия: палец, лопнувший тело, глушится InputGuard
+  await j.waitForTimeout(100);
+  check(await j.evaluate(() => window.__cosmoGame.scene.isActive('jump')), 'Ф6: «×» сразу после открытия оверлея глушится InputGuard');
+  await j.waitForTimeout(400);
+  const ov = await j.evaluate(() => {
+    const g = window.__cosmoGame;
+    const jump = g.scene.getScene('jump');
+    return { active: g.scene.isActive('jump'), gamePaused: g.scene.isPaused('game'), full: g.scene.getScene('game').deps.session.core.status().jumpBarFull, rare: jump.rareVisible, texts: jump.texts.map((t) => t.object.text) };
+  });
+  check(ov.active && ov.gamePaused && ov.full, 'Ф6: полоска полная → оверлей прыжка, полёт стоит', JSON.stringify(ov));
+  check(ov.texts.includes('Прыжок в сектор 1') && ov.texts.includes('Окраина') && ov.texts.includes('Поехали!'), 'Ф6: оверлей: заголовок, название сектора, «Поехали!»', ov.texts.join(' | '));
+  check(!ov.rare, 'Ф6: без ?ads=ok «Редкая находка» скрыта');
+  const frozen = await j.evaluate(() => JSON.stringify(window.__cosmoGame.scene.getScene('game').deps.session.core.frames()));
+  await j.waitForTimeout(500);
+  check(frozen === (await j.evaluate(() => JSON.stringify(window.__cosmoGame.scene.getScene('game').deps.session.core.frames()))), 'Ф6: на оверлее полёт стоит');
+  await j.mouse.click(446, 254); // «×»
+  await j.waitForTimeout(300);
+  const closed = await j.evaluate(() => {
+    const g = window.__cosmoGame;
+    const st = g.scene.getScene('game').deps.session.core.status();
+    return { active: g.scene.isActive('jump'), gamePaused: g.scene.isPaused('game'), open: st.jumpOverlayOpen, bar: st.jumpProgress, full: st.jumpBarFull };
+  });
+  check(!closed.active && !closed.gamePaused && !closed.open && closed.full && closed.bar === 60, 'Ф6: «×» закрыл оверлей, полёт идёт, полоска остаётся полной', JSON.stringify(closed));
+  let maxPulse = 1;
+  for (let i = 0; i < 14; i++) {
+    maxPulse = Math.max(maxPulse, await scene(j, 'hud', (h) => h.pulses.jumpBar.container.scale));
+    await j.waitForTimeout(80);
+  }
+  check(maxPulse > 1.02, 'Ф6: после «×» полоска пульсирует', maxPulse.toFixed(3));
+  await j.waitForTimeout(400);
+  await j.mouse.click(270, 124); // тап по полной полоске
+  await j.waitForTimeout(500);
+  check(await j.evaluate(() => window.__cosmoGame.scene.isActive('jump')), 'Ф6: тап по полной полоске снова открывает оверлей');
+  check((await scene(j, 'hud', (h) => h.pulses.jumpBar.container.scale)) === 1, 'Ф6: при открытом оверлее пульс полоски остановлен');
+  const interJ = logs.filter((l) => l.includes('[ads] interstitial jump')).length;
+  await j.waitForTimeout(300);
+  await j.mouse.click(270, 548); // «Поехали!»
+  const hyper = await sampleHyper(j, 1900);
+  check(logs.filter((l) => l.includes('[ads] interstitial jump')).length === interJ + 1, 'Ф6: «Поехали!» вызвала [ads] interstitial jump');
+  const live = hyper.filter((x) => x.f);
+  check(live.length > 20 && Math.abs(live.length) > 0, 'Ф6: гиперпрыжок идёт', `кадров ${live.length}`);
+  const maxOf = (k) => Math.max(...live.map((x) => x.f[k]));
+  check(maxOf('streakLength') > 13 && maxOf('speed') > 11, 'Ф6: штрихи звёзд вытянулись ×14, скорость ×12', `${maxOf('streakLength').toFixed(1)}, ${maxOf('speed').toFixed(1)}`);
+  check(Math.abs(maxOf('glowAlpha') - 0.55) < 0.02 && maxOf('vignetteAlpha') <= 0.35 + 1e-6, 'Ф6: glow до .55, виньетка не выше .35');
+  check(Math.max(...hyper.map((x) => x.zoom)) <= 1.06 + 1e-3 && Math.max(...hyper.map((x) => x.zoom)) > 1.04, 'Ф6: zoom камеры 1 → 1.06, не выше', Math.max(...hyper.map((x) => x.zoom)).toFixed(4));
+  const flashes = hyper.map((x) => x.hudFlash);
+  let rises = 0;
+  flashes.forEach((v, i) => {
+    if (v > 0 && (flashes[i - 1] ?? 0) === 0) rises += 1;
+  });
+  check(rises === 1 && Math.max(...flashes) <= 0.6 + 1e-6 && Math.max(...flashes) > 0.3, 'Ф6: белая вспышка одна, α не выше .6', `вспышек ${rises}, максимум ${Math.max(...flashes).toFixed(2)}`);
+  check(hyper.some((x) => x.label === 'Сектор 1 · Окраина'), 'Ф6: надпись «Сектор 1 · Окраина»');
+  check(hyper.some((x) => x.streaking) && !hyper[hyper.length - 1].streaking, 'Ф6: после прилёта звёзды снова точки');
+  const landed = await core(j, (c) => ({ sector: c.status().sector, bar: c.status().jumpProgress, first: c.status().flags.firstJump, jumping: c.status().hyperjumping, frames: c.frames().length }));
+  check(landed.sector === 1 && landed.bar === 0 && landed.first === true && !landed.jumping, 'Ф6: прилёт в новый сектор, полоска пуста, firstJump поставлен', JSON.stringify(landed));
+  await j.close();
+
+  // --- тапы и спавн стоят во время гиперпрыжка ---
+  const k = await open('sector=2&bar=59');
+  await popOne(k);
+  await k.waitForTimeout(600);
+  await k.mouse.click(270, 548);
+  await k.waitForTimeout(500);
+  const cardsK = await core(k, (c) => c.status().cards);
+  const gameLive = await k.evaluate(() => !window.__cosmoGame.scene.isPaused('game'));
+  await k.mouse.click(270, 480);
+  await k.mouse.click(300, 520);
+  await k.waitForTimeout(200);
+  const duringHyper = await core(k, (c) => ({ cards: c.status().cards, jumping: c.status().hyperjumping, frames: c.frames().length }));
+  check(gameLive && duringHyper.jumping && duringHyper.cards === cardsK && duringHyper.frames === 0, 'Ф6: во время гиперпрыжка тапы и спавн стоят', JSON.stringify(duringHyper));
+  await k.close();
+
+  // --- сверхновая, ×2, «Редкая находка» с ?ads=ok ---
+  const r = await open('ads=ok&charge=100');
+  const hudR = await scene(r, 'hud', (h) => ({ vis: h.supernovaGroup.container.visible, zone: h.zones.get('supernova').input.enabled, full: h.hud.rewarded.supernovaReady, doubleVisible: h.double.image.visible, doubleText: h.doubleText.object.text, doubleZone: h.zones.get('double').input.enabled }));
+  check(hudR.vis && hudR.zone && hudR.full, 'Ф6: с ?ads=ok и полным зарядом кнопка сверхновой видна и готова', JSON.stringify(hudR));
+  check(hudR.doubleVisible && hudR.doubleText === 'Реклама ×2' && hudR.doubleZone, 'Ф6: кнопка «Реклама ×2» видна', hudR.doubleText);
+  let maxSn = 1;
+  for (let i = 0; i < 12; i++) {
+    maxSn = Math.max(maxSn, await scene(r, 'hud', (h) => h.supernovaGroup.container.scale));
+    await r.waitForTimeout(80);
+  }
+  check(maxSn > 1.03, 'Ф6: полная сверхновая пульсирует', maxSn.toFixed(3));
+  // ×2 первым делом: таймер и игровое время
+  const interR = logs.filter((l) => l.includes('[ads] rewarded')).length;
+  await r.mouse.click(428, 190);
+  await r.waitForTimeout(150);
+  check(await r.evaluate(() => window.__cosmoGame.scene.isPaused('game')), 'Ф6: на время rewarded игра на паузе');
+  await r.waitForTimeout(700);
+  const dd = await core(r, (c) => c.status().doubleDust);
+  check(dd.active && dd.remainingMs > 170_000 && logs.filter((l) => l.includes('[ads] rewarded')).length === interR + 1, 'Ф6: «Реклама ×2» → rewarded watched → ×2 на 3 мин', JSON.stringify(dd));
+  const hudDd = await scene(r, 'hud', (h) => ({ text: h.doubleText.object.text, offer: h.hud.rewarded.doubleOffer, zone: h.zones.get('double').input.enabled }));
+  check(/^×2 [23]:\d\d$/.test(hudDd.text) && !hudDd.offer && !hudDd.zone, 'Ф6: активная таблетка «×2 m:ss», кнопка предложения погашена', hudDd.text);
+  const rem1 = await core(r, (c) => c.status().doubleDust.remainingMs);
+  await r.waitForTimeout(500);
+  await r.mouse.click(62, 56); // пауза
+  await r.waitForTimeout(300);
+  const rem2 = await core(r, (c) => c.status().doubleDust.remainingMs);
+  await r.waitForTimeout(1200);
+  const rem3 = await core(r, (c) => c.status().doubleDust.remainingMs);
+  check(rem2 < rem1 && rem3 === rem2, 'Ф6: таймер ×2 идёт в игре и стоит на паузе', `${rem1} → ${rem2} → ${rem3}`);
+  await r.mouse.click(270, 480); // «Продолжить»
+  await r.waitForTimeout(600);
+  // сверхновая: ждём тела, жмём
+  const waitBodies = async (n) => {
+    for (let i = 0; i < 120; i++) {
+      if ((await core(r, (c) => c.frames().length)) >= n) return;
+      await r.waitForTimeout(100);
+    }
+  };
+  await waitBodies(3);
+  const beforeSn = await core(r, (c) => ({ dust: c.status().dust, cards: c.status().cards, bodies: c.frames().length }));
+  await r.mouse.click(270, 850);
+  let maxParticles = 0;
+  let sawWave = false;
+  for (let i = 0; i < 60; i++) {
+    const st = await r.evaluate(() => {
+      const g = window.__cosmoGame;
+      return { wave: g.scene.getScene('game').deps.session.core.status().waveActive, particles: g.scene.getScene('game').fx.particlesInUse, bodies: g.scene.getScene('game').deps.session.core.frames().length };
+    });
+    sawWave = sawWave || st.wave;
+    maxParticles = Math.max(maxParticles, st.particles);
+    await r.waitForTimeout(40);
+  }
+  const afterSn = await core(r, (c) => ({ dust: c.status().dust, cards: c.status().cards, charge: c.status().charge, bodies: c.frames().length }));
+  check(sawWave && afterSn.charge < 100 && afterSn.dust > beforeSn.dust, 'Ф6: сверхновая: rewarded watched → волна, заряд сброшен, пыль выросла', JSON.stringify({ beforeSn, afterSn }));
+  check(maxParticles > 0 && maxParticles <= 300, 'Ф6: FX волны сверхновой в пуле ≤ 300', String(maxParticles));
+  const snAfter = await scene(r, 'hud', (h) => ({ vis: h.supernovaGroup.container.visible, zone: h.zones.get('supernova').input.enabled }));
+  check(snAfter.vis && !snAfter.zone, 'Ф6: после волны кольцо видно, кнопка неактивна (заряд пуст)');
+  await r.close();
+
+  // --- без ?ads=ok: сверхновая, ×2 и «Редкая находка» скрыты ---
+  const n = await open('charge=100');
+  const hudN = await scene(n, 'hud', (h) => ({ vis: h.supernovaGroup.container.visible, zone: h.zones.get('supernova').input.enabled, doubleVisible: h.double.image.visible, doubleText: h.doubleText.object.visible, doubleZone: h.zones.get('double').input.enabled }));
+  check(!hudN.vis && !hudN.zone && !hudN.doubleVisible && !hudN.doubleText && !hudN.doubleZone, 'Ф6: без ?ads=ok сверхновая (с кольцом) и «×2» скрыты, зон нет', JSON.stringify(hudN));
+  const rewardedLogsN = logs.length;
+  await n.mouse.click(270, 850);
+  await n.mouse.click(428, 190);
+  await n.waitForTimeout(300);
+  check((await core(n, (c) => c.status().charge)) === 100 && logs.slice(rewardedLogsN).every((l) => !l.includes('rewarded')), 'Ф6: клики по скрытым кнопкам ничего не делают');
+  await n.close();
+
+  // --- «Редкая находка»: ★ первым спавном в целевом секторе ---
+  const rf = await open('ads=ok');
+  await rf.evaluate(() => {
+    const s = window.__cosmoGame.scene.getScene('game').deps.session;
+    s.run((c) => c.load(JSON.stringify({ v: 1, sectors: [1, 2], sector: 1, jumpProgress: 59, species: { 'planet-rock': 1 }, flags: { tapHint: true, atlasHint: true, jumpHint: true } })));
+    window.__spawns = [];
+    s.subscribe((events) => {
+      for (const e of events) {
+        if (e.type === 'JumpCompleted') window.__landed = true;
+        if (e.type === 'BodySpawned' && window.__landed) window.__spawns.push(e.body.speciesId);
+        if (e.type === 'RareFindArmed') window.__armed = e.sector;
+      }
+    });
+  });
+  await popOne(rf);
+  await rf.waitForTimeout(700);
+  const offered = await scene(rf, 'jump', (s) => s.rareVisible);
+  check(offered, 'Ф6: с ?ads=ok и ★ в целевом секторе на оверлее есть «Реклама: Редкая находка»');
+  const rareTxt = await scene(rf, 'jump', (s) => s.texts.map((t) => t.object.text));
+  check(rareTxt.includes('Реклама: Редкая находка') && rareTxt.includes('Прыжок в сектор 2'), 'Ф6: подписи оверлея: «Прыжок в сектор 2», «Реклама: Редкая находка»', rareTxt.join(' | '));
+  await rf.mouse.click(270, 648);
+  await rf.waitForTimeout(900);
+  const armed = await rf.evaluate(() => window.__armed);
+  check(armed === 2 && !(await scene(rf, 'jump', (s) => s.rareVisible)) && (await rf.evaluate(() => window.__cosmoGame.scene.isActive('jump'))), 'Ф6: rewarded watched → RareFindArmed(2), кнопка погашена, оверлей открыт', String(armed));
+  await rf.mouse.click(270, 548);
+  await rf.waitForTimeout(2200);
+  for (let i = 0; i < 80; i++) {
+    if ((await rf.evaluate(() => window.__spawns.length)) > 0) break;
+    await rf.waitForTimeout(150);
+  }
+  const firstSpawn = await rf.evaluate(() => {
+    const c = window.__cosmoGame.scene.getScene('game').deps.session.core;
+    const id = window.__spawns[0];
+    const sp = c.catalog.byId(id);
+    return { id, tier: sp?.tier, sector: sp?.sector, landedSector: c.status().sector };
+  });
+  check(firstSpawn.landedSector === 2 && firstSpawn.tier === 'rare' && firstSpawn.sector === 2, 'Ф6: после прыжка первым спавном приходит ★ сектора 2', JSON.stringify(firstSpawn));
+  await rf.close();
 
   check(errors.length === 0, 'ошибок в консоли нет', errors.join(' | '));
 } finally {

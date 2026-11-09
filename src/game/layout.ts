@@ -40,6 +40,8 @@ export const HUD_LAYOUT = {
   sound: { cx: 478, cy: 56, size: 64, iconPx: 30 },
   jumpBar: { cx: ZONE.centerX, cy: 124, width: 340, height: 14, radius: 7, trackAlpha: 0.15, hitHeight: 40 },
   sectorChip: { x: 24, y: 146, width: 152, height: 36, emblemPx: 24, checkPx: 20, padding: 10, fontSize: FONT_SIZE.S },
+  /** «×2»: x 340..516, y 162..218 (STYLE, «UI»). */
+  double: { cx: 428, cy: 190, width: 176, height: 56, badgePx: 28, padding: 14, fontSize: FONT_SIZE.S },
   atlas: { cx: 100, cy: 850, size: 112, radius: 28, iconPx: 48, fontSize: FONT_SIZE.S },
   supernova: { cx: ZONE.centerX, cy: 850, size: 150, ringPx: 12, discPx: 120, iconPx: 56 },
   themes: { cx: 440, cy: 850, size: 112, radius: 28, iconPx: 52 },
@@ -48,9 +50,22 @@ export const HUD_LAYOUT = {
   /** Тост: центр y=258 (230..286), ширина по тексту, не больше 492. */
   toast: { cx: ZONE.centerX, cy: 258, height: 56, maxWidth: 492, paddingX: 28, fontSize: FONT_SIZE.M },
   /** Подсказка-палец: рука 96 под телом справа-снизу, слово ui.hint.tap над телом. Допущение (Ф4). */
-  tapHint: { handDx: 18, handDy: 30, wordDy: -110, wordHeight: 52, wordPaddingX: 24, fontSize: FONT_SIZE.M },
+  tapHint: { handDx: 18, handDy: 30, handSizePx: 96, handTipX: 40, handTipY: 10, wordDy: -110, wordHeight: 52, wordPaddingX: 24, fontSize: FONT_SIZE.M },
   /** Dev-счётчик fps (?fps=1): левый нижний угол зоны, под кнопкой «Атлас». */
   devFps: { x: 12, y: ZONE.height - 10, fontSize: FONT_SIZE.S },
+} as const;
+
+/** Оверлей прыжка (STYLE, «UI → Оверлей прыжка»): карточка 440×540 по центру зоны; вертикальные позиции внутри — допущение (Ф6). */
+export const JUMP_LAYOUT = {
+  card: { cx: ZONE.centerX, cy: 480, width: 440, height: 540, radius: 36 },
+  emblem: { cy: 310, size: 120 },
+  title: { cy: 412, fontSize: FONT_SIZE.L },
+  name: { cy: 458, fontSize: FONT_SIZE.M },
+  noOthers: { cy: 490, fontSize: FONT_SIZE.S },
+  go: { cx: ZONE.centerX, cy: 548, width: 360, height: 88, fontSize: FONT_SIZE.M },
+  rare: { cx: ZONE.centerX, cy: 648, width: 360, height: 72, fontSize: 26, badgePx: 28, strokePx: 3 },
+  /** «×»: показ 48, зона 88×88, отступ 16 от угла карточки (центр зоны внутри карточки). */
+  close: { cx: 446, cy: 254, size: 48, zone: 88, iconPx: 30 },
 } as const;
 
 /** Пауза (STYLE, «UI»): затемнение + «Продолжить» и «Звук» 360×80. Вертикальные позиции — допущение (Ф4). */
@@ -61,7 +76,7 @@ export const PAUSE_LAYOUT = {
 } as const;
 
 /** Коробки интерактивных кнопок HUD (без чипа сектора: он не интерактивный). */
-export function hudButtonBoxes(): Readonly<Record<'pause' | 'sound' | 'atlas' | 'supernova' | 'themes' | 'jumpBar', Box>> {
+export function hudButtonBoxes(): Readonly<Record<'pause' | 'sound' | 'atlas' | 'supernova' | 'themes' | 'jumpBar' | 'double', Box>> {
   const h = HUD_LAYOUT;
   return {
     pause: centered(h.pause.cx, h.pause.cy, h.pause.size, h.pause.size),
@@ -70,6 +85,7 @@ export function hudButtonBoxes(): Readonly<Record<'pause' | 'sound' | 'atlas' | 
     supernova: centered(h.supernova.cx, h.supernova.cy, h.supernova.size, h.supernova.size),
     themes: centered(h.themes.cx, h.themes.cy, h.themes.size, h.themes.size),
     jumpBar: centered(h.jumpBar.cx, h.jumpBar.cy, h.jumpBar.width, h.jumpBar.hitHeight),
+    double: centered(h.double.cx, h.double.cy, h.double.width, h.double.height),
   };
 }
 

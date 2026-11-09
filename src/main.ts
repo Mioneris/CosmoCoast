@@ -16,6 +16,7 @@ import { BootScene } from './game/scenes/boot-scene';
 import { GameScene } from './game/scenes/game-scene';
 import { HudScene } from './game/scenes/hud-scene';
 import { AtlasScene } from './game/scenes/atlas-scene';
+import { JumpScene } from './game/scenes/jump-scene';
 import { PauseScene } from './game/scenes/pause-scene';
 import { ThemesScene } from './game/scenes/themes-scene';
 import { GameSession } from './game/session';
@@ -59,8 +60,8 @@ async function main(): Promise<void> {
 
   // Сейв: пока в памяти (новый игрок на каждой загрузке); dev ?sector=N / ?bench=1 подкладывают свой.
   const bench = dev?.bench ?? false;
-  const devSector = bench ? config.sectors.length : (dev?.sector ?? (dev?.dust != null ? 1 : null));
-  const storage = new MemoryStorage(devSector !== null ? devSaveForSector(devSector, config, dev?.dust ?? 0) : null);
+  const devSector = bench ? config.sectors.length : (dev?.sector ?? (dev?.dust != null || dev?.bar != null || dev?.charge != null ? 1 : null));
+  const storage = new MemoryStorage(devSector !== null ? devSaveForSector(devSector, config, dev?.dust ?? 0, dev?.bar ?? 0, dev?.charge ?? 0) : null);
   const rng = new MathRng();
   const core = new GameCore({
     data: bench ? { ...gameData, config: benchConfig(config) } : gameData,
@@ -92,6 +93,7 @@ async function main(): Promise<void> {
     new PauseScene({ session }),
     new AtlasScene({ session, config, ads }),
     new ThemesScene({ session, config, themes: themesFile.themes, tracks: musicFile.tracks, ads, audio }),
+    new JumpScene({ session, config, ads }),
   ];
 
   const maxDpr = dev?.maxDpr ?? MAX_DEVICE_PIXEL_RATIO;

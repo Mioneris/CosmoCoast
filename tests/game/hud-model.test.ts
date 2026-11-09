@@ -58,26 +58,60 @@ describe('hudReaction', () => {
     expect(r.effects).toEqual([{ kind: 'pulse', targets: ['jumpBar', 'sectorChip'] }]);
   });
 
-  it('AtlasComplete → тост; JumpReady → заглушка оверлея; BodySpawned HUD не трогает', () => {
+  it('AtlasComplete → тост; JumpReady → открыть оверлей; BodySpawned HUD не трогает', () => {
     expect(hudReaction([{ type: 'AtlasComplete' }]).effects).toEqual([{ kind: 'toast', toast: { type: 'atlasComplete' } }]);
-    expect(hudReaction([{ type: 'JumpReady', target: 1, sameSector: true, rareFindOffered: false }]).effects).toEqual([
-      { kind: 'stub', what: 'jumpOverlay' },
+    expect(hudReaction([{ type: 'JumpReady', target: 2, sameSector: false, rareFindOffered: true }]).effects).toEqual([
+      { kind: 'pulseStop', targets: ['jumpBar'] },
+      { kind: 'openJumpOverlay', info: { target: 2, sameSector: false, rareFindOffered: true } },
     ]);
     expect(hudReaction([{ type: 'BodyExpired', id: 1 }])).toEqual({ refresh: false, effects: [] });
   });
 });
 
+describe('hudReaction: прыжок', () => {
+  it('«×» оверлея → полоска пульсирует, пока её не откроют; старт прыжка гасит пульс', () => {
+    expect(hudReaction([{ type: 'JumpOverlayClosed' }]).effects).toEqual([{ kind: 'pulseHold', targets: ['jumpBar'] }]);
+    expect(hudReaction([{ type: 'JumpOverlayClosed' }]).refresh).toBe(true);
+    const start = hudReaction([{ type: 'JumpStarted', from: 1, to: 2, via: 'bar', clearedIds: [] }]);
+    expect(start.effects).toEqual([{ kind: 'pulseStop', targets: ['jumpBar'] }]);
+    expect(start.refresh).toBe(true);
+  });
+
+  it('DoubleDustChanged перечитывает HUD («×2» ↔ «Реклама ×2»)', () => {
+    expect(hudReaction([{ type: 'DoubleDustChanged', active: true, remainingMs: 1000 }]).refresh).toBe(true);
+  });
+});
+
 describe('hudCommand: кнопки HUD → команды', () => {
-  it('пауза и звук — настоящие, атлас — только видимый, полоска — только полная, остальное заглушки', () => {
+  const rewardedView = (core: ReturnType<typeof makeCore>, available: boolean) =>
+    hudView(core.status(), config.jump.progressTarget, config.supernova.chargeThreshold, available);
+
+  it('пауза и звук — настоящие, атлас — только видимый, полоска — только полная', () => {
     const fresh = view(makeCore());
     expect(hudCommand('pause', fresh)).toEqual({ kind: 'pause' });
     expect(hudCommand('sound', fresh)).toEqual({ kind: 'toggleSound' });
     expect(hudCommand('atlas', fresh)).toBeNull();
     expect(hudCommand('jumpBar', fresh)).toBeNull();
     expect(hudCommand('themes', fresh)).toEqual({ kind: 'openThemes' });
-    expect(hudCommand('supernova', fresh)).toEqual({ kind: 'stub', what: 'supernova' });
     const full = view(makeCore(saveJson({ species: { 'comet-ice': 1 }, jumpProgress: config.jump.progressTarget })));
     expect(hudCommand('atlas', full)).toEqual({ kind: 'openAtlas' });
-    expect(hudCommand('jumpBar', full)).toEqual({ kind: 'stub', what: 'jumpOverlay' });
+    expect(hudCommand('jumpBar', full)).toEqual({ kind: 'openJumpOverlay' });
+  });
+
+  it('сверхновая: команда только при полном заряде и доступном rewarded; без рекламы кнопка скрыта', () => {
+    const charged = makeCore(saveJson({ species: { 'comet-ice': 1 }, charge: config.supernova.chargeThreshold }));
+    expect(hudCommand('supernova', rewardedView(charged, true))).toEqual({ kind: 'rewarded', reward: { kind: 'supernova' } });
+    expect(hudCommand('supernova', rewardedView(charged, false))).toBeNull();
+    expect(rewardedView(charged, false).rewarded.supernovaVisible).toBe(false);
+    expect(hudCommand('supernova', rewardedView(makeCore(), true))).toBeNull();
+  });
+
+  it('«×2»: команда, пока эффект не активен и rewarded доступен', () => {
+    const core = makeCore();
+    expect(hudCommand('double', rewardedView(core, true))).toEqual({ kind: 'rewarded', reward: { kind: 'doubleDust' } });
+    expect(hudCommand('double', rewardedView(core, false))).toBeNull();
+    core.grantRewarded({ kind: 'doubleDust' });
+    expect(hudCommand('double', rewardedView(core, true))).toBeNull();
+    expect(rewardedView(core, true).rewarded).toMatchObject({ doubleOffer: false, doubleActive: true });
   });
 });

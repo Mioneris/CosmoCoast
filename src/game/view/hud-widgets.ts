@@ -128,19 +128,6 @@ export function emblemPlaceholder(g: G, cx: number, cy: number, size: number, co
   g.lineStyle(Math.max(1.5, size * 0.08), WHITE, 0.7).strokeEllipse(cx, cy, size, size * 0.4);
 }
 
-/** Плейсхолдер руки-подсказки: ладонь и указательный палец вверх; кончик пальца — (tipX, tipY). */
-export function iconHand(g: G, size: number, tipX: number, tipY: number): void {
-  const s = size / 100;
-  const palm = { x: tipX - 4 * s, y: tipY + 32 * s, w: 52 * s, h: 56 * s, r: 18 * s };
-  const finger = { x: tipX - 10 * s, y: tipY, w: 20 * s, h: 54 * s, r: 10 * s };
-  g.fillStyle(hexToInt(UI_COLOR.text), 1);
-  g.fillRoundedRect(palm.x, palm.y, palm.w, palm.h, palm.r);
-  g.fillRoundedRect(finger.x, finger.y, finger.w, finger.h, finger.r);
-  g.lineStyle(stroke(size) * 0.6, hexToInt(UI_COLOR.shade), 0.6);
-  g.strokeRoundedRect(palm.x, palm.y, palm.w, palm.h, palm.r);
-  g.strokeRoundedRect(finger.x, finger.y, finger.w, finger.h, finger.r);
-}
-
 // ---------- иконки экранов «Атлас» и «Темы» (плейсхолдеры до Ф7) ----------
 
 export function iconClose(g: G, cx: number, cy: number, size: number): void {

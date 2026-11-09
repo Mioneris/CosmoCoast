@@ -73,7 +73,7 @@ export class AtlasCard {
     this.name.setColor(card.opened ? UI_COLOR.text : UI_COLOR.textMuted, view);
     this.name.moveTo(pos.x + c.name.cx, pos.y + c.name.cy, view);
 
-    this.count.setContent(`×${card.count}`, view);
+    this.count.setContent(t('ui.atlas.count', { n: card.count }), view);
     this.count.moveTo(pos.x + g.cellWidth - c.count.right - c.count.width / 2, pos.y + c.count.y + c.count.height / 2, view);
     this.countBg.setPosition(pos.x + g.cellWidth - c.count.right - c.count.width - 4, pos.y + c.count.y - 4);
 

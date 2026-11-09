@@ -2,7 +2,8 @@
 // Экраны ничего не считают: цена, «владеет», «выбрано» и «хватает ли пыли» приходят из GameCore.
 import type { ShopItem, SectorRow } from '../../core/game-core';
 
-export type SectorAction = 'buy' | 'here' | 'open' | 'locked';
+/** go — куплен и ещё не посещён: кнопка «Поехали!» (spec, вариант B). */
+export type SectorAction = 'buy' | 'go' | 'here' | 'open' | 'locked';
 
 export interface SectorRowView {
   readonly id: number;
@@ -16,7 +17,7 @@ export interface SectorRowView {
 export function sectorRowView(row: SectorRow): SectorRowView {
   return {
     id: row.id,
-    action: row.state,
+    action: row.state === 'open' && row.fresh ? 'go' : row.state,
     price: row.price,
     dimmed: row.state === 'buy' && !row.canAfford,
     progress: { n: row.cards.n, k: row.cards.total, complete: row.cards.total > 0 && row.cards.n >= row.cards.total },

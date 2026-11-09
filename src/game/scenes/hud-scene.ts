@@ -1,7 +1,9 @@
 // HUD поверх сцены игры (docs/STYLE.md, «UI»; позиции — game/layout.ts). Показывает status() ядра
 // (model/hud-model.ts) и разовые эффекты по событиям: тосты, пульс подсказок, палец tapHint.
 // Кнопки срабатывают по отпусканию на той же кнопке (model/button-press.ts) и глушатся InputGuard.
-// Атлас и «Темы» открывают экраны (screen-flow.ts); сверхновая и полная полоска — заглушки Ф6: пишут в консоль.
+// Атлас и «Темы» открывают экраны (screen-flow.ts); полная полоска открывает оверлей прыжка (jump-scene.ts);
+// сверхновая и «×2» — rewarded через AdsPort (rewarded-flow.ts), без доступной рекламы скрыты.
+// Белая вспышка и надпись гиперпрыжка рисуются здесь: камера HUD не зумится вместе с камерой игры.
 import Phaser from 'phaser';
 import type { GameEvent } from '../../core/events';
 import type { Config } from '../../data/types';
@@ -10,12 +12,15 @@ import type { AdsPort, AudioPort } from '../../services/ports';
 import { DEPTH, HUD_LAYOUT, ZONE, centered, dustGemCenter, hudButtonBoxes, type Box } from '../layout';
 import { handOffsetY, pulseScale, rippleProgress } from '../model/anim';
 import { ButtonPress } from '../model/button-press';
+import { formatTimer } from '../model/rewarded-model';
 import { hexToInt } from '../model/color';
 import { hudCommand, hudReaction, hudView, type HudButtonId, type HudEffect, type HudView, type PulseTarget } from '../model/hud-model';
+import type { JumpReadyInfo } from '../model/jump-overlay-model';
 import { ToastQueue } from '../model/toast-queue';
 import type { PerfStats } from '../perf-stats';
 import type { GameSession } from '../session';
-import { CHARGE_RING, HAND_HINT, TOAST, UI_COLOR, UI_SURFACE } from '../style';
+import { CHARGE_RING, HAND_HINT, HYPERJUMP, TOAST, UI_COLOR, UI_SURFACE } from '../style';
+import { HAND_TEXTURE } from '../textures/hand-texture';
 import { Baked } from '../view/baked';
 import { CrispText } from '../view/crisp-text';
 import {
@@ -24,8 +29,8 @@ import {
   iconAtlas,
   iconCheck,
   iconDustGem,
-  iconHand,
   iconPause,
+  iconRewardedBadge,
   iconSound,
   iconSupernova,
   iconThemes,
@@ -33,6 +38,7 @@ import {
   surfaceRoundRect,
 } from '../view/hud-widgets';
 import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
+import { watchRewarded } from '../rewarded-flow';
 import { canOpenScreen, openScreen, type Coverable } from '../screen-flow';
 import { SceneKey } from './keys';
 
@@ -55,6 +61,7 @@ export interface HudSceneDeps {
 class PulseGroup {
   readonly container: Phaser.GameObjects.Container;
   private startMs: number | null = null;
+  private forever = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -65,8 +72,10 @@ class PulseGroup {
     this.container = scene.add.container(0, 0).setDepth(DEPTH.ui);
   }
 
-  start(nowMs: number): void {
+  /** forever — пульс, пока не вызван stop() (полная полоска после «×»). */
+  start(nowMs: number, forever = false): void {
     this.startMs = nowMs;
+    this.forever = forever;
   }
 
   stop(): void {
@@ -75,7 +84,7 @@ class PulseGroup {
 
   /** extra — постоянный пульс (полный заряд сверхновой). */
   update(nowMs: number, extra = 1): void {
-    const s = (this.startMs === null ? 1 : pulseScale(nowMs - this.startMs, this.count)) * extra;
+    const s = (this.startMs === null ? 1 : pulseScale(nowMs - this.startMs, this.forever ? Number.POSITIVE_INFINITY : this.count)) * extra;
     this.container.setScale(s).setPosition(this.cx * (1 - s), this.cy * (1 - s));
   }
 }
@@ -100,11 +109,17 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private atlasGroup!: PulseGroup;
   private supernova!: Baked;
   private supernovaGroup!: PulseGroup;
+  private double!: Baked;
+  private doubleText!: CrispText;
+  private doubleTimerMs = 0;
+  private adBusy = false;
+  private flash!: Phaser.GameObjects.Rectangle;
+  private arrival!: CrispText;
   private pulses!: Record<PulseTarget, PulseGroup>;
   private toastBg!: Baked;
   private toastText!: CrispText;
   private toastShown: ToastItem | null = null;
-  private hint!: { group: Phaser.GameObjects.Container; hand: Baked; ripple: Phaser.GameObjects.Graphics; startMs: number };
+  private hint!: { group: Phaser.GameObjects.Container; hand: Phaser.GameObjects.Image; handY: number; ripple: Phaser.GameObjects.Graphics; startMs: number };
   private devText: CrispText | null = null;
   private readonly zones = new Map<HudButtonId, Phaser.GameObjects.Zone>();
 
@@ -123,6 +138,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.baked.length = 0;
     this.zones.clear();
     this.toastShown = null;
+    this.adBusy = false;
+    this.doubleTimerMs = 0;
     this.press = new ButtonPress<HudButtonId>(session.guard);
     this.toasts = new ToastQueue<ToastItem>(TOAST);
     this.hud = this.readView();
@@ -132,7 +149,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.buildBar();
     this.buildChip();
     this.buildBottom();
+    this.buildDouble();
     this.buildToast();
+    this.buildHyperjump();
     this.buildTapHint(config.onboarding.firstBody);
     const d = HUD_LAYOUT.devFps;
     if (this.deps.showFps) this.devText = this.text('', { x: d.x, y: d.y, fontSize: d.fontSize, color: UI_COLOR.textMuted, originX: 0, originY: 1 });
@@ -141,6 +160,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
     attachViewport(this, (v) => {
       this.view = v;
+      this.flash.setPosition(v.x, v.y).setSize(v.width, v.height);
       for (const b of this.baked) b.bake(v);
       for (const text of this.texts) text.layout(v);
     });
@@ -157,10 +177,12 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.nowMs += delta;
     const now = this.nowMs;
     for (const p of Object.values(this.pulses)) p.update(now);
-    const full = this.hud.charge.full;
+    const full = this.hud.rewarded.supernovaReady;
     this.supernovaGroup.update(now, full ? 1 + CHARGE_RING.fullPulse * Math.abs(Math.sin((Math.PI * now) / CHARGE_RING.fullPeriodMs)) : 1);
     this.updateToast(delta);
     this.updateHint(now);
+    this.updateDoubleTimer(delta);
+    this.updateHyperjump();
     this.updateDevStats(delta);
   }
 
@@ -226,6 +248,20 @@ export class HudScene extends Phaser.Scene implements Coverable {
     });
   }
 
+  /** «×2»: таблетка 176×56 под звуком; значок rewarded и «Реклама ×2», при активном эффекте — «×2 m:ss». */
+  private buildDouble(): void {
+    const d = HUD_LAYOUT.double;
+    this.double = this.bake(centered(d.cx, d.cy, d.width, d.height), () => undefined);
+    this.doubleText = this.text('', { x: d.cx, y: d.cy, fontSize: d.fontSize, color: UI_COLOR.text });
+  }
+
+  /** Вспышка и надпись гиперпрыжка: кадр приходит от сцены игры через session.hyperjumpFrame. */
+  private buildHyperjump(): void {
+    this.flash = this.add.rectangle(0, 0, 1, 1, 0xffffff, 0).setOrigin(0, 0).setDepth(DEPTH.toast + 10).setVisible(false);
+    this.arrival = this.text('', { x: ZONE.centerX, y: HYPERJUMP.labelY, fontSize: HYPERJUMP.labelFontSize, color: UI_COLOR.text, wrapWidth: 480, lineSpacing: 6 });
+    this.arrival.object.setDepth(DEPTH.toast + 5).setVisible(false);
+  }
+
   private buildToast(): void {
     const t0 = HUD_LAYOUT.toast;
     this.toastBg = this.bake(centered(t0.cx, t0.cy, t0.maxWidth, t0.height), () => undefined, DEPTH.toast);
@@ -240,15 +276,19 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const ripple = this.add.graphics();
     const tipX = at.x + h.handDx;
     const tipY = at.y + h.handDy;
-    const size = HAND_HINT.sizePx;
-    const hand = this.bake({ x: tipX - size * 0.12, y: tipY - size * 0.05, width: size * 0.62, height: size * 0.95 }, (g) => iconHand(g, size, tipX, tipY), DEPTH.hint);
+    const size = h.handSizePx;
+    // перчатка hand.svg одной текстурой: кончик пальца в (handTipX, handTipY) сотых бокса — в точке касания
+    const k = size / 100;
+    const handX = tipX - h.handTipX * k;
+    const handY = tipY - h.handTipY * k;
+    const hand = this.add.image(handX, handY, HAND_TEXTURE).setOrigin(0, 0).setDisplaySize(size, size).setDepth(DEPTH.hint);
     const label = this.text(t('ui.hint.tap'), { x: at.x, y: at.y + h.wordDy, fontSize: h.fontSize, color: UI_COLOR.text });
     const w = label.width + h.wordPaddingX * 2;
     const pill = this.bake(centered(at.x, at.y + h.wordDy, w, h.wordHeight), (g) => {
       g.fillStyle(hexToInt(UI_COLOR.surface), UI_SURFACE.alpha).fillRoundedRect(at.x - w / 2, at.y + h.wordDy - h.wordHeight / 2, w, h.wordHeight, h.wordHeight / 2);
     });
-    group.add([ripple, hand.image, pill.image, label.object]);
-    this.hint = { group, hand, ripple, startMs: 0 };
+    group.add([ripple, hand, pill.image, label.object]);
+    this.hint = { group, hand, handY, ripple, startMs: 0 };
   }
 
   /** Зоны нажатия поверх кнопок HUD (чип сектора и тост — без зон: не интерактивны). */
@@ -271,7 +311,14 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   // ---------- реакция ----------
 
+  /** Во время гиперпрыжка и рекламы работают только пауза и звук. */
+  private locked(id: HudButtonId): boolean {
+    if (id === 'pause' || id === 'sound') return false;
+    return this.adBusy || this.deps.session.core.status().hyperjumping;
+  }
+
   private onButton(id: HudButtonId): void {
+    if (this.locked(id)) return;
     const command = hudCommand(id, this.hud);
     if (!command) return;
     switch (command.kind) {
@@ -288,10 +335,36 @@ export class HudScene extends Phaser.Scene implements Coverable {
       case 'openThemes':
         openScreen(this, SceneKey.Themes);
         break;
-      case 'stub':
-        console.info(`[stub] ${command.what}: экран появится в Ф6 (rewarded: ${String(this.deps.ads.isRewardedAvailable())})`);
+      case 'openJumpOverlay':
+        this.deps.session.run((core) => core.openJumpOverlay());
+        break;
+      case 'rewarded':
+        void this.watch(command.reward);
         break;
     }
+  }
+
+  /** Rewarded из HUD: игра на паузе, награда только при watched (rewarded-flow.ts). */
+  private async watch(reward: Parameters<typeof watchRewarded>[2]): Promise<void> {
+    if (this.adBusy) return;
+    this.adBusy = true;
+    this.press.cancel();
+    try {
+      await watchRewarded(this, this.deps, reward);
+    } finally {
+      this.adBusy = false;
+      this.hud = this.readView();
+      this.render();
+    }
+  }
+
+  /** Оверлей прыжка: игра стоит, HUD виден под затемнением (jump-scene.ts). */
+  private openJump(info: JumpReadyInfo): void {
+    const plugin = this.scene;
+    if (plugin.isActive(SceneKey.Jump)) return;
+    this.press.cancel();
+    plugin.pause(SceneKey.Game);
+    plugin.launch(SceneKey.Jump, info);
   }
 
   private openAtlas(): void {
@@ -317,7 +390,10 @@ export class HudScene extends Phaser.Scene implements Coverable {
   }
 
   private onEvents(events: readonly GameEvent[]): void {
-    for (const e of events) if (e.type === 'SoundChanged') this.deps.audio.setMuted(!e.on);
+    for (const e of events) {
+      if (e.type === 'SoundChanged') this.deps.audio.setMuted(!e.on);
+      if (e.type === 'JumpStarted') this.arrival.setContent(t('ui.jump.arrival', { n: e.to, name: t(`sector.${e.to}`) }), this.view);
+    }
     const reaction = hudReaction(events);
     if (reaction.refresh) {
       this.hud = this.readView();
@@ -338,6 +414,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
       case 'pulse':
         for (const target of effect.targets) this.pulses[target].start(this.nowMs);
         break;
+      case 'pulseHold':
+        for (const target of effect.targets) this.pulses[target].start(this.nowMs, true);
+        break;
       case 'pulseStop':
         for (const target of effect.targets) this.pulses[target].stop();
         break;
@@ -345,15 +424,15 @@ export class HudScene extends Phaser.Scene implements Coverable {
         this.hint.group.setVisible(effect.show);
         this.hint.startMs = this.nowMs;
         break;
-      case 'stub':
-        console.info(`[stub] ${effect.what}: оверлей прыжка появится в Ф6`);
+      case 'openJumpOverlay':
+        this.openJump(effect.info);
         break;
     }
   }
 
   private readView(): HudView {
     const { session, config } = this.deps;
-    return hudView(session.core.status(), config.jump.progressTarget, config.supernova.chargeThreshold);
+    return hudView(session.core.status(), config.jump.progressTarget, config.supernova.chargeThreshold, this.deps.ads.isRewardedAvailable());
   }
 
   // ---------- отрисовка состояния (только по событиям) ----------
@@ -395,6 +474,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.atlasText.setContent(t('ui.hud.atlasCount', { n: h.atlas.n, m: h.atlas.m }), view);
 
     const s = L.supernova;
+    // без доступной рекламы кнопка сверхновой скрыта вместе с кольцом заряда: мёртвой кнопки нет
+    this.supernovaGroup.container.setVisible(h.rewarded.supernovaVisible);
+    this.setZoneEnabled('supernova', h.rewarded.supernovaReady);
     this.supernova.redraw((g) => {
       const r = s.size / 2 - s.ringPx / 2;
       g.fillStyle(hexToInt(UI_COLOR.surface2), UI_SURFACE.alpha).fillCircle(s.cx, s.cy, s.discPx / 2);
@@ -405,7 +487,65 @@ export class HudScene extends Phaser.Scene implements Coverable {
         g.beginPath().arc(s.cx, s.cy, r, start, start + Math.PI * 2 * h.charge.ratio).strokePath();
       }
       iconSupernova(g, s.cx, s.cy, s.iconPx, h.charge.full ? UI_COLOR.dust : UI_COLOR.accent);
+      if (h.rewarded.supernovaReady) {
+        // значок rewarded в правом нижнем углу, за кольцом заряда: подложка, чтобы золото не слилось с кольцом
+        const bx = s.cx + s.size / 2 - 17;
+        const by = s.cy + s.size / 2 - 17;
+        g.fillStyle(hexToInt(UI_COLOR.shade), 1).fillCircle(bx, by, 19);
+        iconRewardedBadge(g, bx, by, 28);
+      }
     });
+    this.renderDouble();
+  }
+
+  private renderDouble(): void {
+    const h = this.hud.rewarded;
+    const d = HUD_LAYOUT.double;
+    const visible = h.doubleOffer || h.doubleActive;
+    this.double.image.setVisible(visible);
+    this.doubleText.object.setVisible(visible);
+    this.setZoneEnabled('double', h.doubleOffer);
+    if (!visible) return;
+    const left = d.cx - d.width / 2;
+    this.double.redraw((g) => {
+      surfaceRoundRect(g, left, d.cy - d.height / 2, d.width, d.height, d.height / 2);
+      if (h.doubleOffer) iconRewardedBadge(g, left + d.padding + d.badgePx / 2, d.cy, d.badgePx);
+      else g.lineStyle(UI_SURFACE.strokePx, hexToInt(UI_COLOR.dust), 1).strokeRoundedRect(left, d.cy - d.height / 2, d.width, d.height, d.height / 2);
+    });
+    if (h.doubleOffer) {
+      const textLeft = left + d.padding + d.badgePx + 8;
+      this.doubleText.setColor(UI_COLOR.text, this.view);
+      this.doubleText.setContent(t('ui.rewarded.doubleShort'), this.view);
+      this.doubleText.moveTo((textLeft + left + d.width - d.padding) / 2, d.cy, this.view);
+    } else {
+      this.doubleText.setColor(UI_COLOR.dust, this.view);
+      this.doubleText.moveTo(d.cx, d.cy, this.view);
+      this.setDoubleActiveText();
+    }
+  }
+
+  /** «×2 m:ss»: множитель из конфига через ключ «×{n}», время — игровое (ядро). */
+  private setDoubleActiveText(): void {
+    const { doubleDust } = this.deps.session.core.status();
+    this.doubleText.setContent(`${t('ui.atlas.count', { n: this.deps.config.doubleDust.multiplier })} ${formatTimer(doubleDust.remainingMs)}`, this.view);
+  }
+
+  /** Таймер ×2 перечитывается 5 раз в секунду; ядро считает время только при tick сцены игры. */
+  private updateDoubleTimer(dtMs: number): void {
+    if (!this.hud.rewarded.doubleActive) return;
+    this.doubleTimerMs += dtMs;
+    if (this.doubleTimerMs < 200) return;
+    this.doubleTimerMs = 0;
+    this.setDoubleActiveText();
+  }
+
+  /** Вспышка и надпись по кадру гиперпрыжка (его пишет сцена игры). */
+  private updateHyperjump(): void {
+    const frame = this.deps.session.hyperjumpFrame;
+    const flash = frame?.flashAlpha ?? 0;
+    this.flash.setVisible(flash > 0).setAlpha(flash);
+    const label = frame?.labelAlpha ?? 0;
+    this.arrival.object.setVisible(label > 0).setAlpha(label);
   }
 
   private setZoneEnabled(id: HudButtonId, enabled: boolean): void {
@@ -445,7 +585,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const h = HUD_LAYOUT.tapHint;
     const elapsed = nowMs - this.hint.startMs;
     const dy = handOffsetY(elapsed);
-    this.hint.hand.image.setDisplayOrigin(0, -dy * this.view.scale);
+    this.hint.hand.setY(this.hint.handY + dy);
     const k = rippleProgress(elapsed);
     this.hint.ripple.clear();
     this.hint.ripple.lineStyle(3, 0xffffff, 0.6 * (1 - k)).strokeCircle(at.x + h.handDx, at.y + h.handDy + dy, 18 * (1 + (HAND_HINT.rippleMaxScale - 1) * k));

@@ -7,6 +7,7 @@ import { DEPTH, ZONE } from '../layout';
 import { hexToInt, mixColor } from '../model/color';
 import { Fade } from '../model/fade';
 import { StarField } from '../model/star-field';
+import { HYPERJUMP } from '../style';
 import { TEX } from '../textures/code-textures';
 import type { ViewRect } from './viewport';
 
@@ -21,6 +22,16 @@ const NEBULA_DRIFT_RADIUS_PX = 30;
 /** Звезда возрождается у V с z из [0, RESPAWN_Z]. */
 const RESPAWN_Z = 0.12;
 const STAR_TEXTURE_PX = { dot: 16, sparkle: 128 } as const;
+/** Текстура штриха (TEX.streak) 16×64: хвост сверху (прозрачный), голова снизу. */
+const STREAK_TEXTURE_PX = { width: 16, height: 64 } as const;
+const HYPER_DARK = 0x05060f;
+
+/** Что гиперпрыжок требует от фона в этом кадре (подмножество HyperjumpFrame). */
+export interface BackdropHyperjump {
+  readonly streakLength: number;
+  readonly glowAlpha: number;
+  readonly vignetteAlpha: number;
+}
 
 export interface BackdropDeps {
   readonly config: Config;
@@ -41,6 +52,13 @@ export class SpaceBackdrop {
   private view: ViewRect | null = null;
   private currentSector: number | null = null;
   private readonly glowSpot: Phaser.GameObjects.Image;
+  private readonly hyperGlow: Phaser.GameObjects.Image;
+  private readonly hyperVignette: Phaser.GameObjects.Image;
+  /** Размер каждой звезды (диаметр / сторона блика) и тип — чтобы вернуть вид после штрихов. */
+  private readonly starSize: number[] = [];
+  private readonly starSparkle: boolean[] = [];
+  private streaking = false;
+  private streakLength = 1;
   private readonly themeFade = new Fade();
   private tintFrom: { glow: number; particles: number };
   private tintTo: { glow: number; particles: number };
@@ -59,6 +77,14 @@ export class SpaceBackdrop {
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDisplaySize(themes.glowSpot.radius * 2, themes.glowSpot.radius * 2)
       .setDepth(DEPTH.glowSpot);
+
+    this.hyperGlow = scene.add
+      .image(vanishPoint.x, vanishPoint.y, TEX.glow)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDisplaySize(HYPERJUMP.glowSizePx, HYPERJUMP.glowSizePx)
+      .setDepth(DEPTH.stars + 3)
+      .setVisible(false);
+    this.hyperVignette = scene.add.image(0, 0, TEX.vignette).setOrigin(0, 0).setTint(HYPER_DARK).setDepth(DEPTH.vignette - 1).setVisible(false);
 
     const layers = config.backgroundStars;
     this.field = new StarField(
@@ -85,13 +111,52 @@ export class SpaceBackdrop {
       // точки: размер — диаметр круга (текстура 16 с кругом 14); блик — 4 луча на всю текстуру
       img.setScale(sparkle ? size / STAR_TEXTURE_PX.sparkle : size / (STAR_TEXTURE_PX.dot - 2));
       this.stars.push(img);
+      this.starSize.push(size);
+      this.starSparkle.push(sparkle);
     }
   }
 
   fit(view: ViewRect): void {
     this.view = view;
     this.field.fit(view);
+    this.hyperVignette.setPosition(view.x, view.y).setDisplaySize(view.width, view.height);
     this.syncStars();
+  }
+
+  /**
+   * Гиперпрыжок (STYLE, «Гиперпрыжок, 1.5 с»): звёзды-штрихи по лучам от V длиной ×streakLength, glow у V,
+   * тёмная виньетка по краям. null — обычный вид (штрихи сжаты обратно в точки).
+   */
+  setHyperjump(frame: BackdropHyperjump | null): void {
+    if (!frame) {
+      if (this.streaking) this.endStreaks();
+      this.hyperGlow.setVisible(false);
+      this.hyperVignette.setVisible(false);
+      return;
+    }
+    if (!this.streaking) this.beginStreaks();
+    this.streakLength = frame.streakLength;
+    this.hyperGlow.setAlpha(frame.glowAlpha).setVisible(frame.glowAlpha > 0);
+    this.hyperVignette.setAlpha(frame.vignetteAlpha).setVisible(frame.vignetteAlpha > 0);
+    this.syncStars();
+  }
+
+  private beginStreaks(): void {
+    this.streaking = true;
+    for (const img of this.stars) img.setTexture(TEX.streak).setOrigin(0.5, 1);
+  }
+
+  private endStreaks(): void {
+    this.streaking = false;
+    this.stars.forEach((img, i) => {
+      const sparkle = this.starSparkle[i] ?? false;
+      const size = this.starSize[i] ?? 2;
+      img
+        .setTexture(sparkle ? TEX.sparkle4 : TEX.dot)
+        .setOrigin(0.5, 0.5)
+        .setRotation(0)
+        .setScale(sparkle ? size / STAR_TEXTURE_PX.sparkle : size / (STAR_TEXTURE_PX.dot - 2));
+    });
   }
 
   /** Тема сменилась: пятно glow и тон звёзд плавно переходят за durationMs (themes.json → crossfadeMs). */
@@ -140,9 +205,10 @@ export class SpaceBackdrop {
     this.nebulaFade.start(fadeMs);
   }
 
-  update(dtMs: number): void {
+  /** speedMultiplier — скорость звёзд в гиперпрыжке (×1 → ×12). */
+  update(dtMs: number, speedMultiplier = 1): void {
     if (!this.view) return;
-    this.field.update(dtMs, this.view);
+    this.field.update(dtMs, this.view, speedMultiplier);
     this.syncStars();
     this.nebulaMs += dtMs;
     this.updateFades(dtMs);
@@ -172,6 +238,16 @@ export class SpaceBackdrop {
   }
 
   private syncStars(): void {
-    this.field.stars.forEach((s, i) => this.stars[i]?.setPosition(s.x, s.y));
+    this.field.stars.forEach((s, i) => {
+      const img = this.stars[i];
+      if (!img) return;
+      img.setPosition(s.x, s.y);
+      if (!this.streaking) return;
+      // штрих: голова на звезде, хвост к V; ширина — доля размера, длина — размер × streakLength
+      const size = this.starSize[i] ?? 2;
+      const length = Math.max(size, HYPERJUMP.streakBasePx) * this.streakLength;
+      img.setRotation(Math.atan2(s.dirY, s.dirX) - Math.PI / 2);
+      img.setScale(Math.max(2, size * 0.6) / STREAK_TEXTURE_PX.width, length / STREAK_TEXTURE_PX.height);
+    });
   }
 }

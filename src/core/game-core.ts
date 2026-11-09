@@ -73,6 +73,8 @@ export interface SectorRow {
   readonly state: SectorRowState;
   readonly canAfford: boolean;
   readonly cards: Counter;
+  /** Куплен в этой сессии и ещё не посещён: в строке кнопка «Поехали!» (spec, вариант B). В сейв не пишется. */
+  readonly fresh: boolean;
 }
 
 export interface ShopItem {
@@ -111,7 +113,10 @@ export class GameCore {
   private doubleDust!: DoubleDust;
   private wave: SupernovaWave | null = null;
   private hyperjump: Hyperjump | null = null;
-  private pendingPurchaseJump: number | null = null;
+  /** Сектора, купленные в сессии и ещё не посещённые; гаснут при прилёте в сектор любым способом. */
+  private freshSectors = new Set<number>();
+  /** В этом открытии атласа что-то куплено: закрытие без interstitial. */
+  private boughtThisVisit = false;
   private rareFindArmed: number | null = null;
   private rareFindPending: RareFindPending | null = null;
   private jumpOverlayOpen = false;
@@ -275,7 +280,8 @@ export class GameCore {
     const price = config.sectors.find((s) => s.id === id)?.price ?? 0;
     this.progress.dust -= price;
     this.progress.sectors = [...this.progress.sectors, id].sort((a, b) => a - b);
-    this.pendingPurchaseJump = id;
+    this.freshSectors.add(id);
+    this.boughtThisVisit = true;
     this.dirty = true;
     return [
       { type: 'DustChanged', dust: this.progress.dust, delta: -price },
@@ -284,16 +290,23 @@ export class GameCore {
     ];
   }
 
-  /** Закрытие атласа: после покупки — сразу гиперпрыжок без оверлея и рекламы, иначе ответ о interstitial. */
+  /** Закрытие атласа: только ответ о interstitial (после покупки на этом открытии — без рекламы), прыжка нет. */
   closeAtlas(): GameEvent[] {
-    const bought = this.pendingPurchaseJump;
-    this.pendingPurchaseJump = null;
-    const call = shouldCallInterstitial('atlasClose', this.adsContext(bought !== null), this.data.config.ads);
-    const ev: GameEvent[] = [
+    const call = shouldCallInterstitial('atlasClose', this.adsContext(this.boughtThisVisit), this.data.config.ads);
+    this.boughtThisVisit = false;
+    return [
       { type: 'InterstitialGate', placement: 'atlasClose', call },
       { type: 'SaveRequested', reason: 'atlasClose' },
     ];
-    if (bought !== null) this.beginJump(bought, 'purchase', ev);
+  }
+
+  /** «Поехали!» в строке купленного сектора: гиперпрыжок без оверлея, рекламы, сброса полоски и firstJump. */
+  flyToBoughtSector(): GameEvent[] {
+    if (this.hyperjump) return reject('flyToBoughtSector', 'hyperjump');
+    const target = [...this.freshSectors].filter((id) => id !== this.progress.sector).sort((a, b) => a - b)[0];
+    if (target === undefined) return reject('flyToBoughtSector', 'noFreshSector');
+    const ev: GameEvent[] = [];
+    this.beginJump(target, 'purchase', ev);
     return ev;
   }
 
@@ -421,6 +434,7 @@ export class GameCore {
           state,
           canAfford: p.dust >= s.price,
           cards: sectorGoal(this.catalog, s.id, this.isDiscovered),
+          fresh: state === 'open' && this.freshSectors.has(s.id),
         };
       });
   }
@@ -454,7 +468,8 @@ export class GameCore {
     this.bodies = [];
     this.wave = null;
     this.hyperjump = null;
-    this.pendingPurchaseJump = null;
+    this.freshSectors = new Set();
+    this.boughtThisVisit = false;
     this.rareFindArmed = null;
     this.rareFindPending = null;
     this.jumpOverlayOpen = false;
@@ -655,6 +670,7 @@ export class GameCore {
     this.hyperjump = null;
     const p = this.progress;
     p.sector = jump.to;
+    this.freshSectors.delete(jump.to);
     this.dirty = true;
     if (jump.via === 'bar') {
       p.jumpProgress = 0;

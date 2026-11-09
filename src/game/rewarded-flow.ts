@@ -1,0 +1,41 @@
+// Rewarded (spec «Монетизация»): добровольно, награда только после watched; отказ и ошибка ничего не отнимают.
+// На время рекламы игра стоит (spec: «пауза, звук выключен»), после неё InputGuard глушит ввод guardMs
+// (палец, закрывший рекламу, не лопнет тело). Награду выдаёт ядро: grantRewarded. Звук — Ф8/Ф9.
+import type Phaser from 'phaser';
+import type { Reward } from '../core/game-core';
+import type { AdResult, AdsPort } from '../services/ports';
+import { SceneKey } from './scenes/keys';
+import type { GameSession } from './session';
+
+export interface RewardedDeps {
+  readonly session: GameSession;
+  readonly ads: AdsPort;
+}
+
+export type RewardedOutcome = 'granted' | 'closed' | 'failed';
+
+/** Исход рекламы → исход награды: «error» и «unavailable» — тост «не удалось», «closed» — игрок отказался молча. */
+export function outcomeOf(result: AdResult): RewardedOutcome {
+  if (result === 'watched') return 'granted';
+  return result === 'closed' ? 'closed' : 'failed';
+}
+
+/**
+ * Показать rewarded и выдать награду при watched. Игра ставится на паузу, если шла (и возвращается,
+ * если паузу поставили мы); экран-хозяин (оверлей, «Темы») игру уже остановил.
+ */
+export async function watchRewarded(from: Phaser.Scene, deps: RewardedDeps, reward: Reward): Promise<RewardedOutcome> {
+  const plugin = from.scene;
+  const pausedByUs = plugin.isActive(SceneKey.Game);
+  if (pausedByUs) plugin.pause(SceneKey.Game);
+  try {
+    const outcome = outcomeOf(await deps.ads.showRewarded());
+    if (outcome === 'granted') deps.session.run((core) => core.grantRewarded(reward));
+    return outcome;
+  } catch {
+    return 'failed';
+  } finally {
+    deps.session.armGuard();
+    if (pausedByUs && plugin.isPaused(SceneKey.Game)) plugin.resume(SceneKey.Game);
+  }
+}

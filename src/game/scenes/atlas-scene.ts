@@ -11,10 +11,11 @@ import { ATLAS_LAYOUT, type Box } from '../layout';
 import { atlasTotals, cardViews, chipViews, FILTER_ROWS, type AtlasData, type CardView, type FilterId } from '../model/atlas-model';
 import { edgeAlpha } from '../model/scroll-model';
 import { cellPos, gridContentHeight, visibleIndices, type GridSpec } from '../model/grid-model';
+import { pulseScale } from '../model/anim';
 import { sectorRowView } from '../model/shop-model';
 import { closeScreen } from '../screen-flow';
 import type { GameSession } from '../session';
-import { CARD_SEEN_DWELL_MS, UI_COLOR } from '../style';
+import { CARD_SEEN_DWELL_MS, GO_PULSE, UI_COLOR } from '../style';
 import { AtlasCard } from '../view/atlas-card';
 import { ContentKit } from '../view/content-kit';
 import { iconDustGem, iconKind, iconLock, emblemPlaceholder } from '../view/hud-widgets';
@@ -44,6 +45,10 @@ interface SectorItem {
   readonly refresh: (row: SectorRow) => void;
   /** Область кнопки в координатах контента. */
   readonly button: Box;
+  /** Кнопка «Поехали!» показана (купленный и не посещённый сектор). */
+  goVisible: () => boolean;
+  /** Пульс кнопки «Поехали!»: масштаб вокруг центра. */
+  readonly pulse: (scale: number) => void;
 }
 
 const A = ATLAS_LAYOUT;
@@ -67,6 +72,7 @@ export class AtlasScene extends Phaser.Scene {
   private sectorItems: SectorItem[] = [];
   private showGoalLine = false;
   private closing = false;
+  private goMs = 0;
 
   constructor(private readonly deps: AtlasSceneDeps) {
     super(SceneKey.Atlas);
@@ -79,6 +85,7 @@ export class AtlasScene extends Phaser.Scene {
   create(): void {
     const { session } = this.deps;
     this.closing = false;
+    this.goMs = 0;
     this.filter = 'all';
     this.tab = 0;
     this.chips = [];
@@ -117,6 +124,11 @@ export class AtlasScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    this.goMs += delta;
+    if (this.tab === 1) {
+      const k = pulseScale(this.goMs, Number.POSITIVE_INFINITY, GO_PULSE.periodMs, GO_PULSE.amplitude);
+      for (const item of this.sectorItems) if (item.goVisible()) item.pulse(k);
+    }
     const area = this.tab === 0 ? this.cardsScroll : this.sectorsScroll;
     const moved = area.update(delta);
     if (this.tab === 0) {
@@ -176,6 +188,15 @@ export class AtlasScene extends Phaser.Scene {
     const price = kit.text('', { x: bx + 28 + R.gemPx + 6 + 36, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.textOnAccent });
     const lock = kit.image('lock', 40, 40, (g) => iconLock(g, 20, 20, 40, UI_COLOR.textMuted), bx + R.button.width / 2 - 20, by + R.button.height / 2 - 20);
     const label = kit.text('', { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.textMuted });
+    // «Поехали!» (вариант B): акцентная кнопка с пульсом 1→1.06 за 0.9 с; пульсирует подложка, подпись на месте
+    const goBg = kit.image('btn:accent', R.button.width, R.button.height, (g) => drawButton(g, R.button.width, R.button.height, true), bx, by);
+    const goLabel = kit.text(t('ui.jump.go'), { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.textOnAccent });
+    let goOn = false;
+    const baseW = R.button.width + 8;
+    const baseH = R.button.height + 8;
+    const pulse = (k: number): void => {
+      goBg.setDisplaySize(baseW * k, baseH * k).setPosition(bx + R.button.width / 2 - (baseW * k) / 2, by + R.button.height / 2 - (baseH * k) / 2);
+    };
 
     const refresh = (r: SectorRow): void => {
       const v = sectorRowView(r);
@@ -185,6 +206,10 @@ export class AtlasScene extends Phaser.Scene {
       progress.setContent(t('ui.sector.progress', { n: v.progress.n, k: v.progress.k }), kit.contentView);
       progress.setColor(v.progress.complete ? UI_COLOR.success : UI_COLOR.accent, kit.contentView);
       const buy = v.action === 'buy';
+      goOn = v.action === 'go';
+      goBg.setVisible(goOn);
+      goLabel.object.setVisible(goOn);
+      if (!goOn) pulse(1);
       button.setVisible(buy);
       button.setAlpha(v.dimmed ? 0.5 : 1);
       gem.setVisible(buy || v.action === 'locked');
@@ -199,7 +224,7 @@ export class AtlasScene extends Phaser.Scene {
       label.setColor(v.action === 'here' ? UI_COLOR.accent : UI_COLOR.textMuted, kit.contentView);
     };
     refresh(row);
-    return { id: row.id, objects: [bg, bgHere, emblem, name.object, species.object, progress.object, button, gem, price.object, lock, label.object], refresh, button: buttonBox };
+    return { id: row.id, objects: [bg, bgHere, emblem, name.object, species.object, progress.object, button, gem, price.object, lock, label.object, goBg, goLabel.object], refresh, button: buttonBox, goVisible: () => goOn, pulse };
   }
 
   // ---------- данные ----------
@@ -326,6 +351,14 @@ export class AtlasScene extends Phaser.Scene {
     }
   }
 
+  /** «Поехали!» в строке: закрыть атлас без interstitial и лететь в купленный сектор (spec, вариант B). */
+  private flyToBought(): void {
+    if (this.closing) return;
+    this.closing = true;
+    const { session } = this.deps;
+    void closeScreen(this, this.deps, 'atlas', { skipInterstitial: true, after: () => session.run((core) => core.flyToBoughtSector()) });
+  }
+
   private applyTab(tab: number): void {
     this.tab = tab;
     this.chrome.setTab(tab);
@@ -357,7 +390,9 @@ export class AtlasScene extends Phaser.Scene {
       const b = item.button;
       if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) continue;
       const row = this.deps.session.core.sectorRows().find((r) => r.id === item.id);
-      if (row && sectorRowView(row).action === 'buy') this.deps.session.run((core) => core.buySector(item.id));
+      const action = row ? sectorRowView(row).action : null;
+      if (action === 'buy') this.deps.session.run((core) => core.buySector(item.id));
+      else if (action === 'go') this.flyToBought();
     }
   }
 

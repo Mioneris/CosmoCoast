@@ -7,6 +7,8 @@
 //   ?sector=N    — стартовый сейв с открытыми секторами 1..N (гипотеза 8: темп секторов);
 //   ?ads=ok      — заглушка рекламы: rewarded доступен и «просмотрен» (без параметра кнопки rewarded скрыты);
 //   ?dust=N      — стартовая пыль N (сейв с одной карточкой, подсказки обучения погашены);
+//   ?bar=N       — стартовая полоска «до прыжка» N тел (60 = полная; 59 — прыжок после первого лопания);
+//   ?charge=N    — стартовый заряд сверхновой (100 = полный);
 //   ?bench=1     — замер fps: 7 тел всегда и полный пул частиц (tests/perf/fps.mjs).
 import type { Lang } from '../data/types';
 import { toLang } from '../i18n';
@@ -20,9 +22,12 @@ export interface DevParams {
   readonly bench: boolean;
   readonly adsOk: boolean;
   readonly dust: number | null;
+  readonly bar: number | null;
+  readonly charge: number | null;
 }
 
 const DUST_MAX = 1_000_000;
+const BAR_MAX = 1000;
 const MAX_DPR_RANGE = { min: 1, max: 4 } as const;
 
 function flag(params: URLSearchParams, name: string): boolean {
@@ -39,6 +44,8 @@ export function readDevParams(search: string, sectorCount = 5): DevParams {
   const params = new URLSearchParams(search);
   const sector = numberIn(params.get('sector'), 1, sectorCount);
   const dust = numberIn(params.get('dust'), 0, DUST_MAX);
+  const bar = numberIn(params.get('bar'), 0, BAR_MAX);
+  const charge = numberIn(params.get('charge'), 0, BAR_MAX);
   return {
     lang: toLang(params.get('lang')),
     holdBoot: flag(params, 'hold'),
@@ -48,5 +55,7 @@ export function readDevParams(search: string, sectorCount = 5): DevParams {
     bench: flag(params, 'bench'),
     adsOk: params.get('ads') === 'ok',
     dust: dust !== null && Number.isInteger(dust) ? dust : null,
+    bar: bar !== null && Number.isInteger(bar) ? bar : null,
+    charge: charge !== null && Number.isInteger(charge) ? charge : null,
   };
 }

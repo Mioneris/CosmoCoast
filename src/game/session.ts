@@ -4,6 +4,7 @@
 import type { Clock } from '../core/ports';
 import type { GameCore } from '../core/game-core';
 import type { GameEvent } from '../core/events';
+import type { HyperjumpFrame } from './model/hyperjump-timeline';
 import { InputGuard } from './model/input-guard';
 
 export type EventsListener = (events: readonly GameEvent[]) => void;
@@ -11,6 +12,11 @@ export type EventsListener = (events: readonly GameEvent[]) => void;
 export class GameSession {
   readonly guard: InputGuard;
   private readonly listeners = new Set<EventsListener>();
+  /**
+   * Кадр гиперпрыжка для HUD (белая вспышка и надпись рисуются в сцене HUD: её камера не зумится).
+   * Пишет сцена игры каждый кадр, null — прыжка нет. Это вид, а не состояние игры: в ядро не попадает.
+   */
+  hyperjumpFrame: HyperjumpFrame | null = null;
 
   constructor(
     readonly core: GameCore,

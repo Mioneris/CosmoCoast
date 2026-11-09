@@ -121,6 +121,7 @@ export function simulate({ data, seed, minutes }: SimOptions): SimResult {
         handle(core.openAtlas());
         handle(core.buySector(status.nextSector));
         handle(core.closeAtlas());
+        handle(core.flyToBoughtSector());
       }
       return;
     }

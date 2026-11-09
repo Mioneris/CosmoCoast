@@ -1,13 +1,14 @@
 // Загрузочный экран: ждёт шрифт, показывает посылку игры и строку загрузки (docs/spec.md, «Цель и прогресс»),
-// затем запускает HUD и сцену игры. Грузить пока нечего: JSON вшит в бандл, текстуры сектора 1 — Ф7.
+// затем запускает HUD и сцену игры. Грузится одна текстура — перчатка hand.svg; JSON вшит в бандл, остальные SVG — Ф7.
 import Phaser from 'phaser';
 import type { Theme } from '../../data/types';
 import { t } from '../../i18n';
 import { BOOT_LAYOUT, DEPTH } from '../layout';
 import { FONT_SIZE, UI_COLOR, fontSpec } from '../style';
+import { loadHandTexture } from '../textures/hand-texture';
 import { ThemeBackground } from '../view/background';
 import { CrispText } from '../view/crisp-text';
-import { attachViewport, type ViewRect } from '../view/viewport';
+import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
 import { SceneKey } from './keys';
 
 export interface BootSceneDeps {
@@ -22,6 +23,10 @@ export class BootScene extends Phaser.Scene {
 
   constructor(private readonly deps: BootSceneDeps) {
     super(SceneKey.Boot);
+  }
+
+  preload(): void {
+    loadHandTexture(this, visibleWorld(this.scale.gameSize.width, this.scale.gameSize.height).scale);
   }
 
   create(): void {

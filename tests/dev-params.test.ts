@@ -17,6 +17,17 @@ describe('dev-параметры адреса', () => {
     expect(readDevParams('').dust).toBeNull();
   });
 
+  it('?bar и ?charge — стартовая полоска и заряд (целые ≥ 0), сейв подхватывает их', () => {
+    expect(readDevParams('?bar=59')).toMatchObject({ bar: 59, charge: null });
+    expect(readDevParams('?charge=100').charge).toBe(100);
+    expect(readDevParams('?bar=-1').bar).toBeNull();
+    expect(readDevParams('?bar=1.5').bar).toBeNull();
+    const save = JSON.parse(devSaveForSector(1, config, 0, 59, 100)) as { jumpProgress: number; charge: number };
+    expect(save).toMatchObject({ jumpProgress: 59, charge: 100 });
+    const core = new GameCore({ data: gameData, rng: createSeededRng(1), save: JSON.stringify(save) });
+    expect(core.status()).toMatchObject({ jumpProgress: 59, charge: 100, chargeFull: true });
+  });
+
   it('?lang подменяет язык только на поддерживаемый', () => {
     expect(readDevParams('?lang=ru').lang).toBe('ru');
     expect(readDevParams('?dev=1&lang=en').lang).toBe('en');
