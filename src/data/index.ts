@@ -18,3 +18,11 @@ export function defaultTheme(): Theme {
   if (!theme) throw new Error('themes.json: список тем пуст');
   return theme;
 }
+
+/** Все данные игры одним объектом — вход GameCore (src/core/game-data.ts). */
+export const gameData = {
+  config,
+  species,
+  themes: themesFile.themes,
+  tracks: musicFile.tracks,
+} as const;

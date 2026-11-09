@@ -10,7 +10,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit && eslint . && vitest run",
-    "pack": "node tools/pack.mjs"
+    "pack": "node tools/pack.mjs",
+    "sim": "tsx tools/sim/main.ts"
   },
   "dependencies": {
     "phaser": "^3.90.0"
@@ -22,6 +23,7 @@
     "eslint": "^10.14.0",
     "fflate": "^0.8.3",
     "globals": "^17.14.0",
+    "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.1",
     "vite": "^8.3.6",

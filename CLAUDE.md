@@ -46,7 +46,7 @@
 - `npm run build` — `tsc --noEmit` + продакшн-сборка в `dist/` (`base: './'`). В сборке только `index.html`, JS, CSS и шрифт; `assets/` не копируется. Посмотреть сборку: `npx vite preview --host`.
 - `npm run check` — `tsc --noEmit && eslint . && vitest run`: типы, границы слоёв, запрет Web Storage, данные, локали, тесты ядра. Гейт B.
 - `npm run pack` — `build` + `tools/check-urls.mjs` (внешние адреса в `dist/`) + проверка `dist/` (`index.html` в корне, имена `[A-Za-z0-9._-]`, файлов ≤ 8000, нет системных) + zip `out/cosmo-coast-<версия>-<хэш>.zip`, печатает размер в байтах. Отдельно: `node tools/check-urls.mjs dist`.
-- `npm run sim` — появится в Ф3.
+- `npm run sim` — headless-симулятор темпа на `GameCore` (seeded `Rng`, модельное время, `tsx`): медиана и худший из `config.sim.seeds` сидов, критерий 10 минут, таблица «spec ↔ sim», второй прогон без `sectorTempo`. `npm run sim -- --seed N` — один сид, `-- --minutes M` — длина прогона. В `check` входит только `tests/sim.smoke.test.ts` (1 сид, 15 мин).
 
 ## Как отвечать
 - Вопрос-выбор (архитектура, паттерн, стек): 3 варианта с защитой каждого и рекомендация, решение за Ильясом.

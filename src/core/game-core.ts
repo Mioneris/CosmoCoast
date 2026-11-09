@@ -1,0 +1,679 @@
+// Фасад ядра (docs/architecture.md, «Ядро: GameCore»): одно состояние, меняется только командами;
+// каждая команда возвращает GameEvent[] и не делает побочных эффектов (ни Phaser, ни рекламы, ни записи).
+// Время — только tick(dtMs) из сцены игры: пока она стоит, стоят полёт, спавн, ×2 и окно «Редкой находки».
+import type { Species } from '../data/types';
+import { shouldCallInterstitial } from './ads/interstitial-gate';
+import { createCatalog, type Catalog } from './catalog/catalog';
+import { addCharge, bodyCharge, bodyDust } from './economy/dust';
+import { DoubleDust } from './economy/double-dust';
+import { SupernovaWave, waveOrder } from './economy/supernova';
+import type { GameEvent, JumpVia, RewardKind } from './events';
+import { bodyFrame, type BodyFrame, type FlyingBody } from './flight/body-frame';
+import { pickHit } from './flight/hit-test';
+import type { GameData } from './game-data';
+import { atlasGoal, isComplete, sectorGoal, type Counter } from './goals/goals';
+import { checkBuyTrack, checkRewardTrack, checkSelectTrack, trackOffers, type TrackOffer } from './music/music';
+import { shouldShowAtlasHint, shouldShowJumpHint, shouldShowTapHint } from './onboarding/hints';
+import type { Rng } from './ports';
+import { addJumpProgress, isJumpBarFull } from './progression/jump-bar';
+import { rareFindCandidates } from './progression/rare-find';
+import { checkBuySector, jumpTarget, maxSector, nextSectorToBuy } from './progression/sectors';
+import { cardsCount, type Progress, type SaveFlags } from './save/progress';
+import { parseSaveJson, serializeSave, toSave } from './save/save';
+import type { SaveV1 } from './save/schema';
+import type { BodySpec } from './spawn/body-spec';
+import { Spawner } from './spawn/spawner';
+import { checkApplyTheme, checkBuyTheme, checkRewardTheme } from './themes/themes';
+
+export type Reward =
+  | { readonly kind: 'supernova' }
+  | { readonly kind: 'doubleDust' }
+  | { readonly kind: 'rareFind' }
+  | { readonly kind: 'theme'; readonly id: string }
+  | { readonly kind: 'track'; readonly id: string };
+
+export interface GameCoreOptions {
+  readonly data: GameData;
+  readonly rng: Rng;
+  /** Строка сейва из хранилища; null или отсутствие — новый игрок. */
+  readonly save?: string | null;
+}
+
+export interface CoreStatus {
+  readonly dust: number;
+  readonly charge: number;
+  readonly chargeFull: boolean;
+  readonly sound: boolean;
+  readonly sector: number;
+  readonly maxSector: number;
+  readonly jumpProgress: number;
+  readonly jumpBarFull: boolean;
+  readonly jumpTarget: number;
+  readonly jumpOverlayOpen: boolean;
+  readonly hyperjumping: boolean;
+  readonly waveActive: boolean;
+  readonly doubleDust: { readonly active: boolean; readonly remainingMs: number };
+  readonly cards: number;
+  readonly atlas: Counter;
+  readonly sectorGoal: Counter;
+  readonly unseenCards: number;
+  readonly nextSector: number | null;
+  /** Точка на кнопке «Атлас»: есть новая карточка или хватает пыли на следующий сектор. */
+  readonly atlasDot: boolean;
+  readonly theme: string;
+  readonly track: string;
+  readonly flags: SaveFlags;
+}
+
+export type SectorRowState = 'here' | 'open' | 'buy' | 'locked';
+
+export interface SectorRow {
+  readonly id: number;
+  readonly price: number;
+  readonly state: SectorRowState;
+  readonly canAfford: boolean;
+  readonly cards: Counter;
+}
+
+export interface ShopItem {
+  readonly id: string;
+  readonly price: number;
+  readonly owned: boolean;
+  readonly current: boolean;
+  readonly adUnlock: boolean;
+}
+
+interface Hyperjump {
+  readonly from: number;
+  readonly to: number;
+  readonly via: JumpVia;
+  remainingMs: number;
+}
+
+interface RareFindPending {
+  readonly sector: number;
+  remainingMs: number;
+}
+
+const reject = (command: string, reason: string): GameEvent[] => [{ type: 'CommandRejected', command, reason }];
+
+export class GameCore {
+  readonly catalog: Catalog;
+  private readonly data: GameData;
+  private readonly rng: Rng;
+  private readonly offers: readonly TrackOffer[];
+  private progress: Progress;
+  private dirty = false;
+
+  // Сессия: в сейв не пишется.
+  private spawner!: Spawner;
+  private bodies: FlyingBody[] = [];
+  private doubleDust!: DoubleDust;
+  private wave: SupernovaWave | null = null;
+  private hyperjump: Hyperjump | null = null;
+  private pendingPurchaseJump: number | null = null;
+  private rareFindArmed: number | null = null;
+  private rareFindPending: RareFindPending | null = null;
+  private jumpOverlayOpen = false;
+  private jumpOverlaySeen = false;
+  private atlasHintPending = false;
+  private tapHintActive = false;
+  private firstBodyDue = false;
+  private unseen = new Set<string>();
+
+  constructor(options: GameCoreOptions) {
+    this.data = options.data;
+    this.rng = options.rng;
+    const { config } = this.data;
+    this.catalog = createCatalog(this.data.species, config.release.sectors, config.sectors.length);
+    this.offers = trackOffers(this.data.tracks, config.music);
+    this.progress = parseSaveJson(options.save ?? null, this.data, this.catalog);
+    this.resetSession();
+  }
+
+  // ---------- сохранения ----------
+
+  /** Загрузить сейв (строку хранилища) и начать новую сессию. */
+  load(json: string | null): GameEvent[] {
+    this.progress = parseSaveJson(json, this.data, this.catalog);
+    this.dirty = false;
+    this.resetSession();
+    return [{ type: 'StateLoaded' }];
+  }
+
+  snapshot(): SaveV1 {
+    return toSave(this.progress, this.data.config.save.schemaVersion);
+  }
+
+  serialize(): string {
+    return serializeSave(this.progress, this.data.config.save.schemaVersion);
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.dirty;
+  }
+
+  markSaved(): void {
+    this.dirty = false;
+  }
+
+  // ---------- время и тапы ----------
+
+  tick(dtMs: number): GameEvent[] {
+    const ev: GameEvent[] = [];
+    if (!(dtMs > 0)) return ev;
+    if (this.hyperjump) {
+      this.tickHyperjump(dtMs, ev);
+      return ev;
+    }
+    if (this.firstBodyDue) this.spawnFirstBody(ev);
+    if (this.doubleDust.tick(dtMs)) ev.push({ type: 'DoubleDustChanged', active: false, remainingMs: 0 });
+    this.ageBodies(dtMs, ev);
+    if (this.wave) this.tickWave(dtMs, ev);
+    else if (!this.bodies.some((b) => b.spec.pinned)) this.tickSpawn(dtMs, ev);
+    return ev;
+  }
+
+  tap(x: number, y: number): GameEvent[] {
+    if (this.hyperjump) return [];
+    const hit = pickHit(this.frames(), x, y);
+    if (!hit) return [];
+    const ev: GameEvent[] = [];
+    this.popBody(hit.id, false, ev);
+    return ev;
+  }
+
+  // ---------- rewarded ----------
+
+  /** Награда после успешного просмотра rewarded (отказ и ошибка сюда не приходят). */
+  grantRewarded(reward: Reward): GameEvent[] {
+    const command = `grantRewarded:${reward.kind satisfies RewardKind}`;
+    switch (reward.kind) {
+      case 'supernova':
+        return this.activateSupernova();
+      case 'doubleDust':
+        if (this.doubleDust.active) return reject(command, 'active');
+        this.doubleDust.activate();
+        return [{ type: 'DoubleDustChanged', active: true, remainingMs: this.doubleDust.remaining }];
+      case 'rareFind': {
+        if (!this.jumpOverlayOpen) return reject(command, 'noOverlay');
+        const target = this.currentJumpTarget();
+        if (rareFindCandidates(this.catalog, target, this.isDiscovered).length === 0) return reject(command, 'noCandidates');
+        this.rareFindArmed = target;
+        return [{ type: 'RareFindArmed', sector: target }];
+      }
+      case 'theme': {
+        const check = checkRewardTheme(reward.id, this.progress.themes, this.data.themes);
+        if (check !== 'ok') return reject(command, check);
+        return this.unlockTheme(reward.id, 'rewarded', []);
+      }
+      case 'track': {
+        const check = checkRewardTrack(reward.id, this.progress.music, this.offers);
+        if (check !== 'ok') return reject(command, check);
+        return this.unlockTrack(reward.id, 'rewarded', []);
+      }
+    }
+  }
+
+  /** Волна сверхновой (после награды rewarded): лопает все тела на экране с шагом supernova.popIntervalMs. */
+  activateSupernova(): GameEvent[] {
+    const { supernova, canvas } = this.data.config;
+    if (this.progress.charge < supernova.chargeThreshold) return reject('activateSupernova', 'notCharged');
+    if (this.hyperjump || this.wave) return reject('activateSupernova', 'busy');
+    this.progress.charge = 0;
+    this.dirty = true;
+    const ids = waveOrder(this.frames(), { x: canvas.width / 2, y: canvas.height / 2 });
+    this.wave = new SupernovaWave(ids, supernova.popIntervalMs);
+    return [
+      { type: 'ChargeChanged', charge: 0 },
+      { type: 'SupernovaWave', ids, intervalMs: supernova.popIntervalMs },
+    ];
+  }
+
+  // ---------- прыжок ----------
+
+  /** Тап по полной полоске: снова открыть оверлей. */
+  openJumpOverlay(): GameEvent[] {
+    if (this.hyperjump) return reject('openJumpOverlay', 'hyperjump');
+    if (!this.jumpBarFull()) return reject('openJumpOverlay', 'barNotFull');
+    const ev: GameEvent[] = [];
+    this.emitJumpReady(ev);
+    return ev;
+  }
+
+  /** «×» на оверлее: прыжок отложен, полоска остаётся полной. */
+  dismissJumpOverlay(): GameEvent[] {
+    if (!this.jumpOverlayOpen) return [];
+    this.jumpOverlayOpen = false;
+    return [{ type: 'JumpOverlayClosed' }];
+  }
+
+  /** «Лететь»: interstitial (если зовём) → гиперпрыжок к цели по кругу, полоска обнулится в конце. */
+  startJump(): GameEvent[] {
+    if (this.hyperjump) return reject('startJump', 'hyperjump');
+    if (!this.jumpBarFull()) return reject('startJump', 'barNotFull');
+    const call = shouldCallInterstitial('jump', this.adsContext(false), this.data.config.ads);
+    const ev: GameEvent[] = [{ type: 'InterstitialGate', placement: 'jump', call }];
+    this.beginJump(this.currentJumpTarget(), 'bar', ev);
+    return ev;
+  }
+
+  // ---------- атлас и сектора ----------
+
+  openAtlas(): GameEvent[] {
+    const showGoalLine = this.atlasHintPending;
+    this.atlasHintPending = false;
+    const ev: GameEvent[] = [{ type: 'AtlasOpened', showGoalLine }];
+    if (showGoalLine) ev.push({ type: 'HintDismissed', hint: 'atlasHint' });
+    return ev;
+  }
+
+  buySector(id: number): GameEvent[] {
+    const { config } = this.data;
+    const check = checkBuySector(id, this.progress.sectors, this.progress.dust, config.sectors, this.catalog.releasedSectors);
+    if (check !== 'ok') return reject('buySector', check);
+    const price = config.sectors.find((s) => s.id === id)?.price ?? 0;
+    this.progress.dust -= price;
+    this.progress.sectors = [...this.progress.sectors, id].sort((a, b) => a - b);
+    this.pendingPurchaseJump = id;
+    this.dirty = true;
+    return [
+      { type: 'DustChanged', dust: this.progress.dust, delta: -price },
+      { type: 'SectorBought', sector: id, price },
+      { type: 'SaveRequested', reason: 'purchase' },
+    ];
+  }
+
+  /** Закрытие атласа: после покупки — сразу гиперпрыжок без оверлея и рекламы, иначе ответ о interstitial. */
+  closeAtlas(): GameEvent[] {
+    const bought = this.pendingPurchaseJump;
+    this.pendingPurchaseJump = null;
+    const call = shouldCallInterstitial('atlasClose', this.adsContext(bought !== null), this.data.config.ads);
+    const ev: GameEvent[] = [
+      { type: 'InterstitialGate', placement: 'atlasClose', call },
+      { type: 'SaveRequested', reason: 'atlasClose' },
+    ];
+    if (bought !== null) this.beginJump(bought, 'purchase', ev);
+    return ev;
+  }
+
+  markCardSeen(id: string): GameEvent[] {
+    return this.unseen.delete(id) ? [{ type: 'CardSeen', speciesId: id }] : [];
+  }
+
+  // ---------- темы и музыка ----------
+
+  closeThemes(): GameEvent[] {
+    const call = shouldCallInterstitial('themesClose', this.adsContext(false), this.data.config.ads);
+    return [
+      { type: 'InterstitialGate', placement: 'themesClose', call },
+      { type: 'SaveRequested', reason: 'themesClose' },
+    ];
+  }
+
+  buyTheme(id: string): GameEvent[] {
+    const check = checkBuyTheme(id, this.progress.themes, this.progress.dust, this.data.themes);
+    if (check !== 'ok') return reject('buyTheme', check);
+    const price = this.data.themes.find((t) => t.id === id)?.price ?? 0;
+    this.progress.dust -= price;
+    return this.unlockTheme(id, 'dust', [{ type: 'DustChanged', dust: this.progress.dust, delta: -price }]);
+  }
+
+  applyTheme(id: string): GameEvent[] {
+    const check = checkApplyTheme(id, this.progress.themes);
+    if (check !== 'ok') return reject('applyTheme', check);
+    if (this.progress.theme === id) return [];
+    this.progress.theme = id;
+    this.dirty = true;
+    return [
+      { type: 'ThemeChanged', id },
+      { type: 'SaveRequested', reason: 'theme' },
+    ];
+  }
+
+  buyTrack(id: string): GameEvent[] {
+    const check = checkBuyTrack(id, this.progress.music, this.progress.dust, this.offers);
+    if (check !== 'ok') return reject('buyTrack', check);
+    const price = this.offers.find((o) => o.id === id)?.price ?? 0;
+    this.progress.dust -= price;
+    return this.unlockTrack(id, 'dust', [{ type: 'DustChanged', dust: this.progress.dust, delta: -price }]);
+  }
+
+  selectTrack(id: string): GameEvent[] {
+    const check = checkSelectTrack(id, this.progress.music);
+    if (check !== 'ok') return reject('selectTrack', check);
+    if (this.progress.music.current === id) return [];
+    this.progress.music = { ...this.progress.music, current: id };
+    this.dirty = true;
+    return [
+      { type: 'TrackChanged', id },
+      { type: 'SaveRequested', reason: 'track' },
+    ];
+  }
+
+  toggleSound(): GameEvent[] {
+    this.progress.sound = !this.progress.sound;
+    this.dirty = true;
+    return [{ type: 'SoundChanged', on: this.progress.sound }];
+  }
+
+  // ---------- запросы (без изменений состояния) ----------
+
+  readonly isDiscovered = (id: string): boolean => (this.progress.species[id] ?? 0) > 0;
+
+  bodySpecs(): readonly BodySpec[] {
+    return this.bodies.map((b) => b.spec);
+  }
+
+  frames(): BodyFrame[] {
+    const { flight, hit } = this.data.config;
+    return this.bodies.map((b) => bodyFrame(b, this.speciesOf(b.spec.speciesId), flight, hit.minRadiusPx));
+  }
+
+  status(): CoreStatus {
+    const p = this.progress;
+    const nextSector = nextSectorToBuy(p.sectors, this.catalog.releasedSectors);
+    const nextPrice = this.data.config.sectors.find((s) => s.id === nextSector)?.price;
+    const canAffordNext = nextPrice !== undefined && p.dust >= nextPrice;
+    return {
+      dust: p.dust,
+      charge: p.charge,
+      chargeFull: p.charge >= this.data.config.supernova.chargeThreshold,
+      sound: p.sound,
+      sector: p.sector,
+      maxSector: maxSector(p.sectors),
+      jumpProgress: p.jumpProgress,
+      jumpBarFull: this.jumpBarFull(),
+      jumpTarget: this.currentJumpTarget(),
+      jumpOverlayOpen: this.jumpOverlayOpen,
+      hyperjumping: this.hyperjump !== null,
+      waveActive: this.wave !== null,
+      doubleDust: { active: this.doubleDust.active, remainingMs: this.doubleDust.remaining },
+      cards: cardsCount(p),
+      atlas: atlasGoal(this.catalog, this.isDiscovered),
+      sectorGoal: sectorGoal(this.catalog, p.sector, this.isDiscovered),
+      unseenCards: this.unseen.size,
+      nextSector,
+      atlasDot: this.unseen.size > 0 || canAffordNext,
+      theme: p.theme,
+      track: p.music.current,
+      flags: { ...p.flags },
+    };
+  }
+
+  /** Строки вкладки «Сектора»: только выпущенные сектора (spec, «Сокращённый релиз»). */
+  sectorRows(): SectorRow[] {
+    const p = this.progress;
+    const next = nextSectorToBuy(p.sectors, this.catalog.releasedSectors);
+    return this.data.config.sectors
+      .filter((s) => s.id <= this.catalog.releasedSectors)
+      .map((s) => {
+        const state: SectorRowState =
+          s.id === p.sector ? 'here' : p.sectors.includes(s.id) ? 'open' : s.id === next ? 'buy' : 'locked';
+        return {
+          id: s.id,
+          price: s.price,
+          state,
+          canAfford: p.dust >= s.price,
+          cards: sectorGoal(this.catalog, s.id, this.isDiscovered),
+        };
+      });
+  }
+
+  themeItems(): ShopItem[] {
+    return this.data.themes.map((t) => ({
+      id: t.id,
+      price: t.price,
+      owned: this.progress.themes.includes(t.id),
+      current: this.progress.theme === t.id,
+      adUnlock: t.price > 0,
+    }));
+  }
+
+  trackItems(): ShopItem[] {
+    return this.offers.map((o) => ({
+      id: o.id,
+      price: o.price,
+      owned: this.progress.music.owned.includes(o.id),
+      current: this.progress.music.current === o.id,
+      adUnlock: o.adUnlock,
+    }));
+  }
+
+  // ---------- внутреннее ----------
+
+  private resetSession(): void {
+    const { config } = this.data;
+    this.spawner = new Spawner(config, this.catalog, this.rng);
+    this.doubleDust = new DoubleDust(config.doubleDust);
+    this.bodies = [];
+    this.wave = null;
+    this.hyperjump = null;
+    this.pendingPurchaseJump = null;
+    this.rareFindArmed = null;
+    this.rareFindPending = null;
+    this.jumpOverlayOpen = false;
+    this.jumpOverlaySeen = this.progress.flags.firstJump;
+    this.atlasHintPending = false;
+    this.tapHintActive = false;
+    this.unseen = new Set();
+    this.firstBodyDue = cardsCount(this.progress) === 0;
+    this.spawner.restartTimer(this.maxSector());
+  }
+
+  private maxSector(): number {
+    return Math.min(maxSector(this.progress.sectors), this.catalog.releasedSectors);
+  }
+
+  private speciesOf(id: string): Species {
+    const s = this.catalog.byId(id);
+    if (!s) throw new Error(`Неизвестный вид: ${id}`);
+    return s;
+  }
+
+  private jumpBarFull(): boolean {
+    return isJumpBarFull(this.progress.jumpProgress, this.data.config.jump.progressTarget);
+  }
+
+  private currentJumpTarget(): number {
+    return jumpTarget(this.progress.sectors, this.progress.sector);
+  }
+
+  private adsContext(sectorJustBought: boolean): { firstJump: boolean; sectorJustBought: boolean } {
+    return { firstJump: this.progress.flags.firstJump, sectorJustBought };
+  }
+
+  private setFlag(key: keyof SaveFlags): void {
+    this.progress.flags = { ...this.progress.flags, [key]: true };
+    this.dirty = true;
+  }
+
+  private spawnFirstBody(ev: GameEvent[]): void {
+    this.firstBodyDue = false;
+    const body = this.spawner.spawnFirstBody(this.maxSector());
+    this.bodies.push({ spec: body, ageMs: 0 });
+    ev.push({ type: 'BodySpawned', body });
+    if (shouldShowTapHint(cardsCount(this.progress), this.progress.flags)) {
+      this.setFlag('tapHint');
+      this.tapHintActive = true;
+      ev.push({ type: 'HintShown', hint: 'tapHint' });
+    }
+  }
+
+  private ageBodies(dtMs: number, ev: GameEvent[]): void {
+    const alive: FlyingBody[] = [];
+    for (const b of this.bodies) {
+      b.ageMs += dtMs;
+      if (!b.spec.pinned && b.ageMs >= b.spec.lifeSec * 1000) ev.push({ type: 'BodyExpired', id: b.spec.id });
+      else alive.push(b);
+    }
+    this.bodies = alive;
+  }
+
+  private tickWave(dtMs: number, ev: GameEvent[]): void {
+    const wave = this.wave;
+    if (!wave) return;
+    for (const id of wave.tick(dtMs)) this.popBody(id, true, ev);
+    if (wave.done) {
+      this.wave = null;
+      ev.push({ type: 'SupernovaWaveEnded' });
+    }
+  }
+
+  private tickSpawn(dtMs: number, ev: GameEvent[]): void {
+    const pending = this.rareFindPending;
+    const ctx = {
+      maxSector: this.maxSector(),
+      isDiscovered: this.isDiscovered,
+      rareFind: pending ? rareFindCandidates(this.catalog, pending.sector, this.isDiscovered) : [],
+    };
+    let body = this.spawner.tick(dtMs, this.bodies.length, ctx);
+    if (pending && !body) {
+      pending.remainingMs -= dtMs;
+      // Окно spawn.rareFindWindowSec — гарантия: если обычный спавн не успел, ★ приходит в конце окна.
+      if (pending.remainingMs <= 0) body = this.spawner.spawn(ctx);
+    }
+    if (!body) return;
+    if (pending) this.rareFindPending = null;
+    this.bodies.push({ spec: body, ageMs: 0 });
+    ev.push({ type: 'BodySpawned', body });
+  }
+
+  private popBody(id: number, bySupernova: boolean, ev: GameEvent[]): void {
+    const index = this.bodies.findIndex((b) => b.spec.id === id);
+    const body = this.bodies[index];
+    if (!body) return;
+    const frame = this.frames()[index];
+    this.bodies.splice(index, 1);
+    const { config } = this.data;
+    const species = this.speciesOf(body.spec.speciesId);
+    const isNewCard = !this.isDiscovered(species.id);
+    const dust = bodyDust(species, config.dust, this.doubleDust.multiplier);
+    const charge = bodyCharge(species, config.dust);
+    const p = this.progress;
+    p.species = { ...p.species, [species.id]: (p.species[species.id] ?? 0) + 1 };
+    this.dirty = true;
+    ev.push({
+      type: 'BodyPopped',
+      id,
+      speciesId: species.id,
+      tier: species.tier,
+      x: frame?.x ?? body.spec.end.x,
+      y: frame?.y ?? body.spec.end.y,
+      dust,
+      charge,
+      isNewCard,
+      bySupernova,
+    });
+
+    if (body.spec.pinned) {
+      this.spawner.restartTimer(this.maxSector());
+      if (this.tapHintActive) {
+        this.tapHintActive = false;
+        ev.push({ type: 'HintDismissed', hint: 'tapHint' });
+      }
+    }
+
+    const bonus = isNewCard ? config.dust.newCardBonus : 0;
+    p.dust += dust + bonus;
+    ev.push({ type: 'DustChanged', dust: p.dust, delta: dust + bonus });
+    if (isNewCard) this.onNewCard(species, bonus, ev);
+
+    const charged = addCharge(p.charge, charge, config.supernova.chargeThreshold);
+    if (charged.charge !== p.charge) {
+      p.charge = charged.charge;
+      ev.push({ type: 'ChargeChanged', charge: p.charge });
+    }
+    if (charged.becameFull) ev.push({ type: 'ChargeFull' });
+
+    const step = addJumpProgress(p.jumpProgress, config.jump.progressTarget);
+    if (step.progress !== p.jumpProgress) {
+      p.jumpProgress = step.progress;
+      ev.push({ type: 'JumpProgressChanged', progress: p.jumpProgress, target: config.jump.progressTarget });
+      if (shouldShowJumpHint(p.jumpProgress, p.flags, this.jumpOverlaySeen, config.onboarding.hints)) {
+        this.setFlag('jumpHint');
+        ev.push({ type: 'HintShown', hint: 'jumpHint' });
+      }
+    }
+    if (step.becameFull) this.emitJumpReady(ev);
+  }
+
+  private onNewCard(species: Species, bonus: number, ev: GameEvent[]): void {
+    const p = this.progress;
+    this.unseen.add(species.id);
+    const atlas = atlasGoal(this.catalog, this.isDiscovered);
+    ev.push({ type: 'CardUnlocked', speciesId: species.id, tier: species.tier, bonus, atlas });
+    if (isComplete(sectorGoal(this.catalog, species.sector, this.isDiscovered))) {
+      ev.push({ type: 'SectorCompleted', sector: species.sector });
+    }
+    if (isComplete(atlas) && !p.flags.atlasDone) {
+      this.setFlag('atlasDone');
+      ev.push({ type: 'AtlasComplete' });
+    }
+    if (shouldShowAtlasHint(cardsCount(p), p.flags)) {
+      this.setFlag('atlasHint');
+      this.atlasHintPending = true;
+      ev.push({ type: 'HintShown', hint: 'atlasHint' });
+    }
+    ev.push({ type: 'SaveRequested', reason: 'card' });
+  }
+
+  private emitJumpReady(ev: GameEvent[]): void {
+    const target = this.currentJumpTarget();
+    this.jumpOverlayOpen = true;
+    this.jumpOverlaySeen = true;
+    const rareFindOffered =
+      this.rareFindArmed !== target && rareFindCandidates(this.catalog, target, this.isDiscovered).length > 0;
+    ev.push({ type: 'JumpReady', target, sameSector: target === this.progress.sector, rareFindOffered });
+  }
+
+  private beginJump(to: number, via: JumpVia, ev: GameEvent[]): void {
+    const clearedIds = this.bodies.map((b) => b.spec.id);
+    this.bodies = [];
+    this.wave = null;
+    this.jumpOverlayOpen = false;
+    this.firstBodyDue = false;
+    this.tapHintActive = false;
+    this.hyperjump = { from: this.progress.sector, to, via, remainingMs: this.data.config.jump.hyperjumpSec * 1000 };
+    if (!this.progress.flags.firstJump) this.setFlag('firstJump');
+    ev.push({ type: 'JumpStarted', from: this.progress.sector, to, via, clearedIds });
+  }
+
+  private tickHyperjump(dtMs: number, ev: GameEvent[]): void {
+    const jump = this.hyperjump;
+    if (!jump) return;
+    jump.remainingMs -= dtMs;
+    if (jump.remainingMs > 0) return;
+    this.hyperjump = null;
+    const p = this.progress;
+    p.sector = jump.to;
+    this.dirty = true;
+    if (jump.via === 'bar') {
+      p.jumpProgress = 0;
+      ev.push({ type: 'JumpProgressChanged', progress: 0, target: this.data.config.jump.progressTarget });
+    }
+    if (this.rareFindArmed === jump.to) {
+      this.rareFindPending = { sector: jump.to, remainingMs: this.data.config.spawn.rareFindWindowSec * 1000 };
+      this.rareFindArmed = null;
+    }
+    this.spawner.restartTimer(this.maxSector());
+    ev.push({ type: 'JumpCompleted', sector: jump.to, via: jump.via });
+    ev.push({ type: 'SaveRequested', reason: 'jump' });
+  }
+
+  private unlockTheme(id: string, via: 'dust' | 'rewarded', ev: GameEvent[]): GameEvent[] {
+    this.progress.themes = this.data.themes.map((t) => t.id).filter((t) => t === id || this.progress.themes.includes(t));
+    this.progress.theme = id;
+    this.dirty = true;
+    ev.push({ type: 'ThemeUnlocked', id, via }, { type: 'ThemeChanged', id }, { type: 'SaveRequested', reason: 'purchase' });
+    return ev;
+  }
+
+  private unlockTrack(id: string, via: 'dust' | 'rewarded', ev: GameEvent[]): GameEvent[] {
+    const owned = this.data.tracks.map((t) => t.id).filter((t) => t === id || this.progress.music.owned.includes(t));
+    this.progress.music = { owned, current: id };
+    this.dirty = true;
+    ev.push({ type: 'TrackUnlocked', id, via }, { type: 'TrackChanged', id }, { type: 'SaveRequested', reason: 'purchase' });
+    return ev;
+  }
+}
