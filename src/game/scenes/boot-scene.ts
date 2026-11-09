@@ -11,19 +11,27 @@ import { SceneKey } from './keys';
 
 export interface BootSceneDeps {
   readonly theme: Theme;
-  readonly renderScale: number;
   /** Только dev (?hold=1): не уходить с загрузочного экрана. */
   readonly holdBoot: boolean;
 }
 
 export class BootScene extends Phaser.Scene {
+  private texts: Phaser.GameObjects.Text[] = [];
+  private renderScale = 1;
+
   constructor(private readonly deps: BootSceneDeps) {
     super(SceneKey.Boot);
   }
 
   create(): void {
+    this.texts = [];
     const background = new ThemeBackground(this, this.deps.theme);
-    attachViewport(this, this.deps.renderScale, (view) => background.fit(view));
+    attachViewport(this, (view) => {
+      background.fit(view);
+      this.renderScale = view.scale;
+      // Текст растеризуется в пикселях холста: при смене масштаба перерисовываем, иначе он мылится.
+      for (const text of this.texts) text.setResolution(view.scale);
+    });
 
     const tagline = t('ui.boot.tagline');
     const loading = t('ui.boot.loading');
@@ -40,10 +48,10 @@ export class BootScene extends Phaser.Scene {
       fontFamily: FONT_FAMILY,
       fontStyle: String(FONT_WEIGHT),
       align: 'center',
-      resolution: this.deps.renderScale,
+      resolution: this.renderScale,
     } as const;
 
-    this.add
+    const taglineText = this.add
       .text(tl.x, tl.y, tagline, {
         ...base,
         fontSize: `${tl.fontSize}px`,
@@ -54,10 +62,12 @@ export class BootScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(DEPTH.ui);
 
-    this.add
+    const loadingText = this.add
       .text(ld.x, ld.y, loading, { ...base, fontSize: `${ld.fontSize}px`, color: UI_COLOR.textMuted })
       .setOrigin(0.5)
       .setDepth(DEPTH.ui);
+
+    this.texts = [taglineText, loadingText];
   }
 }
 

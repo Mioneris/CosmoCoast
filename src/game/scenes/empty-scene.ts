@@ -7,7 +7,6 @@ import { SceneKey } from './keys';
 
 export interface EmptySceneDeps {
   readonly theme: Theme;
-  readonly renderScale: number;
 }
 
 export class EmptyScene extends Phaser.Scene {
@@ -17,6 +16,6 @@ export class EmptyScene extends Phaser.Scene {
 
   create(): void {
     const background = new ThemeBackground(this, this.deps.theme);
-    attachViewport(this, this.deps.renderScale, (view) => background.fit(view));
+    attachViewport(this, (view) => background.fit(view));
   }
 }

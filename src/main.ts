@@ -5,9 +5,9 @@ import Phaser from 'phaser';
 import { defaultTheme } from './data';
 import { readDevParams } from './dev/params';
 import { createGameConfig } from './game/game-config';
-import { renderScale as computeRenderScale } from './game/render-scale';
 import { BootScene } from './game/scenes/boot-scene';
 import { EmptyScene } from './game/scenes/empty-scene';
+import { initialBaseSize, keepCanvasSharp } from './game/view/sharp-canvas';
 import { getLanguage, setLanguage } from './i18n';
 import type { PlatformPort } from './services/ports';
 import { StubPlatform } from './services/platform/stub';
@@ -31,18 +31,15 @@ function main(): void {
   document.body.style.background = theme.top;
   blockContextMenu();
 
-  const renderScale = computeRenderScale(window.devicePixelRatio);
-  new Phaser.Game(
+  const game = new Phaser.Game(
     createGameConfig({
       parent: GAME_PARENT_ID,
-      renderScale,
+      baseSize: initialBaseSize(window),
       backgroundColor: theme.top,
-      scenes: [
-        new BootScene({ theme, renderScale, holdBoot: dev?.holdBoot ?? false }),
-        new EmptyScene({ theme, renderScale }),
-      ],
+      scenes: [new BootScene({ theme, holdBoot: dev?.holdBoot ?? false }), new EmptyScene({ theme })],
     }),
   );
+  game.events.once(Phaser.Core.Events.READY, () => keepCanvasSharp(game, window));
 }
 
 main();

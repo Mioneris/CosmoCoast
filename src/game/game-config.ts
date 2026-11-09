@@ -1,16 +1,16 @@
-// Конфиг Phaser: игровая зона 540×960 (config.json → canvas), Scale.EXPAND с автоцентром,
-// холст в renderScale раз крупнее (резкость на HiDPI), камера сцены зумится обратно (view/viewport.ts).
+// Конфиг Phaser: игровая зона 540×960 (config.json → canvas), Scale.EXPAND с автоцентром.
+// База холста = зона × renderScale (пиксели экрана 1:1, view/sharp-canvas.ts), камера сцены зумится обратно (view/viewport.ts).
 import Phaser from 'phaser';
-import { ZONE } from './layout';
 
 export interface GameConfigInput {
   readonly parent: string;
-  readonly renderScale: number;
+  /** Начальная база холста в пикселях (зона × renderScale). */
+  readonly baseSize: { readonly width: number; readonly height: number };
   readonly backgroundColor: string;
   readonly scenes: Phaser.Scene[];
 }
 
-export function createGameConfig({ parent, renderScale, backgroundColor, scenes }: GameConfigInput): Phaser.Types.Core.GameConfig {
+export function createGameConfig({ parent, baseSize, backgroundColor, scenes }: GameConfigInput): Phaser.Types.Core.GameConfig {
   return {
     type: Phaser.AUTO,
     parent,
@@ -22,11 +22,13 @@ export function createGameConfig({ parent, renderScale, backgroundColor, scenes 
     input: { keyboard: false, gamepad: false },
     // Звук подключает Ф8 (AudioPort); до этого Phaser не создаёт AudioContext.
     audio: { noAudio: true },
+    // Текстуры (в том числе текст) — по целым пикселям холста, без полупиксельного размытия.
+    render: { roundPixels: true },
     scale: {
       mode: Phaser.Scale.EXPAND,
       autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: ZONE.width * renderScale,
-      height: ZONE.height * renderScale,
+      width: baseSize.width,
+      height: baseSize.height,
     },
     scene: scenes,
   };
