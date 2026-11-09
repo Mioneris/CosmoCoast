@@ -115,5 +115,6 @@
   "theme.aurora": "Aurora",
   "theme.lilac-smoke": "Lilac Haze",
   "theme.synthwave": "Synthwave",
-  "theme.red-alert": "Scarlet Alarm"
+  "theme.red-alert": "Scarlet Alarm",
+  "ui.atlas.count": "×{n}"
 }

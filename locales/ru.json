@@ -115,5 +115,6 @@
   "theme.aurora": "Аврора",
   "theme.lilac-smoke": "Лиловый дым",
   "theme.synthwave": "Синтвейв",
-  "theme.red-alert": "Алая тревога"
+  "theme.red-alert": "Алая тревога",
+  "ui.atlas.count": "×{n}"
 }
