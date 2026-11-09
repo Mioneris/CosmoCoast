@@ -85,3 +85,23 @@ export const CHARGE_RING = { trackAlpha: 0.2, fullPulse: 0.08, fullPeriodMs: 900
 
 /** Затемнение паузы (как у оверлея прыжка, STYLE «UI»). */
 export const PAUSE_DIM = { color: UI_COLOR.dim, alpha: 0.72 } as const;
+
+/** Экраны «Атлас» и «Темы» (STYLE, «Атлас», «Вкладка «Музыка»»). */
+export const SCREEN_COLOR = {
+  dim: { color: UI_COLOR.dim, alpha: 0.92 },
+  cardClosed: '#0E1230',
+  silhouette: '#1B2250',
+  question: '#8890C8',
+  questionAlpha: 0.7,
+  trackName: '#E8F0FF',
+  trackMood: '#8890C8',
+} as const;
+
+export const CARD_STROKE_PX = 3;
+/** Дуга загрузки превью трека (заглушка Ф5, STYLE «Вкладка «Музыка»»): 300 мс. */
+export const PREVIEW_STUB_MS = 300;
+/** Кроссфейд смены темы и туманности сектора, мс (themes.json → crossfadeMs; для туманности — STYLE «Гиперпрыжок»). */
+export const NEBULA_FADE_MS = 400;
+
+/** Карточка с NEW считается просмотренной, когда целиком на экране столько мс (допущение Ф5). */
+export const CARD_SEEN_DWELL_MS = 1200;

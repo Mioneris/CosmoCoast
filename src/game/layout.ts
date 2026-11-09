@@ -95,4 +95,86 @@ export const DEPTH = {
   hint: 200,
   toast: 300,
   dev: 1000,
+  /** Зоны ввода экранов лежат выше слоя с затемнением, иначе его интерактивный прямоугольник перехватывает тапы. */
+  screenInput: 2000,
+} as const;
+
+/** Шапка и вкладки экранов «Атлас» и «Темы» (STYLE, «Атлас», «Экран «Темы»»). */
+export const SCREEN_LAYOUT = {
+  title: { x: 32, y: 56, fontSize: FONT_SIZE.L },
+  /** «N/M» рядом с заголовком атласа. */
+  counter: { gap: 16, fontSize: FONT_SIZE.M },
+  goal: { x: 32, y: 96, fontSize: FONT_SIZE.S },
+  close: { cx: 478, cy: 56, size: 64, iconPx: 30 },
+  tabs: { y: 116, width: 240, height: 56, lefts: [24, 276] as readonly number[] },
+} as const;
+
+export interface GridLayout {
+  readonly columns: number;
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  readonly gap: number;
+  readonly marginX: number;
+}
+
+/** Атлас (STYLE, «Атлас»). */
+export const ATLAS_LAYOUT = {
+  chips: {
+    rowsY: [188, 248] as readonly number[],
+    height: 52,
+    gap: 8,
+    marginX: 24,
+    widthAll: 192,
+    width: 92,
+    iconPx: 24,
+    iconX: 7,
+    textGap: 4,
+    dotSize: 12,
+    /** S (20) не вмещает «10/15» рядом с иконкой в чипе 92 px: чуть меньше (допущение Ф5). */
+    fontSize: 18,
+  },
+  cardsArea: { x: 0, y: 316, width: ZONE.width, height: 620 },
+  sectorsArea: { x: 0, y: 188, width: ZONE.width, height: 748 },
+  grid: { columns: 3, cellWidth: 156, cellHeight: 168, gap: 12, marginX: 24 } satisfies GridLayout,
+  card: {
+    radius: 16,
+    art: { cx: 78, cy: 60, size: 100 },
+    name: { cx: 78, cy: 136, wrapWidth: 140, fontSize: FONT_SIZE.S, lineSpacing: 0 },
+    kindIcon: { x: 8, y: 8, size: 28 },
+    tierMark: { right: 10, top: 10, size: 22 },
+    count: { right: 10, y: 80, width: 56, height: 28, fontSize: FONT_SIZE.S },
+    newBadge: { x: 8, y: 8, width: 60, height: 26, fontSize: FONT_SIZE.S },
+    question: { cx: 78, cy: 60, fontSize: FONT_SIZE.L },
+    tierGap: 3,
+  },
+  sectorRow: {
+    width: 496,
+    height: 132,
+    gap: 12,
+    marginX: 22,
+    radius: 24,
+    emblem: { x: 22, size: 88 },
+    text: { x: 126, nameY: 36, speciesY: 70, progressY: 98, nameSize: 26, smallSize: FONT_SIZE.S },
+    button: { width: 150, height: 56, right: 20 },
+    gemPx: 28,
+  },
+} as const;
+
+/** Экран «Темы» (STYLE, «Темы», «Экран «Темы»», «Вкладка «Музыка»»). */
+export const THEMES_LAYOUT = {
+  area: { x: 0, y: 188, width: ZONE.width, height: 748 },
+  tile: { width: 240, height: 300, gap: 12, marginX: 24, columns: 2, radius: 24, dots: 9, bodyPx: 100, footerHeight: 96, bodyCy: 62, lockY: 40, rewarded: { y: 124, height: 56, margin: 16 } },
+  track: {
+    width: 496,
+    height: 120,
+    gap: 12,
+    marginX: 22,
+    radius: 24,
+    circle: 72,
+    nameSize: 24,
+    moodSize: 22,
+    button: { width: 116, height: 56, right: 20 },
+    nameWrap: 192,
+    rewardedButton: { width: 56, height: 56 },
+  },
 } as const;

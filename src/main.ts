@@ -4,7 +4,7 @@
 import './styles.css';
 import Phaser from 'phaser';
 import { GameCore } from './core/game-core';
-import { config, defaultTheme, gameData, themesFile } from './data';
+import { config, defaultTheme, gameData, musicFile, themesFile } from './data';
 import { benchFillParticles } from './dev/bench';
 import { benchConfig, devSaveForSector } from './dev/dev-save';
 import { installFrameTimer } from './dev/frame-timer';
@@ -15,7 +15,9 @@ import { MAX_DEVICE_PIXEL_RATIO } from './game/render-scale';
 import { BootScene } from './game/scenes/boot-scene';
 import { GameScene } from './game/scenes/game-scene';
 import { HudScene } from './game/scenes/hud-scene';
+import { AtlasScene } from './game/scenes/atlas-scene';
 import { PauseScene } from './game/scenes/pause-scene';
+import { ThemesScene } from './game/scenes/themes-scene';
 import { GameSession } from './game/session';
 import { cssZoom, initialCanvasSize, keepCanvasFitted } from './game/view/screen-fit';
 import { getLanguage, setLanguage } from './i18n';
@@ -57,8 +59,8 @@ async function main(): Promise<void> {
 
   // Сейв: пока в памяти (новый игрок на каждой загрузке); dev ?sector=N / ?bench=1 подкладывают свой.
   const bench = dev?.bench ?? false;
-  const devSector = bench ? config.sectors.length : (dev?.sector ?? null);
-  const storage = new MemoryStorage(devSector !== null ? devSaveForSector(devSector, config) : null);
+  const devSector = bench ? config.sectors.length : (dev?.sector ?? (dev?.dust != null ? 1 : null));
+  const storage = new MemoryStorage(devSector !== null ? devSaveForSector(devSector, config, dev?.dust ?? 0) : null);
   const rng = new MathRng();
   const core = new GameCore({
     data: bench ? { ...gameData, config: benchConfig(config) } : gameData,
@@ -71,14 +73,16 @@ async function main(): Promise<void> {
   const stats = createPerfStats();
   const random = (): number => rng.next();
 
-  const hud = new HudScene({ session, config, audio, ads: new StubAds(), stats, showFps: dev?.fps ?? false });
+  const ads = new StubAds(dev?.adsOk ?? false);
+  const hud = new HudScene({ session, config, audio, ads, stats, showFps: dev?.fps ?? false });
+  const gameTheme = themesFile.themes.find((th) => th.id === core.status().theme) ?? theme;
   const scenes: Phaser.Scene[] = [
     new BootScene({ theme, holdBoot: dev?.holdBoot ?? false }),
     new GameScene({
       session,
       config,
       themes: themesFile,
-      theme,
+      theme: gameTheme,
       random,
       hudHit: (p) => hud.hitsPointer(p),
       stats,
@@ -86,6 +90,8 @@ async function main(): Promise<void> {
     }),
     hud,
     new PauseScene({ session }),
+    new AtlasScene({ session, config, ads }),
+    new ThemesScene({ session, config, themes: themesFile.themes, tracks: musicFile.tracks, ads, audio }),
   ];
 
   const maxDpr = dev?.maxDpr ?? MAX_DEVICE_PIXEL_RATIO;

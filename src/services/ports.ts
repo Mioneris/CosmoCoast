@@ -20,7 +20,8 @@ export type RewardedResult = AdResult;
 /** Реклама (Ф9 — Playgama Bridge). Когда interstitial реально показывается, решает Bridge. */
 export interface AdsPort {
   isRewardedAvailable(): boolean;
-  showInterstitial(): Promise<AdResult>;
+  /** placement — место показа (config.ads.interstitialPlacements), для журнала. */
+  showInterstitial(placement?: string): Promise<AdResult>;
   showRewarded(): Promise<RewardedResult>;
 }
 

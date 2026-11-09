@@ -140,3 +140,107 @@ export function iconHand(g: G, size: number, tipX: number, tipY: number): void {
   g.strokeRoundedRect(palm.x, palm.y, palm.w, palm.h, palm.r);
   g.strokeRoundedRect(finger.x, finger.y, finger.w, finger.h, finger.r);
 }
+
+// ---------- иконки экранов «Атлас» и «Темы» (плейсхолдеры до Ф7) ----------
+
+export function iconClose(g: G, cx: number, cy: number, size: number): void {
+  const s = size / 100;
+  g.lineStyle(Math.max(2, 12 * s), hexToInt(UI_COLOR.text), 1);
+  g.lineBetween(cx - 30 * s, cy - 30 * s, cx + 30 * s, cy + 30 * s);
+  g.lineBetween(cx + 30 * s, cy - 30 * s, cx - 30 * s, cy + 30 * s);
+}
+
+export function iconLock(g: G, cx: number, cy: number, size: number, color: string = UI_COLOR.text): void {
+  const s = size / 100;
+  g.lineStyle(Math.max(2, 9 * s), hexToInt(color), 1);
+  g.beginPath().arc(cx, cy - 14 * s, 20 * s, Math.PI, 0).strokePath();
+  g.fillStyle(hexToInt(color), 1).fillRoundedRect(cx - 28 * s, cy - 14 * s, 56 * s, 46 * s, 10 * s);
+  g.fillStyle(hexToInt(UI_COLOR.shade), 1).fillCircle(cx, cy + 8 * s, 6 * s);
+}
+
+/** Звезда редкости (star-rare): пятилучевая. */
+export function iconStarRare(g: G, cx: number, cy: number, size: number, color: string): void {
+  const points: { x: number; y: number }[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const r = (i % 2 === 0 ? 0.5 : 0.22) * size;
+    points.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+  }
+  g.fillStyle(hexToInt(color), 1).fillPoints(points, true);
+}
+
+/** Значок rewarded: треугольник-плей `#FFD36B` в скруглённом квадрате (STYLE «UI»). */
+export function iconRewardedBadge(g: G, cx: number, cy: number, size: number): void {
+  const half = size / 2;
+  g.lineStyle(Math.max(2, size * 0.09), hexToInt(UI_COLOR.dust), 1).strokeRoundedRect(cx - half, cy - half, size, size, size * 0.28);
+  g.fillStyle(hexToInt(UI_COLOR.dust), 1).fillTriangle(cx - size * 0.14, cy - size * 0.24, cx - size * 0.14, cy + size * 0.24, cx + size * 0.26, cy);
+}
+
+export function iconMusicNote(g: G, cx: number, cy: number, size: number, color: string): void {
+  const s = size / 100;
+  g.lineStyle(Math.max(2, 8 * s), hexToInt(color), 1);
+  g.lineBetween(cx + 12 * s, cy - 34 * s, cx + 12 * s, cy + 20 * s);
+  g.lineBetween(cx + 12 * s, cy - 34 * s, cx + 34 * s, cy - 24 * s);
+  g.fillStyle(hexToInt(color), 1).fillCircle(cx - 2 * s, cy + 24 * s, 14 * s);
+}
+
+/** Иконка типа тела для чипов и карточек (плейсхолдер type-*). */
+export function iconKind(g: G, kind: string, cx: number, cy: number, size: number, color: string = UI_COLOR.text): void {
+  const s = size / 100;
+  const c = hexToInt(color);
+  g.fillStyle(c, 1).lineStyle(Math.max(2, 8 * s), c, 1);
+  switch (kind) {
+    case 'comet':
+      g.fillCircle(cx + 12 * s, cy + 12 * s, 18 * s);
+      g.lineBetween(cx - 4 * s, cy - 4 * s, cx - 38 * s, cy - 38 * s);
+      g.lineBetween(cx + 8 * s, cy - 14 * s, cx - 20 * s, cy - 40 * s);
+      break;
+    case 'star': {
+      const pts: { x: number; y: number }[] = [];
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const r = (i % 2 === 0 ? 40 : 15) * s;
+        pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+      }
+      g.fillPoints(pts, true);
+      break;
+    }
+    case 'planet':
+      g.fillCircle(cx, cy, 24 * s);
+      g.lineStyle(Math.max(2, 7 * s), c, 1).strokeEllipse(cx, cy, 90 * s, 28 * s);
+      break;
+    case 'asteroid':
+      g.fillPoints(
+        [
+          { x: cx - 30 * s, y: cy - 8 * s },
+          { x: cx - 10 * s, y: cy - 32 * s },
+          { x: cx + 22 * s, y: cy - 26 * s },
+          { x: cx + 34 * s, y: cy + 6 * s },
+          { x: cx + 12 * s, y: cy + 32 * s },
+          { x: cx - 22 * s, y: cy + 26 * s },
+        ],
+        true,
+      );
+      break;
+    case 'meteor':
+      g.fillCircle(cx + 14 * s, cy + 14 * s, 20 * s);
+      g.lineBetween(cx - 2 * s, cy - 2 * s, cx - 38 * s, cy - 38 * s);
+      break;
+    case 'junk':
+      g.fillRoundedRect(cx - 14 * s, cy - 14 * s, 28 * s, 28 * s, 6 * s);
+      g.fillRect(cx - 42 * s, cy - 6 * s, 24 * s, 12 * s);
+      g.fillRect(cx + 18 * s, cy - 6 * s, 24 * s, 12 * s);
+      break;
+    case 'anomaly':
+      g.beginPath().arc(cx, cy, 36 * s, 0, Math.PI * 1.6).strokePath();
+      g.beginPath().arc(cx, cy, 20 * s, Math.PI, Math.PI * 2.6).strokePath();
+      g.fillCircle(cx, cy, 6 * s);
+      break;
+    case 'ship':
+      g.fillEllipse(cx, cy + 6 * s, 84 * s, 30 * s);
+      g.fillEllipse(cx, cy - 8 * s, 40 * s, 30 * s);
+      break;
+    default:
+      g.fillCircle(cx, cy, 30 * s);
+  }
+}

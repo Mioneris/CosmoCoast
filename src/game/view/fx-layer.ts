@@ -55,6 +55,9 @@ interface Sprite {
 const WHITE = 0xffffff;
 const DEG = Math.PI / 180;
 
+/** Нижняя граница базы кольца: у совсем мелких тел волна всё равно читается. */
+const RING_MIN_RADIUS_PX = 16;
+
 export interface PopFx {
   readonly kind: Kind;
   readonly tier: Tier;
@@ -63,6 +66,8 @@ export interface PopFx {
   /** Цвет тела (base палитры). */
   readonly color: number;
   readonly boxSidePx: number;
+  /** Радиус диска тела в px (STYLE «Радиус диска»): база кольца лопания. */
+  readonly discRadiusPx: number;
 }
 
 export class FxLayer {
@@ -246,7 +251,7 @@ export class FxLayer {
   private addRing(fx: PopFx, color: RingColor, delayMs: number): void {
     const tint = color === 'rare' ? hexToInt(FX.rare.color) : color === 'legend' ? hexToInt(FX.legend.color) : mixColor(fx.color, WHITE, 0.3);
     const g = this.scene.add.graphics().setDepth(DEPTH.fx + 2);
-    this.rings.push({ g, x: fx.x, y: fx.y, radius: Math.max(fx.boxSidePx, 48) / 2, color: tint, ageMs: 0, delayMs });
+    this.rings.push({ g, x: fx.x, y: fx.y, radius: Math.max(fx.discRadiusPx, RING_MIN_RADIUS_PX), color: tint, ageMs: 0, delayMs });
   }
 
   private updateRings(dtMs: number): void {

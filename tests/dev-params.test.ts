@@ -7,6 +7,16 @@ import { createSeededRng } from '../src/core/random';
 import { gameData } from '../src/data';
 
 describe('dev-параметры адреса', () => {
+  it('?ads=ok включает заглушку rewarded, ?dust — стартовая пыль', () => {
+    expect(readDevParams('?ads=ok').adsOk).toBe(true);
+    expect(readDevParams('?ads=1').adsOk).toBe(false);
+    expect(readDevParams('').adsOk).toBe(false);
+    expect(readDevParams('?dust=500').dust).toBe(500);
+    expect(readDevParams('?dust=-1').dust).toBeNull();
+    expect(readDevParams('?dust=1.5').dust).toBeNull();
+    expect(readDevParams('').dust).toBeNull();
+  });
+
   it('?lang подменяет язык только на поддерживаемый', () => {
     expect(readDevParams('?lang=ru').lang).toBe('ru');
     expect(readDevParams('?dev=1&lang=en').lang).toBe('en');

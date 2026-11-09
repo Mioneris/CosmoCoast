@@ -3,12 +3,13 @@
 import type { Config } from '../data/types';
 
 /** Открыты сектора 1..N, текущий N; одна карточка (первое тело), чтобы обучение не держало спавн. */
-export function devSaveForSector(sector: number, config: Config): string {
+export function devSaveForSector(sector: number, config: Config, dust = 0): string {
   const sectors = Array.from({ length: sector }, (_, i) => i + 1);
   return JSON.stringify({
     v: config.save.schemaVersion,
     sectors,
     sector,
+    dust,
     species: { [config.onboarding.firstBodySpeciesId]: 1 },
     flags: { tapHint: true, atlasHint: true, jumpHint: true },
   });

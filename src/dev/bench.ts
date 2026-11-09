@@ -18,6 +18,7 @@ export function benchFillParticles(fx: FxLayer, area: Box, random: () => number)
       y: area.y + random() * area.height,
       color: mixColor(0x7ee8ff, 0xffd36b, random()),
       boxSidePx: BOX_SIDE_PX,
+      discRadiusPx: BOX_SIDE_PX * 0.25,
     });
   }
 }

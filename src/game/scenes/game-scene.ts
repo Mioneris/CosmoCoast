@@ -13,7 +13,11 @@ import { BodyLayer } from '../view/body-layer';
 import { FxLayer } from '../view/fx-layer';
 import { SpaceBackdrop } from '../view/space-backdrop';
 import { attachViewport } from '../view/viewport';
+import { NEBULA_FADE_MS } from '../style';
+import { discRadius } from '../textures/body-placeholder';
 import { SceneKey } from './keys';
+
+const BOX_UNITS = 100;
 
 /** Предел шага времени: после долгого кадра (вкладка, отладчик) полёт не перескакивает. */
 const MAX_FRAME_MS = 100;
@@ -32,6 +36,7 @@ export interface GameSceneDeps {
 }
 
 export class GameScene extends Phaser.Scene {
+  private background!: ThemeBackground;
   private bodies!: BodyLayer;
   private fx!: FxLayer;
   private backdrop!: SpaceBackdrop;
@@ -43,7 +48,8 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     const { session, config, themes, theme, random } = this.deps;
     createCodeTextures(this.textures);
-    const background = new ThemeBackground(this, theme);
+    this.background = new ThemeBackground(this, theme);
+    const background = this.background;
     this.backdrop = new SpaceBackdrop(this, { config, themes, theme, random });
     this.backdrop.setSector(session.core.status().sector);
     this.bodies = new BodyLayer(this, { flight: config.flight, speciesById: (id) => this.speciesOf(id) });
@@ -65,6 +71,7 @@ export class GameScene extends Phaser.Scene {
     session.run((core) => core.tick(dt));
     this.bodies.update(dt, session.core.frames());
     this.backdrop.update(dt);
+    this.background.update(dt);
     this.deps.devFrame?.(this.fx);
     const shake = this.fx.update(dt);
     this.cameras.main.centerOn(ZONE.centerX - shake.x, ZONE.centerY - shake.y);
@@ -92,11 +99,16 @@ export class GameScene extends Phaser.Scene {
         case 'BodyPopped': {
           const popped = this.bodies.pop(e.id);
           const species = this.speciesOf(e.speciesId);
-          this.fx.pop({ kind: species.kind, tier: e.tier, x: e.x, y: e.y, color: popped?.color ?? 0xffffff, boxSidePx: popped?.boxSidePx ?? 0 });
+          this.fx.pop({ kind: species.kind, tier: e.tier, x: e.x, y: e.y, color: popped?.color ?? 0xffffff, boxSidePx: popped?.boxSidePx ?? 0, discRadiusPx: ((popped?.boxSidePx ?? 0) * discRadius(species)) / BOX_UNITS });
           break;
         }
         case 'JumpStarted':
           this.bodies.clear(e.clearedIds);
+          // покупка сектора (Ф5): простой переход, туманность нового сектора наплывает за 400 мс; гиперпрыжок — Ф6
+          if (e.via === 'purchase') this.backdrop.setSector(e.to, NEBULA_FADE_MS);
+          break;
+        case 'ThemeChanged':
+          this.changeTheme(e.id);
           break;
         case 'JumpCompleted':
           this.backdrop.setSector(e.sector);
@@ -105,6 +117,15 @@ export class GameScene extends Phaser.Scene {
           break;
       }
     }
+  }
+
+  /** Тема сменилась в «Темах»: кроссфейд градиента, свечения и тона звёзд без перезапуска сцены (идёт, пока игра не на паузе). */
+  private changeTheme(id: string): void {
+    const { themes } = this.deps;
+    const theme = themes.themes.find((th) => th.id === id);
+    if (!theme) return;
+    this.background.crossfadeTo(theme, themes.crossfadeMs);
+    this.backdrop.setTheme(theme, themes.crossfadeMs);
   }
 
   private speciesOf(id: string): Species {

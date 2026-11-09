@@ -4,7 +4,8 @@
 import Phaser from 'phaser';
 import type { Config, Point, Theme, ThemesFile } from '../../data/types';
 import { DEPTH, ZONE } from '../layout';
-import { hexToInt } from '../model/color';
+import { hexToInt, mixColor } from '../model/color';
+import { Fade } from '../model/fade';
 import { StarField } from '../model/star-field';
 import { TEX } from '../textures/code-textures';
 import type { ViewRect } from './viewport';
@@ -32,8 +33,17 @@ export class SpaceBackdrop {
   private readonly field: StarField;
   private readonly stars: Phaser.GameObjects.Image[] = [];
   private nebula: Phaser.GameObjects.Image[] = [];
+  /** Туманность прежнего сектора: гаснет на время смены. */
+  private fading: { img: Phaser.GameObjects.Image; alpha: number }[] = [];
+  private nebulaTargets: number[] = [];
+  private readonly nebulaFade = new Fade();
   private nebulaMs = 0;
   private view: ViewRect | null = null;
+  private currentSector: number | null = null;
+  private readonly glowSpot: Phaser.GameObjects.Image;
+  private readonly themeFade = new Fade();
+  private tintFrom: { glow: number; particles: number };
+  private tintTo: { glow: number; particles: number };
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -41,7 +51,8 @@ export class SpaceBackdrop {
   ) {
     const { config, themes, theme } = deps;
     const { vanishPoint } = config.flight;
-    scene.add
+    this.tintFrom = this.tintTo = { glow: hexToInt(theme.glow), particles: hexToInt(theme.particles) };
+    this.glowSpot = scene.add
       .image(vanishPoint.x, vanishPoint.y, TEX.glow)
       .setTint(hexToInt(theme.glow))
       .setAlpha(themes.glowSpot.alpha)
@@ -83,23 +94,50 @@ export class SpaceBackdrop {
     this.syncStars();
   }
 
-  /** Туманность текущего сектора (не пула): у сектора 1 её нет. */
-  setSector(sectorId: number): void {
-    for (const img of this.nebula) img.destroy();
-    this.nebula = [];
+  /** Тема сменилась: пятно glow и тон звёзд плавно переходят за durationMs (themes.json → crossfadeMs). */
+  setTheme(theme: Theme, durationMs: number): void {
+    this.tintFrom = this.currentTint();
+    this.tintTo = { glow: hexToInt(theme.glow), particles: hexToInt(theme.particles) };
+    this.themeFade.start(durationMs);
+    this.applyTint();
+  }
+
+  private currentTint(): { glow: number; particles: number } {
+    const k = this.themeFade.progress;
+    return { glow: mixColor(this.tintFrom.glow, this.tintTo.glow, k), particles: mixColor(this.tintFrom.particles, this.tintTo.particles, k) };
+  }
+
+  private applyTint(): void {
+    const tint = this.currentTint();
+    this.glowSpot.setTint(tint.glow);
+    for (const star of this.stars) star.setTint(tint.particles);
+  }
+
+  /** Туманность текущего сектора (не пула): у сектора 1 её нет. fadeMs > 0 — плавная смена, прежняя гаснет. */
+  setSector(sectorId: number, fadeMs = 0): void {
+    if (this.currentSector === sectorId) return;
+    this.currentSector = sectorId;
+    for (const f of this.fading) f.img.destroy();
+    this.fading = fadeMs > 0 ? this.nebula.map((img) => ({ img, alpha: img.alpha })) : [];
+    if (fadeMs <= 0) for (const img of this.nebula) img.destroy();
     const sector = this.deps.config.sectors.find((s) => s.id === sectorId);
-    if (!sector?.nebula) return;
-    const blend = this.deps.config.nebula.blendMode === 'ADD' ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL;
-    this.nebula = sector.nebula.colors.slice(0, this.deps.config.nebula.blobs).map((color, i) => {
-      const spot = NEBULA_SPOTS[i % NEBULA_SPOTS.length] ?? NEBULA_SPOTS[0] ?? { x: 0, y: 0 };
-      return this.scene.add
-        .image(spot.x, spot.y, TEX.nebula)
-        .setTint(hexToInt(color))
-        .setAlpha(sector.nebula?.alphaMax ?? 0)
-        .setBlendMode(blend)
-        .setDisplaySize(NEBULA_SIZE_PX, NEBULA_SIZE_PX)
-        .setDepth(DEPTH.nebula);
-    });
+    this.nebula = [];
+    this.nebulaTargets = [];
+    if (sector?.nebula) {
+      const blend = this.deps.config.nebula.blendMode === 'ADD' ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL;
+      this.nebula = sector.nebula.colors.slice(0, this.deps.config.nebula.blobs).map((color, i) => {
+        const spot = NEBULA_SPOTS[i % NEBULA_SPOTS.length] ?? NEBULA_SPOTS[0] ?? { x: 0, y: 0 };
+        this.nebulaTargets.push(sector.nebula?.alphaMax ?? 0);
+        return this.scene.add
+          .image(spot.x, spot.y, TEX.nebula)
+          .setTint(hexToInt(color))
+          .setAlpha(fadeMs > 0 ? 0 : (sector.nebula?.alphaMax ?? 0))
+          .setBlendMode(blend)
+          .setDisplaySize(NEBULA_SIZE_PX, NEBULA_SIZE_PX)
+          .setDepth(DEPTH.nebula);
+      });
+    }
+    this.nebulaFade.start(fadeMs);
   }
 
   update(dtMs: number): void {
@@ -107,12 +145,30 @@ export class SpaceBackdrop {
     this.field.update(dtMs, this.view);
     this.syncStars();
     this.nebulaMs += dtMs;
+    this.updateFades(dtMs);
     const omega = this.deps.config.nebula.driftPxPerSec / NEBULA_DRIFT_RADIUS_PX;
     this.nebula.forEach((img, i) => {
       const spot = NEBULA_SPOTS[i % NEBULA_SPOTS.length] ?? { x: 0, y: 0 };
       const a = (this.nebulaMs / 1000) * omega + i * Math.PI;
       img.setPosition(spot.x + Math.cos(a) * NEBULA_DRIFT_RADIUS_PX, spot.y + Math.sin(a) * NEBULA_DRIFT_RADIUS_PX);
     });
+  }
+
+  private updateFades(dtMs: number): void {
+    if (this.themeFade.active) {
+      this.themeFade.tick(dtMs);
+      this.applyTint();
+    }
+    if (this.nebulaFade.active || this.fading.length > 0) {
+      this.nebulaFade.tick(dtMs);
+      const k = this.nebulaFade.progress;
+      this.nebula.forEach((img, i) => img.setAlpha((this.nebulaTargets[i] ?? 0) * k));
+      for (const f of this.fading) f.img.setAlpha(f.alpha * (1 - k));
+      if (!this.nebulaFade.active) {
+        for (const f of this.fading) f.img.destroy();
+        this.fading = [];
+      }
+    }
   }
 
   private syncStars(): void {

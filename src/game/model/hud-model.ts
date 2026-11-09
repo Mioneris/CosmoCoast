@@ -97,13 +97,15 @@ export function hudReaction(events: readonly GameEvent[]): HudReaction {
   return { refresh, effects };
 }
 
-/** Кнопки HUD и что они делают в Ф4: звук и пауза — по-настоящему, остальное — заглушки следующих фаз. */
+/** Кнопки HUD и что они делают: пауза, звук, атлас и «Темы» — по-настоящему (Ф5); сверхновая и оверлей прыжка — заглушки Ф6. */
 export type HudButtonId = 'pause' | 'sound' | 'atlas' | 'supernova' | 'themes' | 'jumpBar';
 
 export type HudCommand =
   | { readonly kind: 'pause' }
   | { readonly kind: 'toggleSound' }
-  | { readonly kind: 'stub'; readonly what: 'atlas' | 'themes' | 'supernova' | 'jumpOverlay' };
+  | { readonly kind: 'openAtlas' }
+  | { readonly kind: 'openThemes' }
+  | { readonly kind: 'stub'; readonly what: 'supernova' | 'jumpOverlay' };
 
 export function hudCommand(id: HudButtonId, view: HudView): HudCommand | null {
   switch (id) {
@@ -112,9 +114,9 @@ export function hudCommand(id: HudButtonId, view: HudView): HudCommand | null {
     case 'sound':
       return { kind: 'toggleSound' };
     case 'atlas':
-      return view.atlas.visible ? { kind: 'stub', what: 'atlas' } : null;
+      return view.atlas.visible ? { kind: 'openAtlas' } : null;
     case 'themes':
-      return { kind: 'stub', what: 'themes' };
+      return { kind: 'openThemes' };
     case 'supernova':
       return { kind: 'stub', what: 'supernova' };
     case 'jumpBar':

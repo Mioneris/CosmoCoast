@@ -361,6 +361,11 @@ export class GameCore {
 
   readonly isDiscovered = (id: string): boolean => (this.progress.species[id] ?? 0) > 0;
 
+  /** Карточки с бейджем NEW (открыты, но ещё не просмотрены в атласе). */
+  unseenIds(): readonly string[] {
+    return [...this.unseen];
+  }
+
   bodySpecs(): readonly BodySpec[] {
     return this.bodies.map((b) => b.spec);
   }

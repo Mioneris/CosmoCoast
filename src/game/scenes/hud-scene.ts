@@ -1,7 +1,7 @@
 // HUD поверх сцены игры (docs/STYLE.md, «UI»; позиции — game/layout.ts). Показывает status() ядра
 // (model/hud-model.ts) и разовые эффекты по событиям: тосты, пульс подсказок, палец tapHint.
 // Кнопки срабатывают по отпусканию на той же кнопке (model/button-press.ts) и глушатся InputGuard.
-// Атлас, «Темы», сверхновая и полная полоска — заглушки следующих фаз: пишут в консоль.
+// Атлас и «Темы» открывают экраны (screen-flow.ts); сверхновая и полная полоска — заглушки Ф6: пишут в консоль.
 import Phaser from 'phaser';
 import type { GameEvent } from '../../core/events';
 import type { Config } from '../../data/types';
@@ -33,6 +33,7 @@ import {
   surfaceRoundRect,
 } from '../view/hud-widgets';
 import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
+import { canOpenScreen, openScreen, type Coverable } from '../screen-flow';
 import { SceneKey } from './keys';
 
 type ToastItem = { readonly text: string; readonly color: string };
@@ -79,7 +80,7 @@ class PulseGroup {
   }
 }
 
-export class HudScene extends Phaser.Scene {
+export class HudScene extends Phaser.Scene implements Coverable {
   private view!: ViewRect;
   private hud!: HudView;
   private press!: ButtonPress<HudButtonId>;
@@ -280,10 +281,30 @@ export class HudScene extends Phaser.Scene {
       case 'toggleSound':
         this.deps.session.run((core) => core.toggleSound());
         break;
+      case 'openAtlas':
+        if (!canOpenScreen(this)) break;
+        this.openAtlas();
+        break;
+      case 'openThemes':
+        openScreen(this, SceneKey.Themes);
+        break;
       case 'stub':
-        console.info(`[stub] ${command.what}: экран появится в Ф5–Ф6 (rewarded: ${String(this.deps.ads.isRewardedAvailable())})`);
+        console.info(`[stub] ${command.what}: экран появится в Ф6 (rewarded: ${String(this.deps.ads.isRewardedAvailable())})`);
         break;
     }
+  }
+
+  private openAtlas(): void {
+    const events = this.deps.session.run((core) => core.openAtlas());
+    const showGoalLine = events.some((e) => e.type === 'AtlasOpened' && e.showGoalLine);
+    openScreen(this, SceneKey.Atlas, { showGoalLine });
+  }
+
+  /** Экран поверх игры (атлас, «Темы»): HUD не рисуется и не ловит ввод. */
+  setCovered(covered: boolean): void {
+    this.press.cancel();
+    this.scene.setVisible(!covered);
+    this.input.enabled = !covered;
   }
 
   /** Пауза: стоп сцены игры (и core.tick) и экран паузы поверх. Также на скрытие вкладки. */
@@ -364,6 +385,8 @@ export class HudScene extends Phaser.Scene {
     const a = L.atlas;
     this.atlasGroup.container.setVisible(h.atlas.visible);
     this.setZoneEnabled('atlas', h.atlas.visible);
+    // зона полоски «до прыжка» нужна только при полной полоске (иначе перехватывает тап по телам у верхнего края)
+    this.setZoneEnabled('jumpBar', h.jumpFull);
     this.atlas.redraw((g) => {
       surfaceRoundRect(g, a.cx - a.size / 2, a.cy - a.size / 2, a.size, a.size, a.radius);
       iconAtlas(g, a.cx, a.cy - 14, a.iconPx);

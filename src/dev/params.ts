@@ -5,6 +5,8 @@
 //   ?fps=1       — счётчик fps, число тел и частиц в углу;
 //   ?maxdpr=N    — подменить потолок DPR (config.render.maxDevicePixelRatio) для замера, N в [1, 4];
 //   ?sector=N    — стартовый сейв с открытыми секторами 1..N (гипотеза 8: темп секторов);
+//   ?ads=ok      — заглушка рекламы: rewarded доступен и «просмотрен» (без параметра кнопки rewarded скрыты);
+//   ?dust=N      — стартовая пыль N (сейв с одной карточкой, подсказки обучения погашены);
 //   ?bench=1     — замер fps: 7 тел всегда и полный пул частиц (tests/perf/fps.mjs).
 import type { Lang } from '../data/types';
 import { toLang } from '../i18n';
@@ -16,8 +18,11 @@ export interface DevParams {
   readonly maxDpr: number | null;
   readonly sector: number | null;
   readonly bench: boolean;
+  readonly adsOk: boolean;
+  readonly dust: number | null;
 }
 
+const DUST_MAX = 1_000_000;
 const MAX_DPR_RANGE = { min: 1, max: 4 } as const;
 
 function flag(params: URLSearchParams, name: string): boolean {
@@ -33,6 +38,7 @@ function numberIn(raw: string | null, min: number, max: number): number | null {
 export function readDevParams(search: string, sectorCount = 5): DevParams {
   const params = new URLSearchParams(search);
   const sector = numberIn(params.get('sector'), 1, sectorCount);
+  const dust = numberIn(params.get('dust'), 0, DUST_MAX);
   return {
     lang: toLang(params.get('lang')),
     holdBoot: flag(params, 'hold'),
@@ -40,5 +46,7 @@ export function readDevParams(search: string, sectorCount = 5): DevParams {
     maxDpr: numberIn(params.get('maxdpr'), MAX_DPR_RANGE.min, MAX_DPR_RANGE.max),
     sector: sector !== null && Number.isInteger(sector) ? sector : null,
     bench: flag(params, 'bench'),
+    adsOk: params.get('ads') === 'ok',
+    dust: dust !== null && Number.isInteger(dust) ? dust : null,
   };
 }

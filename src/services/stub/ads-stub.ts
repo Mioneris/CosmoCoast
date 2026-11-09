@@ -1,16 +1,25 @@
-// Заглушка рекламы до Ф9: rewarded недоступен (кнопки скрыты), interstitial не показывается.
+// Заглушка рекламы до Ф9. По умолчанию rewarded недоступен (кнопки скрыты), interstitial не показывается.
+// Dev-параметр ?ads=ok (src/dev/params.ts) делает rewarded доступным и «успешно просмотренным» через RewardedStubMs.
 import type { AdResult, AdsPort, RewardedResult } from '../ports';
 
+/** Сколько «длится» заглушка rewarded при ?ads=ok. */
+export const REWARDED_STUB_MS = 400;
+
 export class StubAds implements AdsPort {
+  constructor(private readonly rewardedOk = false) {}
+
   isRewardedAvailable(): boolean {
-    return false;
+    return this.rewardedOk;
   }
 
-  showInterstitial(): Promise<AdResult> {
+  showInterstitial(placement?: string): Promise<AdResult> {
+    console.info(`[ads] interstitial ${placement ?? ''}`.trim());
     return Promise.resolve('unavailable');
   }
 
   showRewarded(): Promise<RewardedResult> {
-    return Promise.resolve('unavailable');
+    if (!this.rewardedOk) return Promise.resolve('unavailable');
+    console.info('[ads] rewarded watched (stub)');
+    return new Promise((resolve) => setTimeout(() => resolve('watched'), REWARDED_STUB_MS));
   }
 }

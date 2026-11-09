@@ -74,10 +74,10 @@ describe('hudCommand: кнопки HUD → команды', () => {
     expect(hudCommand('sound', fresh)).toEqual({ kind: 'toggleSound' });
     expect(hudCommand('atlas', fresh)).toBeNull();
     expect(hudCommand('jumpBar', fresh)).toBeNull();
-    expect(hudCommand('themes', fresh)).toEqual({ kind: 'stub', what: 'themes' });
+    expect(hudCommand('themes', fresh)).toEqual({ kind: 'openThemes' });
     expect(hudCommand('supernova', fresh)).toEqual({ kind: 'stub', what: 'supernova' });
     const full = view(makeCore(saveJson({ species: { 'comet-ice': 1 }, jumpProgress: config.jump.progressTarget })));
-    expect(hudCommand('atlas', full)).toEqual({ kind: 'stub', what: 'atlas' });
+    expect(hudCommand('atlas', full)).toEqual({ kind: 'openAtlas' });
     expect(hudCommand('jumpBar', full)).toEqual({ kind: 'stub', what: 'jumpOverlay' });
   });
 });

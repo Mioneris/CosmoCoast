@@ -1,0 +1,50 @@
+// Открытие и закрытие экранов поверх игры (атлас, «Темы»): игра на паузе, HUD спрятан и не ловит ввод.
+// Закрытие: команда ядра → при InterstitialGate { call: true } показ interstitial через AdsPort → InputGuard
+// (палец, закрывший экран, не нажмёт кнопку под собой). Решение «звать ли рекламу» принимает ядро.
+import type Phaser from 'phaser';
+import type { GameCore } from '../core/game-core';
+import type { AdsPort } from '../services/ports';
+import { SceneKey } from './scenes/keys';
+import type { GameSession } from './session';
+
+export type ScreenKind = 'atlas' | 'themes';
+
+/** Что нужно HUD, чтобы спрятаться под экраном. */
+export interface Coverable {
+  setCovered(covered: boolean): void;
+}
+
+const closeCommand = (kind: ScreenKind): ((core: GameCore) => ReturnType<GameCore['closeAtlas']>) =>
+  kind === 'atlas' ? (core) => core.closeAtlas() : (core) => core.closeThemes();
+
+export interface ScreenDeps {
+  readonly session: GameSession;
+  readonly ads: AdsPort;
+}
+
+/** Закрыть экран `scene`: ядро, реклама по ответу ядра, возврат в игру. */
+export async function closeScreen(scene: Phaser.Scene, deps: ScreenDeps, kind: ScreenKind): Promise<void> {
+  const events = deps.session.run(closeCommand(kind));
+  const gate = events.find((e) => e.type === 'InterstitialGate');
+  if (gate?.type === 'InterstitialGate' && gate.call) await deps.ads.showInterstitial(gate.placement);
+  deps.session.armGuard();
+  const plugin = scene.scene;
+  (plugin.get(SceneKey.Hud) as unknown as Coverable).setCovered(false);
+  plugin.resume(SceneKey.Game);
+  plugin.stop();
+}
+
+/** Экран можно открыть: игра идёт, пауза и другие экраны закрыты. */
+export function canOpenScreen(from: Phaser.Scene): boolean {
+  const plugin = from.scene;
+  return plugin.isActive(SceneKey.Game) && !plugin.isActive(SceneKey.Pause) && !plugin.isActive(SceneKey.Atlas) && !plugin.isActive(SceneKey.Themes);
+}
+
+/** Открыть экран поверх игры: пауза игры, HUD спрятан. */
+export function openScreen(from: Phaser.Scene, key: string, data?: object): void {
+  const plugin = from.scene;
+  if (!canOpenScreen(from)) return;
+  plugin.pause(SceneKey.Game);
+  (from as unknown as Coverable).setCovered(true);
+  plugin.launch(key, data);
+}

@@ -350,6 +350,14 @@ describe('цели и обучение', () => {
     expect(core.markCardSeen('planet-rock')).toEqual([{ type: 'CardSeen', speciesId: 'planet-rock' }]);
     expect(core.status().atlasDot).toBe(false);
   });
+
+  it('unseenIds отдаёт карточки с бейджем NEW и убирает просмотренные', () => {
+    const core = makeCore();
+    popBody(core, spawnedBody(core.tick(16)).id);
+    expect(core.unseenIds()).toEqual(['planet-rock']);
+    core.markCardSeen('planet-rock');
+    expect(core.unseenIds()).toEqual([]);
+  });
 });
 
 describe('темы и музыка', () => {

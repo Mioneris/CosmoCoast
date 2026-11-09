@@ -3,4 +3,6 @@ export const SceneKey = {
   Game: 'game',
   Hud: 'hud',
   Pause: 'pause',
+  Atlas: 'atlas',
+  Themes: 'themes',
 } as const;
