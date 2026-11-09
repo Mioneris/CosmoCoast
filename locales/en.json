@@ -1,6 +1,6 @@
 {
   "ui.boot.loading": "Loading…",
-  "ui.boot.tagline": "Fly through space and collect the galaxy atlas",
+  "ui.boot.tagline": "Coast through space and collect the galaxy atlas",
   "ui.hud.atlasCount": "{n}/{m}",
   "ui.hud.sectorChip": "{n}/{k}",
   "ui.hud.atlas": "Atlas",
@@ -34,7 +34,7 @@
   "ui.themes.tab.music": "Music",
   "ui.jump.title": "Jump to sector {n}",
   "ui.jump.noOthers": "no other sectors yet",
-  "ui.jump.go": "Fly",
+  "ui.jump.go": "Coast",
   "ui.jump.arrival": "Sector {n} · {name}",
   "ui.hint.tap": "Tap",
   "ui.hint.goal": "Goal: collect all {m}",
