@@ -67,7 +67,7 @@
 
   "nebula": { "blobs": 2, "blendMode": "ADD", "driftPxPerSec": 4 },
 
-  "ads": { "interstitialPlacements": ["jump", "atlasClose", "themesClose"], "lateRewardMs": 3000 },
+  "ads": { "interstitialPlacements": ["jump", "atlasClose", "themesClose"], "requireFirstJump": ["atlasClose", "themesClose"], "lateRewardMs": 3000 },
 
   "input": { "guardMs": 300 },
 
@@ -98,6 +98,7 @@
 
   "save": { "schemaVersion": 1, "autosaveSec": 30 },
   "analytics": { "performanceSampleSec": 30 },
+  "sim": { "tapShare": 0.67, "seeds": 20, "minutes": 120 },
   "balanceTargets": { "firstTenMinutes": { "minutes": 10, "minCards": 18, "minSector": 3 } },
 
   "onboarding": { "firstBodySpeciesId": "planet-rock", "hints": { "jumpBarAtBodies": 5, "pulseCount": 3 } }
