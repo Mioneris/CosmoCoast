@@ -27,6 +27,7 @@
 | `assets/**`, `tools/assets-gen/**` | «Рисование» |
 | `assets/audio/**`, `docs/requests/to-hq-audio.md`, `docs/labs/audio.md` | сессия «Звук» (запросы `docs/requests/to-audio.md` и `to-audio-3.md`) |
 | `src/**`, `tests/**`, `package.json`, конфиги сборки и линтера | Claude Code |
+| `tools/check-urls.mjs`, `tools/sim/**`, `tools/release-audit/**` (dev-инструменты из Ф2, Ф3, Ф10) | Claude Code |
 | `reports/**` | Claude Code (`F<N>.md`, `F<N>-questions`); штаб (`F<N>-answers.md`) |
 | `.claude/**`, `tools/hooks/**` | штаб (хуки автопуша) |
 | `prototype/**` | никто, заморожен |
