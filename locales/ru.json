@@ -28,6 +28,7 @@
   "ui.sector.species": "видов: {n}",
   "ui.sector.progress": "{n}/{k}",
   "ui.sector.here": "Здесь",
+  "ui.sector.fly": "Лететь",
   "ui.sector.open": "Открыт",
   "ui.themes.title": "Темы",
   "ui.themes.tab.themes": "Темы",
