@@ -370,7 +370,8 @@ function medianColor(png, points) {
 
 /**
  * Фон на всё окно: цвет у каждого края — градиент темы для этой высоты окна (верх → низ), а не чёрная или
- * одноцветная полоса. Допуск учитывает виньетку, туманность и свечение темы.
+ * одноцветная полоса. Допуск учитывает виньетку, туманность и свечение темы; тело, пролетающее у края в момент
+ * снимка, полосой не считается (оно светлее фона, полоса — темнее).
  */
 function edgeFill(png, theme) {
   const top = hex(theme.top);
@@ -383,19 +384,25 @@ function edgeFill(png, theme) {
   const samples = [];
   for (const fy of [0.3, 0.6, 0.9, 0.985]) {
     const y = Math.round((H - 1) * fy);
-    for (const [name, x] of [['левый', inset], ['правый', W - 1 - inset]]) samples.push({ name: `${name} край, ${Math.round(fy * 100)}% высоты`, y, color: medianColor(png, run(x, (fx, d) => [fx, y + d * 3])) });
+    for (const [edge, x] of [['левый', inset], ['правый', W - 1 - inset]]) samples.push({ edge, name: `${edge} край, ${Math.round(fy * 100)}% высоты`, y, color: medianColor(png, run(x, (fx, d) => [fx, y + d * 3])) });
   }
   for (const fx of [0.03, 0.5, 0.97]) {
     const x = Math.round((W - 1) * fx);
-    for (const [name, y] of [['верхний', inset], ['нижний', H - 1 - inset]]) samples.push({ name: `${name} край, ${Math.round(fx * 100)}% ширины`, y, color: medianColor(png, run(y, (fy, d) => [x + d * 3, fy])) });
+    for (const [edge, y] of [['верхний', inset], ['нижний', H - 1 - inset]]) samples.push({ edge, name: `${edge} край, ${Math.round(fx * 100)}% ширины`, y, color: medianColor(png, run(y, (fy, d) => [x + d * 3, fy])) });
   }
   const TOLERANCE = 34;
   const bad = [];
+  const lighter = new Map();
   for (const s of samples) {
     const want = expected(s.y);
-    const delta = Math.max(...s.color.map((c, i) => Math.abs(c - want[i])));
-    if (delta > TOLERANCE) bad.push(`${s.name}: ${s.color.join(',')} вместо ≈${want.map(Math.round).join(',')}`);
+    const diff = s.color.map((c, i) => c - want[i]);
+    const report = `${s.name}: ${s.color.join(',')} вместо ≈${want.map(Math.round).join(',')}`;
+    // темнее градиента — полоса (чёрная или цвета верха темы); светлее — тело или частица, пролетающие у края:
+    // на один край допускается одна такая проба
+    if (Math.min(...diff) < -TOLERANCE) bad.push(report);
+    else if (Math.max(...diff) > TOLERANCE) lighter.set(s.edge, [...(lighter.get(s.edge) ?? []), report]);
   }
+  for (const reports of lighter.values()) if (reports.length > 1) bad.push(...reports);
   // низ окна заметно светлее верха: градиент дотянут до самого края, а не обрывается полосой цвета верха
   const low = samples.filter((s) => s.y > H * 0.95).map((s) => s.color);
   const reachesBottom = low.every((c) => Math.max(...c.map((v, i) => Math.abs(v - top[i]))) > 12);
