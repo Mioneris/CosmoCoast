@@ -36,6 +36,8 @@
   "ui.jump.noOthers": "no other sectors yet",
   "ui.jump.go": "Go!",
   "ui.jump.arrival": "Sector {n} · {name}",
+  "ui.jump.buyGo": "Buy & go",
+  "ui.jump.need": "{n} more to {name}",
   "ui.hint.tap": "Tap",
   "ui.hint.goal": "Goal: collect all {m}",
   "ui.toast.newCard": "Discovered: {name}",
