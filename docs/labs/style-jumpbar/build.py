@@ -74,6 +74,35 @@ V = {
            cost='Частиц нет. Спрайтов: кружок 1 + кольцо-пульс 1; заливка и обводка рисуются кодом один раз.',
            halo=[], period=2.0, peak=.35, sweep=None, sparks=False, coin='pulse', glove=False, freeze=2.35, inner=True),
 }
+V['E'] = dict(kind='blink', blink=DUST, title='E — звёзды при заполнении + мигание жёлтым',
+    desc='Пока полоска заполняется, из переднего края при каждом лопании вылетают 3 белые звёздочки. Когда полная — заливка и ореол плавно мигают циан ↔ жёлтый, звёзд нет. Перчатки нет.',
+    cost='Частицы: 3 на лопание, жизнь 0,9 с → до 9 живых при частых тапах (из пула 300), у полной — 0. Спрайтов: ореол 3 + накладка заливки 1. Жёлтый — цвет пыли (золото = деньги): может читаться как «награда».',
+    freeze=2.5)
+V['F'] = dict(kind='blink', blink=ACC2, title='F — звёзды при заполнении + мигание фиолетовым',
+    desc='Звёздочки при заполнении те же. Когда полная — заливка и ореол плавно мигают циан ↔ фиолетовый `#B58CFF` (вторая нота акцента), звёзд нет. Перчатки нет.',
+    cost='Частицы: 3 на лопание, жизнь 0,9 с → до 9 живых при частых тапах (из пула 300), у полной — 0. Спрайтов: ореол 3 + накладка заливки 1. Фиолетовый не занят в UI ничем, кроме градиента кнопок.',
+    freeze=2.5)
+CYC, T0, DT, STP, NST = 7.0, 0.4, 0.42, 0.18, 10      # демо заполнения: цикл 7 с, 10 «лопаний»
+
+def bar_blink(v, state, uid):
+    col = v['blink']; rnd = random.Random(11); o = []
+    halo = ''.join(f'<rect x="{BAR_X-e}" y="{BAR_Y-e}" width="{BAR_W+2*e}" height="{BAR_H+2*e}" rx="{7+e}" fill="{col}" opacity="{a}"/>' for e, a in ((14, .10), (9, .16), (5, .26)))
+    over = f'<rect x="{BAR_X}" y="{BAR_Y}" width="{BAR_W}" height="{BAR_H}" rx="7" fill="{col}"/>'
+    def wrap(x): return f'<g class="gate"><g class="bl">{x}</g></g>' if state == 'fill' else f'<g class="bl">{x}</g>'
+    o.append(wrap(halo))
+    o.append(f'<rect x="{BAR_X}" y="{BAR_Y}" width="{BAR_W}" height="{BAR_H}" rx="7" fill="#fff" fill-opacity=".15"/>')
+    if state == 'full':
+        o.append(f'<rect x="{BAR_X}" y="{BAR_Y}" width="{BAR_W}" height="{BAR_H}" rx="7" fill="{ACC}"/>')
+    else:
+        o.append(f'<circle cx="{BAR_X+7}" cy="124" r="7" fill="{ACC}"/><rect class="fb" x="{BAR_X+7}" y="{BAR_Y}" width="{BAR_W-14}" height="{BAR_H}" fill="{ACC}"/><circle class="fc" cx="{BAR_X+7}" cy="124" r="7" fill="{ACC}"/>')
+    o.append(wrap(over))
+    if state == 'fill':
+        for k in range(NST):
+            fx = BAR_X + 7 + (BAR_W - 14) * (k + 1) / NST
+            for j, sz in enumerate((1.5, 1.1, .8)):
+                dx, dy = rnd.randint(-10, 10), -rnd.randint(14, 26)
+                o.append(f'<g transform="translate({fx:.1f} {BAR_Y+1}) scale({sz})"><path class="sk" style="--dx:{dx}px;--dy:{dy}px;animation-delay:{T0+k*DT+j*.06:.2f}s" d="M0,-6L1.6,-1.6L6,0L1.6,1.6L0,6L-1.6,1.6L-6,0L-1.6,-1.6Z" fill="#fff"/></g>')
+    return ''.join(o)
 
 # ---------- кадр игры ----------
 def frame(vk, state, uid):
@@ -105,6 +134,8 @@ def frame(vk, state, uid):
              f'<circle cx="270" cy="850" r="60" fill="{SURF2}"/>' + icon('question', 238, 818, 64))
     o.append(panel(384, 794, 112, 112, 28) + icon('themes', 412, 822, 56))
 
+    if v.get('kind') == 'blink':
+        o.append(bar_blink(v, state, uid)); return ''.join(o)
     # --- полоска ---
     if full and v['halo']:
         o.append('<g class="breathe">' + ''.join(
@@ -199,8 +230,58 @@ if(fz!==null){{(document.fonts?document.fonts.ready:Promise.resolve()).then(func
 </script></body></html>'''
     return html
 
+def page_blink(vk):
+    v = V[vk]; Wd = BAR_W - 14
+    def pct(t): return f'{t / CYC * 100:.3f}%'
+    fb = '0%{transform:scaleX(0)}'; fc = '0%{transform:translateX(0)}'
+    for k in range(NST):
+        t = T0 + k * DT; prev, nxt = k / NST, (k + 1) / NST
+        fb += f'{pct(t)}{{transform:scaleX({prev})}}{pct(t+STP)}{{transform:scaleX({nxt})}}'
+        fc += f'{pct(t)}{{transform:translateX({Wd*prev:.1f}px)}}{pct(t+STP)}{{transform:translateX({Wd*nxt:.1f}px)}}'
+    fb += '100%{transform:scaleX(1)}'; fc += f'100%{{transform:translateX({Wd}px)}}'
+    g = (T0 + (NST - 1) * DT + STP) / CYC * 100
+    css = font_css() + (
+        '*{box-sizing:border-box}html,body{margin:0;background:#0B1026;color:#F4F6FF;font-family:Nunito,system-ui,sans-serif;font-weight:800}'
+        'body{padding:10px}h1{font-size:20px;margin:0 0 4px}p{margin:2px 0;font-size:14px;color:#A9B1E0;font-weight:700}'
+        '.bar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}'
+        'button{font:inherit;font-size:14px;color:#F4F6FF;background:#232A5E;border:2px solid rgba(255,255,255,.25);border-radius:20px;padding:8px 14px;min-height:44px}'
+        'button.on{background:#7EE8FF;color:#0B1026;border-color:#7EE8FF}'
+        '.stage{display:flex;gap:8px;justify-content:center}.col{flex:1 1 0;min-width:0;max-width:540px}.cap{font-size:14px;text-align:center;padding:4px 0;color:#A9B1E0}'
+        'svg.f{display:block;width:100%;height:auto;border-radius:12px}'
+        'body[data-mode=big] .stage{flex-direction:column;align-items:center}body[data-mode=big] .col{width:100%}'
+        'body.bare{padding:0}body.bare .hd{display:none}body.bare .stage{gap:0;width:1080px}body.bare .col{max-width:none}body.bare svg.f{border-radius:0}')
+    css += f'''
+:root{{--bp:1s}}
+@keyframes bl{{0%,100%{{opacity:0}}50%{{opacity:1}}}}.bl{{animation:bl var(--bp) ease-in-out infinite}}
+@keyframes gate{{0%,{g:.2f}%{{opacity:0}}{g+.01:.2f}%,100%{{opacity:1}}}}.gate{{animation:gate {CYC}s linear infinite}}
+@keyframes fb{{{fb}}}.fb{{animation:fb {CYC}s cubic-bezier(.2,.8,.3,1) infinite;transform-origin:{BAR_X+7}px 124px}}
+@keyframes fc{{{fc}}}.fc{{animation:fc {CYC}s cubic-bezier(.2,.8,.3,1) infinite}}
+@keyframes sk{{0%{{opacity:1;transform:translate(0,0) rotate(0)}}12.9%{{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(60deg)}}100%{{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(60deg)}}}}
+.sk{{opacity:0;animation:sk {CYC}s linear infinite}}
+'''
+    ctr = ('<button data-bp="1.4s">Медленнее (1,4 с)</button><button data-bp="1s" class="on">Обычно (1 с)</button><button data-bp="0.7s">Быстрее (0,7 с)</button><button id="bm">Крупно</button>')
+    return f'''<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Полоска «до прыжка» — {v["title"]}</title><style>{css}</style></head>
+<body data-mode="side"><div class="hd"><h1>{v["title"]}</h1><p>{v["desc"]}</p><p>{v["cost"]}</p>
+<p>Поверни телефон набок: два кадра рядом читаются крупнее. Слева демо заполнения (повтор 7 с), справа полная полоска.</p><div class="bar">{ctr}</div></div>
+<div class="stage"><div class="col"><div class="cap">Заполнение (демо, 10 лопаний)</div><svg class="f" id="f-fill" viewBox="0 0 540 540" xmlns="http://www.w3.org/2000/svg">{frame(vk,"fill","n")}</svg></div>
+<div class="col"><div class="cap">Полная (60/60)</div><svg class="f" id="f-full" viewBox="0 0 540 540" xmlns="http://www.w3.org/2000/svg">{frame(vk,"full","f")}</svg></div></div>
+<script>
+(function(){{
+var q=new URLSearchParams(location.search),b=document.body;
+document.querySelectorAll('button[data-bp]').forEach(function(x){{x.onclick=function(){{document.documentElement.style.setProperty('--bp',x.dataset.bp);document.querySelectorAll('button[data-bp]').forEach(function(y){{y.classList.toggle('on',y===x)}})}}}});
+var bm=document.getElementById('bm');bm.onclick=function(){{var big=b.dataset.mode!=='big';b.dataset.mode=big?'big':'side';bm.textContent=big?'Рядом':'Крупно'}};
+if(q.get('bare'))b.classList.add('bare');
+if(q.get('full'))document.querySelectorAll('svg.f').forEach(function(s){{s.setAttribute('viewBox','0 0 540 960')}});
+var fz=q.get('freeze');
+if(fz!==null)(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){{document.getAnimations().forEach(function(a){{a.pause();a.currentTime=parseFloat(fz)*1000}});document.title='ready'}});
+}})();
+</script></body></html>'''
+
 for k in 'ABCD':
     open(os.path.join(HERE, f'{k}.html'), 'w', encoding='utf-8').write(page(k))
+for k in 'EF':
+    open(os.path.join(HERE, f'{k}.html'), 'w', encoding='utf-8').write(page_blink(k))
 print('html ok')
 
 # ---------- PNG ----------
@@ -242,5 +323,26 @@ with sync_playwright() as p:
         pg = br.new_page(viewport={'width': cw * cols, 'height': rows * (ch + 46)}, device_scale_factor=1)
         pg.goto(f'file://{hp}'); pg.wait_for_timeout(300)
         pg.screenshot(path=os.path.join(HERE, out), full_page=True); pg.close()
+    # E/F: кадры и сравнение «заполнение / пик мигания / спад»
+    cells = {}
+    for k in 'EF':
+        for t, tag in ((2.5, 'a'), (3.0, 'b')):
+            pg = br.new_page(viewport={'width': 1080, 'height': 1000}, device_scale_factor=1)
+            pg.goto(f'file://{HERE}/{k}.html?bare=1&full=1&freeze={t}'); pg.wait_for_function("document.title==='ready'")
+            if tag == 'a':
+                pg.screenshot(path=os.path.join(HERE, f'{k}.png'), clip={'x': 0, 'y': 0, 'width': 1080, 'height': 1000})
+                pg.screenshot(path=os.path.join(tmp, f'{k}-fill.png'), clip={'x': 0, 'y': 106, 'width': 540, 'height': 190})
+                pg.screenshot(path=os.path.join(tmp, f'{k}-peak.png'), clip={'x': 540, 'y': 106, 'width': 540, 'height': 190})
+            else:
+                pg.screenshot(path=os.path.join(tmp, f'{k}-trough.png'), clip={'x': 540, 'y': 106, 'width': 540, 'height': 190})
+            pg.close()
+    names = {'E': 'E жёлтый', 'F': 'F фиолетовый'}
+    its = []
+    for tag, lab in (('fill', 'заполнение: звёзды'), ('peak', 'полная: пик мигания'), ('trough', 'полная: спад (цвет заливки)')):
+        for k in 'EF': its.append((f'{names[k]} — {lab}', f'{k}-{tag}.png'))
+    hp = os.path.join(tmp, 'cmp-blink.html'); open(hp, 'w', encoding='utf-8').write(compare_page(its, 540, 190, 2, None))
+    pg = br.new_page(viewport={'width': 1080, 'height': 3 * (190 + 46)}, device_scale_factor=1)
+    pg.goto(f'file://{hp}'); pg.wait_for_timeout(300)
+    pg.screenshot(path=os.path.join(HERE, 'compare-blink.png'), full_page=True); pg.close()
     br.close()
 print('png ok')
