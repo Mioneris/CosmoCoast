@@ -95,6 +95,7 @@
     "minToneGapMs": 60, "maxVoices": 6,
     "legendArp": { "slot": "pop-rare", "semitones": [0, 4, 7, 14], "gapMs": 70 },
     "hyperjump": { "startSec": 0.4, "durationSec": 1.5, "fadeOutMs": 200 },
+    "sizeSemitones": { "S": 2, "M": 0, "L": -2 },
     "slotGainDb": {},
     "sparkDelayMs": { "rare": 120, "legend": 200 },
     "musicCrossfadeMs": 1500, "musicLoopFadeMs": 2000, "musicPreviewMs": 15000,
