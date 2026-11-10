@@ -12,6 +12,7 @@
         "ru": "мягкий синтвейв",
         "en": "soft synthwave"
       },
+      "key": "C major",
       "author": "Alex Smith (cynicmusic)",
       "source": "https://opengameart.org/content/calm-ambient-1-synthwave-4k"
     },
@@ -26,6 +27,7 @@
         "ru": "глубокий космос",
         "en": "deep space"
       },
+      "key": "E major",
       "author": "Centurion_of_war",
       "source": "https://opengameart.org/content/space-echo"
     },
@@ -40,6 +42,7 @@
         "ru": "мечтательный синтвейв",
         "en": "dreamy synthwave"
       },
+      "key": "C major",
       "author": "Alex Smith (cynicmusic)",
       "source": "https://opengameart.org/node/97099"
     },
@@ -54,6 +57,7 @@
         "ru": "пэды и пианино",
         "en": "pads & piano"
       },
+      "key": "A minor",
       "author": "Alex Smith (cynicmusic)",
       "source": "https://opengameart.org/content/calm-ambient-3-lifewave-2k"
     },
@@ -68,6 +72,7 @@
         "ru": "нежное пианино",
         "en": "gentle piano"
       },
+      "key": "G major",
       "author": "Alex Smith (cynicmusic)",
       "source": "https://opengameart.org/content/calm-piano-1-vaporware",
       "previewStartSec": 36
@@ -83,6 +88,7 @@
         "ru": "тёплый эмбиент",
         "en": "warm ambient"
       },
+      "key": "C major",
       "author": "Alex Smith (cynicmusic)",
       "source": "https://opengameart.org/content/another-august"
     },
@@ -97,6 +103,7 @@
         "ru": "загадочный эмбиент",
         "en": "mysterious ambient"
       },
+      "key": "E minor",
       "author": "Alex Smith (cynicmusic)",
       "source": "https://opengameart.org/content/sirens-in-darkness"
     },
@@ -111,6 +118,7 @@
         "ru": "дрон, глубокий космос",
         "en": "drone, deep space"
       },
+      "key": "C drone",
       "author": "yd",
       "source": "https://opengameart.org/content/space-music-out-there"
     },
@@ -125,6 +133,7 @@
         "ru": "лёгкий электро-чилл",
         "en": "light electro chill"
       },
+      "key": "D minor",
       "author": "Andrewkn",
       "source": "https://freesound.org/s/404458",
       "previewStartSec": 189
@@ -140,6 +149,7 @@
         "ru": "космический фон",
         "en": "space backdrop"
       },
+      "key": "C minor",
       "author": "yd",
       "source": "https://opengameart.org/node/17424",
       "previewStartSec": 153
@@ -155,6 +165,7 @@
         "ru": "тихие пэды",
         "en": "quiet pads"
       },
+      "key": "C major",
       "author": "Alex Smith (cynicmusic)",
       "source": "https://opengameart.org/node/97110"
     }

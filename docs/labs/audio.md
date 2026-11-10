@@ -1,6 +1,6 @@
 # Лаборатория «Звук» — запуск и инструкции
 
-Лаборатория — отдельный проект в claude.ai, как «Стиль», «Рисование» и «Механика». Задача — `docs/requests/to-audio-3.md`, `to-audio-4.md`, `to-audio-5.md` и `to-audio-6.md` (музыка 96 кбит/с) (слоты — `docs/requests/to-audio.md`). Процесс и права на пути — `docs/workflow.md`. Правила описаны один раз, в блоке «Инструкции проекта» ниже; в других местах они не дублируются.
+Лаборатория — отдельный проект в claude.ai, как «Стиль», «Рисование» и «Механика». Задача — `docs/requests/to-audio-3.md`, `to-audio-4.md`, `to-audio-5.md`, `to-audio-6.md` (музыка 96 кбит/с) и `to-audio-7.md` (звук тапа: мелодия) (слоты — `docs/requests/to-audio.md`). Процесс и права на пути — `docs/workflow.md`. Правила описаны один раз, в блоке «Инструкции проекта» ниже; в других местах они не дублируются.
 
 ## Как создать (один раз)
 1. claude.ai → Projects → New project, имя «GameDev · Звук» (по аналогии с «GameDev · Стиль»).
@@ -46,3 +46,7 @@ Git: работаем только в main, веток и PR нет. Пушь в
 Начинаем. Подключи репо Mioneris/CosmoCoast с правом push и склонируй. Прочитай CLAUDE.md, docs/labs/audio.md, docs/requests/to-audio.md, to-audio-3.md и to-audio-4.md, assets/audio/LICENSES.md и docs/requests/to-hq-audio.md.
 Музыка готова (11 треков). Работа сейчас — эффекты и UI (15 слотов: pop-*, ui-*, hyperjump). Сначала паспорт задачи и кандидаты по слотам с проверенной на странице лицензией CC0; скачать файлы я помогу. После моего «ок» обрабатывай и пушь частями.
 ```
+
+## Заметки сессий
+- **10.11.2026, запрос №7.** Из чата достаётся GitHub (`git clone`, `git sparse-checkout`, `raw.githubusercontent.com`), а Freesound, OpenGameArt и Kenney по-прежнему нет. Поэтому CC0-библиотеку VCSL (github.com/sgossner/VCSL: записи инструментов и FM-синтезатора Yamaha TX81Z, CC0) можно брать без Ильяса: `git clone --depth 1 --filter=blob:none --sparse https://github.com/sgossner/VCSL.git`, затем `git sparse-checkout set "<папка>"`; список файлов — `git ls-tree -r --name-only HEAD`. WebFetch страницы github.com закрыты robots.txt. Демо тапа-мелодии и скрипты сборки нот лежат в `docs/labs/audio-demo/` (README внутри).
+
