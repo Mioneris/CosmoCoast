@@ -14,6 +14,17 @@ const params: HyperjumpParams = { totalMs: total, flashAlphaMax: config.jump.fla
 const frameAt = (ms: number, p: HyperjumpParams = params) => hyperjumpFrame(ms, p);
 const samples = Array.from({ length: 301 }, (_, i) => i * 5);
 
+describe('заголовок оверлея: название вместо номера', () => {
+  it('ui.jump.title в обеих локалях с {name}, без {n}', async () => {
+    for (const lang of ['ru', 'en']) {
+      const loc = (await import(`../../locales/${lang}.json`)).default as Record<string, string>;
+      expect(loc['ui.jump.title']).toContain('{name}');
+      expect(loc['ui.jump.title']).not.toContain('{n}');
+      expect(loc['ui.jump.noOthers']).toBeUndefined();
+    }
+  });
+});
+
 describe('модель оверлея прыжка', () => {
   it('«Редкая находка» — только если ядро предлагает и rewarded доступен', () => {
     const info = { target: 2, sameSector: false, mode: 'fly' as const, rareFindOffered: true };

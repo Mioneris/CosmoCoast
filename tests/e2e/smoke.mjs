@@ -155,7 +155,7 @@ try {
       if (m.type() === 'error') errors.push(m.text());
       if (m.type() === 'info') logs.push(m.text());
     });
-    await pg.goto(`http://localhost:5198/?lang=ru&${query}`);
+    await pg.goto(`http://localhost:5198/?${/lang=/.test(query) ? '' : 'lang=ru&'}${query}`);
     await pg.waitForFunction(() => window.__cosmoGame?.scene.isActive('hud'));
     await pg.waitForTimeout(600);
     await pg.evaluate(() => {
@@ -411,7 +411,7 @@ try {
     return { active: g.scene.isActive('jump'), gamePaused: g.scene.isPaused('game'), full: g.scene.getScene('game').deps.session.core.status().jumpBarFull, rare: jump.rareVisible, texts: jump.texts.map((t) => t.object.text) };
   });
   check(ov.active && ov.gamePaused && ov.full, 'Ф6: полоска полная → оверлей прыжка, полёт стоит', JSON.stringify(ov));
-  check(ov.texts.includes('Прыжок в сектор 2') && ov.texts.includes('Туманность') && ov.texts.includes('Поехали!'), 'Ф6/Ф12: оверлей без пыли: цель — рубеж (сектор 2), заголовок, название, «Поехали!»', ov.texts.join(' | '));
+  check(ov.texts.includes('Прыжок в сектор «Туманность»') && ov.texts.includes('Поехали!'), 'Ф6/Ф12: оверлей без пыли: цель — рубеж (сектор 2), заголовок, название, «Поехали!»', ov.texts.join(' | '));
   check(!ov.rare, 'Ф6: без ?ads=ok «Редкая находка» скрыта');
   const frozen = await j.evaluate(() => JSON.stringify(window.__cosmoGame.scene.getScene('game').deps.session.core.frames()));
   await j.waitForTimeout(500);
@@ -437,7 +437,7 @@ try {
   check((await scene(j, 'hud', (h) => h.pulses.jumpBar.container.scale)) === 1, 'Ф6: при открытом оверлее пульс полоски остановлен');
   const interJ = logs.filter((l) => l.includes('ads] interstitial jump')).length;
   await j.waitForTimeout(300);
-  await j.mouse.click(270, 548); // «Поехали!»
+  await j.mouse.click(270, 572); // «Поехали!»
   const hyper = await sampleHyper(j, 1900);
   check(logs.filter((l) => l.includes('ads] interstitial jump')).length === interJ + 1, 'Ф6: «Поехали!» вызвала [ads] interstitial jump');
   const live = hyper.filter((x) => x.f);
@@ -464,10 +464,10 @@ try {
   await buyP.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
   await buyP.waitForTimeout(500);
   const buyTexts = await scene(buyP, 'jump', (s) => s.texts.map((t) => t.object.text));
-  check(buyTexts.includes('Прыжок в сектор 3') && buyTexts.includes('Пояс гигантов') && buyTexts.includes('Купить и лететь') && buyTexts.includes('500') && !buyTexts.includes('Поехали!'), 'Ф12: пыли хватает — «Купить и лететь · 500», цель сектор 3', buyTexts.join(' | '));
+  check(buyTexts.includes('Прыжок в сектор «Пояс гигантов»') && buyTexts.includes('Купить и лететь') && buyTexts.includes('500') && !buyTexts.includes('Поехали!'), 'Ф12: пыли хватает — «Купить и лететь · 500», цель сектор 3', buyTexts.join(' | '));
   const dustBefore = await core(buyP, (c) => c.status().dust);
   const interBuy = logs.filter((l) => l.includes('ads] interstitial jump')).length;
-  await buyP.mouse.click(270, 548);
+  await buyP.mouse.click(270, 572);
   await buyP.waitForTimeout(3500);
   const buyRes = await core(buyP, (c) => ({ sector: c.status().sector, dust: c.status().dust, bar: c.status().jumpProgress, first: c.status().flags.firstJump, owned: c.snapshot().sectors }));
   check(buyRes.sector === 3 && buyRes.bar === 0 && buyRes.first && buyRes.owned.includes(3) && dustBefore - buyRes.dust >= 500 && dustBefore - buyRes.dust < 560, 'Ф12: «Купить и лететь» → сектор 3 куплен, пыль −500, прыжок по полоске', JSON.stringify({ dustBefore, ...buyRes }));
@@ -479,16 +479,29 @@ try {
   await needP.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
   await needP.waitForTimeout(500);
   const needTexts = await scene(needP, 'jump', (s) => s.texts.map((t) => t.object.text));
-  check(needTexts.includes('Прыжок в сектор 2') && needTexts.includes('Поехали!') && needTexts.some((t) => t.startsWith('До «Пояс гигантов» ещё')), 'Ф12: пыли мало — цель сектор 2 и строка «До «Пояс гигантов» ещё N»', needTexts.join(' | '));
+  check(needTexts.includes('Прыжок в сектор «Туманность»') && needTexts.includes('Поехали!') && needTexts.some((t) => t.startsWith('До «Пояс гигантов» ещё')), 'Ф12: пыли мало — цель сектор 2 и строка «До «Пояс гигантов» ещё N»', needTexts.join(' | '));
   const needN = needTexts.find((t, i) => needTexts[i - 1]?.startsWith('До «Пояс гигантов»'));
   check(/^\d+$/.test(needN ?? ''), 'Ф12: число нехватки отдельной частью строки (иконка dust-gem перед ним)', String(needN));
   await needP.close();
+
+  // --- Ф12/Ф13-0а: заголовок оверлея «Прыжок в сектор «Название»» влезает в карточку (все 5 секторов, RU и EN) ---
+  for (const lang of ['ru', 'en']) {
+    for (const [sec, dust, target] of [[1, 0, 1], [2, 0, 2], [3, 0, 3], [4, 0, 4], [4, 99999, 5]]) {
+      const tp = await open(`sector=${sec}&dust=${dust}&bar=59&lang=${lang}`);
+      await popOne(tp);
+      await tp.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
+      await tp.waitForTimeout(450);
+      const ti = await scene(tp, 'jump', (s) => ({ text: s.titleText.object.text, w: s.titleText.width, h: s.titleText.object.displayHeight, size: s.titleText.object.style.fontSize, target: s.model.target }));
+      check(ti.target === target && ti.w <= 392 + 0.5 && ti.h <= 130 && ti.text.includes('«') === (lang === 'ru'), `Ф12: заголовок оверлея ${lang} сектор ${target} влезает (≤ 392, ≤ 2 строк)`, JSON.stringify(ti));
+      await tp.close();
+    }
+  }
 
   // --- тапы и спавн стоят во время гиперпрыжка ---
   const k = await open('sector=2&bar=59');
   await popOne(k);
   await k.waitForTimeout(600);
-  await k.mouse.click(270, 548);
+  await k.mouse.click(270, 572);
   await k.waitForTimeout(500);
   const cardsK = await core(k, (c) => c.status().cards);
   const gameLive = await k.evaluate(() => !window.__cosmoGame.scene.isPaused('game'));
@@ -569,12 +582,12 @@ try {
   const offered = await scene(rf, 'jump', (s) => s.rareVisible);
   check(offered, 'Ф6: с ?ads=ok и ★ в целевом секторе на оверлее есть «Реклама: Редкая находка»');
   const rareTxt = await scene(rf, 'jump', (s) => s.texts.map((t) => t.object.text));
-  check(rareTxt.includes('Реклама: Редкая находка') && rareTxt.includes('Прыжок в сектор 2'), 'Ф6: подписи оверлея: «Прыжок в сектор 2», «Реклама: Редкая находка»', rareTxt.join(' | '));
-  await rf.mouse.click(270, 648);
+  check(rareTxt.includes('Реклама: Редкая находка') && rareTxt.includes('Прыжок в сектор «Туманность»'), 'Ф6: подписи оверлея: «Прыжок в сектор «Туманность»», «Реклама: Редкая находка»', rareTxt.join(' | '));
+  await rf.mouse.click(270, 670);
   await rf.waitForTimeout(900);
   const armed = await rf.evaluate(() => window.__armed);
   check(armed === 2 && !(await scene(rf, 'jump', (s) => s.rareVisible)) && (await rf.evaluate(() => window.__cosmoGame.scene.isActive('jump'))), 'Ф6: rewarded watched → RareFindArmed(2), кнопка погашена, оверлей открыт', String(armed));
-  await rf.mouse.click(270, 548);
+  await rf.mouse.click(270, 572);
   await rf.waitForTimeout(2200);
   for (let i = 0; i < 80; i++) {
     if ((await rf.evaluate(() => window.__spawns.length)) > 0) break;
@@ -849,7 +862,7 @@ try {
   const jumpToast = await scene(jp, 'jump', (s) => ({ visible: s.toasts.text.object.visible, text: s.toasts.text.object.text }));
   check(jumpToast.visible && jumpToast.text === 'Реклама не загрузилась', 'Ф8: тост показывается внутри оверлея прыжка', JSON.stringify(jumpToast));
   const playedJump = (await audioOf(jp)).played;
-  await jp.mouse.click(270, 548); // «Поехали!»
+  await jp.mouse.click(270, 572); // «Поехали!»
   await jp.waitForTimeout(700);
   const hyper = await jp.evaluate(() => {
     const g = window.__cosmoGame.scene.getScene('game');
@@ -981,7 +994,7 @@ try {
     await popOne(ad);
     await ad.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
     await ad.waitForTimeout(500);
-    await ad.mouse.click(270, 548); // «Поехали!»
+    await ad.mouse.click(270, 572); // «Поехали!»
     await ad.waitForTimeout(2600);
     const adLines = logs.slice(adLogs0).filter((l) => l.startsWith('[bridge-ads]') && /interstitial/.test(l));
     check(adLines.join('|') === '[bridge-ads] interstitial jump: show|[bridge-ads] state interstitial: loading|[bridge-ads] state interstitial: failed|[bridge-ads] result interstitial jump: error', 'Ф9: «Поехали!» → bridge.advertisement.showInterstitial(jump), исход по событиям', adLines.join(' | '));

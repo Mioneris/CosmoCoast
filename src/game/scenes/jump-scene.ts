@@ -81,13 +81,19 @@ export class JumpScene extends Phaser.Scene {
 
     const sector = this.deps.config.sectors.find((s) => s.id === this.model.target);
     this.group.add(addEmblem(this, sector?.emblem ?? '', L.card.cx, L.emblem.cy, L.emblem.size));
-    this.text(t('ui.jump.title', { n: this.model.target }), L.card.cx, L.title.cy, L.title.fontSize, UI_COLOR.text);
-    this.text(t(`sector.${this.model.target}`), L.card.cx, L.name.cy, L.name.fontSize, UI_COLOR.textMuted);
+    this.addTitle(t('ui.jump.title', { name: t(`sector.${this.model.target}`) }));
     if (this.model.need) this.addNeedLine(this.model.need.sector, this.model.need.n);
     if (this.model.price !== null) this.addBuyLabel(this.model.price);
     else this.text(t('ui.jump.go'), L.go.cx, L.go.cy, L.go.fontSize, UI_COLOR.textOnAccent);
     // подпись «Редкой находки» сдвинута вправо на ширину значка; значок рисует art
     this.rareText = this.text(t('ui.rewarded.rareFind'), L.rare.cx + L.rare.badgePx / 2 + 4, L.rare.cy, L.rare.fontSize, UI_COLOR.accent);
+    // значок + подпись должны уместиться в контур с полем по краям
+    const rareMax = L.rare.width - L.rare.badgePx - 4 - 2 * L.rare.padX;
+    if (this.rareText.width > rareMax) {
+      const size = Math.floor(L.rare.fontSize * (rareMax / this.rareText.width));
+      this.dropText(this.rareText);
+      this.rareText = this.text(t('ui.rewarded.rareFind'), L.rare.cx + L.rare.badgePx / 2 + 4, L.rare.cy, size, UI_COLOR.accent);
+    }
     this.rareText.object.setVisible(this.model.showRareFind);
 
     this.group.add(addIcon(this, 'close', L.close.cx, L.close.cy, L.close.iconPx));
@@ -118,11 +124,19 @@ export class JumpScene extends Phaser.Scene {
   }
 
   /** «Купить и лететь» + dust-gem + цена: одна группа по центру кнопки (STYLE, оверлей прыжка). */
-  private addBuyLabel(price: number): void {
+  private addBuyLabel(price: number, fontSize: number = L.go.fontSize): void {
     const { buy: B, go } = L;
-    const label = this.text(t('ui.jump.buyGo'), 0, go.cy, go.fontSize, UI_COLOR.textOnAccent);
-    const value = this.text(t('ui.price', { n: price }).replace(/^\s+/, ''), 0, go.cy, go.fontSize, UI_COLOR.textOnAccent);
+    const label = this.text(t('ui.jump.buyGo'), 0, go.cy, fontSize, UI_COLOR.textOnAccent);
+    const value = this.text(t('ui.price', { n: price }), 0, go.cy, fontSize, UI_COLOR.textOnAccent);
     const total = label.width + B.gap + B.gemPx + B.gemGap + value.width;
+    const max = go.width - 2 * B.padX;
+    if (total > max && fontSize > 12) {
+      // группа шире кнопки с полем: пересобрать мельче, чтобы буквы не упирались в край
+      this.dropText(label);
+      this.dropText(value);
+      this.addBuyLabel(price, Math.floor(fontSize * (max / total)));
+      return;
+    }
     let x = go.cx - total / 2;
     label.moveTo(x + label.width / 2, go.cy, this.view);
     x += label.width + B.gap;
@@ -132,8 +146,8 @@ export class JumpScene extends Phaser.Scene {
   }
 
   /** «До «Название» ещё N»: иконка dust-gem стоит перед числом, остальное — части строки локали вокруг {n}. */
-  private addNeedLine(sector: number, n: number): void {
-    const { need: N } = L;
+  private addNeedLine(sector: number, n: number, fontSize: number = L.need.fontSize): void {
+    const N = { ...L.need, fontSize };
     const mark = '\u0001';
     const [pre = '', post = ''] = t('ui.jump.need', { name: t(`sector.${sector}`), n: mark }).split(mark);
     const color = UI_COLOR.textMuted;
@@ -141,6 +155,12 @@ export class JumpScene extends Phaser.Scene {
     const num = this.text(String(n), 0, N.cy, N.fontSize, color);
     const b = post ? this.text(post, 0, N.cy, N.fontSize, color) : null;
     const total = (a?.width ?? 0) + N.gemPx + N.gap + num.width + (b?.width ?? 0);
+    if (total > L.textMaxWidth && fontSize > 12) {
+      // не влезло в карточку — пересобрать строку мельче
+      for (const part of [a, num, b]) if (part) this.dropText(part);
+      this.addNeedLine(sector, n, Math.floor(fontSize * (L.textMaxWidth / total)));
+      return;
+    }
     let x = L.card.cx - total / 2;
     if (a) {
       a.moveTo(x + a.width / 2, N.cy, this.view);
@@ -151,6 +171,31 @@ export class JumpScene extends Phaser.Scene {
     num.moveTo(x + num.width / 2, N.cy, this.view);
     x += num.width;
     b?.moveTo(x + b.width / 2, N.cy, this.view);
+  }
+
+  /**
+   * Заголовок «Прыжок в сектор «Название»» (STYLE, «Оверлей прыжка»): L, ширина ≤ title.maxWidth, перенос в
+   * 2 строки по центру; если и так не влезает — размер M.
+   */
+  private addTitle(content: string): void {
+    const T = L.title;
+    for (const fontSize of [T.fontSize, T.fallbackFontSize]) {
+      const text = new CrispText(this, content, { x: L.card.cx, y: T.cy, fontSize, color: UI_COLOR.text, wrapWidth: T.maxWidth, lineSpacing: Math.round(fontSize * T.lineSpacing) }, this.view);
+      const lines = text.object.getWrappedText().length;
+      if ((lines <= T.maxLines && text.width <= T.maxWidth) || fontSize === T.fallbackFontSize) {
+        this.group.add(text.object);
+        this.texts.push(text);
+        this.titleText = text;
+        text.moveTo(L.card.cx, lines > 1 ? T.cyTwoLines : T.cy, this.view);
+        return;
+      }
+      text.object.destroy();
+    }
+  }
+
+  private dropText(text: CrispText): void {
+    this.texts.splice(this.texts.indexOf(text), 1);
+    text.object.destroy();
   }
 
   override update(_time: number, delta: number): void {
@@ -189,6 +234,8 @@ export class JumpScene extends Phaser.Scene {
     surfaceCircle(g, L.close.cx, L.close.cy, L.close.size / 2);
   }
 
+  /** Заголовок оверлея (для проверки размера в e2e). */
+  titleText?: CrispText;
   private rareVisible = false;
   private rareBadge!: Phaser.GameObjects.Image;
 

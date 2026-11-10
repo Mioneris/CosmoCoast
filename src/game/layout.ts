@@ -61,15 +61,17 @@ export const HUD_LAYOUT = {
 /** Оверлей прыжка (STYLE, «UI → Оверлей прыжка»): карточка 440×540 по центру зоны; вертикальные позиции внутри — допущение (Ф6). */
 export const JUMP_LAYOUT = {
   card: { cx: ZONE.centerX, cy: 480, width: 440, height: 540, radius: 36 },
-  emblem: { cy: 310, size: 120 },
-  title: { cy: 412, fontSize: FONT_SIZE.L },
-  name: { cy: 458, fontSize: FONT_SIZE.M },
+  /** Максимальная ширина строк внутри карточки: 440 минус отступы 40 с каждой стороны. */
+  textMaxWidth: 360,
+  emblem: { cy: 298, size: 120 },
+  /** Заголовок: ширина ≤ 392, до 2 строк (межстрочный 1,1), иначе размер M; название сектора внутри заголовка. */
+  title: { cy: 440, cyTwoLines: 418, fontSize: FONT_SIZE.L, fallbackFontSize: FONT_SIZE.M, maxWidth: 392, maxLines: 2, lineSpacing: 0.1 },
   /** Строка «До … ещё N» под названием: иконка dust-gem 28, текст S. */
-  need: { cy: 490, fontSize: FONT_SIZE.S, gemPx: 28, gap: 6 },
+  need: { cy: 497, fontSize: FONT_SIZE.S, gemPx: 28, gap: 6 },
   /** «Купить и лететь»: подпись + dust-gem 36 + цена (M) одной группой по центру кнопки. */
-  buy: { gemPx: 36, gap: 14, gemGap: 6 },
-  go: { cx: ZONE.centerX, cy: 548, width: 360, height: 88, fontSize: FONT_SIZE.M },
-  rare: { cx: ZONE.centerX, cy: 648, width: 360, height: 72, fontSize: 26, badgePx: 28, strokePx: 3 },
+  buy: { gemPx: 36, gap: 14, gemGap: 6, padX: 28 },
+  go: { cx: ZONE.centerX, cy: 574, width: 360, height: 88, fontSize: FONT_SIZE.M },
+  rare: { cx: ZONE.centerX, cy: 670, width: 360, height: 72, fontSize: 26, badgePx: 28, strokePx: 3, padX: 24 },
   /** «×»: показ 48, зона 88×88, отступ 16 от угла карточки (центр зоны внутри карточки). */
   close: { cx: 446, cy: 254, size: 48, zone: 88, iconPx: 34 },
 } as const;
