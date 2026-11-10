@@ -14,9 +14,6 @@ export interface SoundCue {
 /** Предел сдвига высоты записи (spec «Звук», допущение 09.11). */
 export const MAX_SHIFT_SEMITONES = 2;
 
-/** Размер сдвигает тон на ступень пентатоники: S выше, L ниже (Допущение Ф8: ступень = 2 полутона, в пределе ±2). */
-export const SIZE_SEMITONES: Readonly<Record<SizeClass, number>> = { S: 2, M: 0, L: -2 };
-
 /** Слот тона по типу тела; у корабля (только ★★) своего тона нет — звучит арпеджио. */
 const POP_SLOT: Readonly<Record<Kind, SoundSlot | null>> = {
   comet: 'pop-comet',
@@ -56,7 +53,7 @@ export function popCues(pop: PopSound, audio: Config['audio']): SoundCue[] {
   }
   const cues: SoundCue[] = [];
   const slot = POP_SLOT[pop.kind];
-  const semitones = clampShift(pop.wave ? waveSemitones(pop.wave.index, pop.wave.count) : SIZE_SEMITONES[pop.size]);
+  const semitones = clampShift(pop.wave ? waveSemitones(pop.wave.index, pop.wave.count) : audio.sizeSemitones[pop.size]);
   if (slot) cues.push({ slot, semitones, delayMs: 0 });
   if (pop.tier === 'rare') {
     cues.push({ slot: 'pop-rare', semitones: 0, delayMs: 0 }, { slot: 'pop-rare-spark', semitones: 0, delayMs: audio.sparkDelayMs.rare });

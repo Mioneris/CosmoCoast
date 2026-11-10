@@ -1,7 +1,8 @@
-// Заглушка платформы до Ф9 (Bridge ещё не подключён): язык — английский по умолчанию, звук включён.
+// Платформа без Bridge: безопасные значения (язык — английский, звук включён, паузы нет). Работает,
+// когда Bridge не поднялся (сбой или молчание initialize), в dev при ?bridge=0 и ?mute=1 и в тестах.
 // Dev ?mute=1 передаёт audioEnabled = false: проверка причины тишины «платформа» (VolumeController).
-// Подписки хранятся: emitAudioState / emitPauseState зовёт только dev-хук и e2e (в Ф9 их заменят события Bridge).
-import type { PlatformPort } from '../ports';
+// emitAudioState / emitPauseState зовёт только dev-хук и e2e.
+import { NO_INSETS, type Insets, type PlatformPort } from '../ports';
 
 export class StubPlatform implements PlatformPort {
   private readonly audioListeners: ((enabled: boolean) => void)[] = [];
@@ -14,7 +15,19 @@ export class StubPlatform implements PlatformPort {
   }
 
   gameReady(): void {
-    // Bridge подключается в Ф9
+    // платформы нет — сообщать некому
+  }
+
+  setInGameLoading(): void {
+    // платформы нет — сообщать некому
+  }
+
+  isPaused(): boolean {
+    return false;
+  }
+
+  safeArea(): Insets {
+    return NO_INSETS;
   }
 
   isAudioEnabled(): boolean {

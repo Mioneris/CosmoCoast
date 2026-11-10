@@ -7,6 +7,17 @@ import { createSeededRng } from '../src/core/random';
 import { gameData } from '../src/data';
 
 describe('dev-параметры адреса', () => {
+  it('?bridge=0 выключает Bridge, ?seed=N — детерминированная случайность', () => {
+    expect(readDevParams('').bridge).toBe(true);
+    expect(readDevParams('?bridge=1').bridge).toBe(true);
+    expect(readDevParams('?bridge=0').bridge).toBe(false);
+    expect(readDevParams('?seed=7').seed).toBe(7);
+    expect(readDevParams('?seed=0').seed).toBe(0);
+    expect(readDevParams('?seed=1.5').seed).toBeNull();
+    expect(readDevParams('?seed=-1').seed).toBeNull();
+    expect(readDevParams('').seed).toBeNull();
+  });
+
   it('?ads=ok включает заглушку rewarded, ?dust — стартовая пыль', () => {
     expect(readDevParams('?ads=ok').adsOk).toBe(true);
     expect(readDevParams('?ads=1').adsOk).toBe(false);

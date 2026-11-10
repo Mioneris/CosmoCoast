@@ -1,10 +1,17 @@
 #!/usr/bin/env node
 // Сканирует сборку и падает на любом внешнем http(s)-адресе вне allowlist (Playgama 1.2.4, 1.2.5:
 // внешние ресурсы и аналитика запрещены). Запуск: node tools/check-urls.mjs [папка=dist].
-// Ф9 добавит исключение для playgama-bridge.js: точное имя + побайтное совпадение с node_modules/@playgama/bridge.
-import { readFileSync, readdirSync } from 'node:fs';
-import { extname, join, relative, resolve } from 'node:path';
+// Единственное исключение по файлу — playgama-bridge.js в корне сборки (Ф9): только с точным именем и только
+// при побайтном совпадении с node_modules/@playgama/bridge/dist/playgama-bridge.js (LGPL, файл без правок).
+// Его адреса (загрузчики SDK площадок и т. п.) не считаются нарушением и печатаются отдельным списком;
+// файл с тем же именем, но другим содержимым — нарушение целиком.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+export const BRIDGE_FILE = 'playgama-bridge.js';
+const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
+export const BRIDGE_ORIGINAL = resolve(ROOT, 'node_modules', '@playgama', 'bridge', 'dist', BRIDGE_FILE);
 
 /** Разрешённые адреса: не запросы в сеть, а идентификаторы внутри кода. Каждый — с причиной. */
 export const URL_ALLOWLIST = [
@@ -31,16 +38,39 @@ export function isAllowed(url) {
   return URL_ALLOWLIST.some((rule) => (rule.exact ? url === rule.exact : url.startsWith(rule.prefix)));
 }
 
-/** Возвращает { violations, allowed }: найденные адреса с файлами. */
-export function scanUrls(dir) {
+/** Уникальные адреса в тексте, по порядку появления. */
+export function urlsIn(text) {
+  return [...new Set([...text.matchAll(URL_PATTERN)].map((match) => trimUrl(match[0])))];
+}
+
+/**
+ * Файл where (путь от корня сборки) — нетронутый Bridge: точное имя в корне и те же байты, что в оригинале.
+ * original — путь к эталону (по умолчанию из node_modules); нет эталона — исключения нет.
+ */
+export function isPristineBridge(where, bytes, original = BRIDGE_ORIGINAL) {
+  if (where.split(sep).join('/') !== BRIDGE_FILE) return false;
+  return existsSync(original) && Buffer.compare(bytes, readFileSync(original)) === 0;
+}
+
+/**
+ * Возвращает { violations, allowed, bridgeUrls }: найденные адреса с файлами; bridgeUrls — адреса внутри
+ * нетронутого playgama-bridge.js (null — такого файла в сборке нет).
+ */
+export function scanUrls(dir, bridgeOriginal = BRIDGE_ORIGINAL) {
   const violations = [];
   const allowed = new Map();
+  let bridgeUrls = null;
   for (const file of listFiles(dir)) {
     if (!TEXT_EXTENSIONS.has(extname(file).toLowerCase())) continue;
-    const text = readFileSync(file, 'utf8');
+    const bytes = readFileSync(file);
+    const text = bytes.toString('utf8');
+    const where = relative(dir, file);
+    if (isPristineBridge(where, bytes, bridgeOriginal)) {
+      bridgeUrls = urlsIn(text);
+      continue;
+    }
     for (const match of text.matchAll(URL_PATTERN)) {
       const url = trimUrl(match[0]);
-      const where = relative(dir, file);
       if (isAllowed(url)) {
         allowed.set(url, (allowed.get(url) ?? new Set()).add(where));
       } else {
@@ -48,19 +78,23 @@ export function scanUrls(dir) {
       }
     }
   }
-  return { violations, allowed };
+  return { violations, allowed, bridgeUrls };
 }
 
 function main() {
   const dir = resolve(process.argv[2] ?? 'dist');
-  const { violations, allowed } = scanUrls(dir);
+  const { violations, allowed, bridgeUrls } = scanUrls(dir);
   for (const [url, files] of allowed) console.log(`  разрешён  ${url}  (${[...files].join(', ')})`);
+  if (bridgeUrls) {
+    console.log(`  ${BRIDGE_FILE}: совпадает побайтно с node_modules/@playgama/bridge, адресов внутри ${bridgeUrls.length}:`);
+    for (const url of bridgeUrls) console.log(`    bridge  ${url}`);
+  }
   if (violations.length > 0) {
     console.error(`check-urls: внешние адреса в ${dir}:`);
     for (const v of violations) console.error(`  ✗ ${v.url}  (${v.file})`);
     process.exit(1);
   }
-  console.log(`check-urls: внешних адресов нет (${dir})`);
+  console.log(`check-urls: внешних адресов нет (${dir})${bridgeUrls ? `, кроме нетронутого ${BRIDGE_FILE}` : ''}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

@@ -3,14 +3,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { config, musicFile } from '../../src/data';
-import { AudioPausedAds } from '../../src/services/ads/audio-paused-ads';
 import { MUSIC_URLS, SFX_URLS } from '../../src/services/audio/audio-files';
 import { MusicMixer, loopGain, type MixerAction } from '../../src/services/audio/music-mixer';
 import { indexAudioUrls, pickSfxFormat, slotVolume } from '../../src/services/audio/sfx-format';
 import { VoicePool } from '../../src/services/audio/voice-pool';
 import { VolumeController, type MuteCause } from '../../src/services/audio/volume-controller';
-import { SOUND_SLOTS, type AdsPort, type SilenceReason } from '../../src/services/ports';
-import { SilentAudio } from '../../src/services/stub/audio-stub';
+import { SOUND_SLOTS } from '../../src/services/ports';
 
 describe('VolumeController: причины тишины', () => {
   const setup = (): { vc: VolumeController; log: boolean[] } => {
@@ -240,36 +238,6 @@ describe('MusicMixer', () => {
     expect(loopGain(120, 120, fade)).toBe(0);
     expect(loopGain(fade / 2, 120, fade)).toBeCloseTo(0.5);
     expect(loopGain(10, Number.NaN, fade)).toBe(1);
-  });
-});
-
-describe('AudioPausedAds', () => {
-  it('реклама — причина тишины на время показа при любом исходе', async () => {
-    const log: string[] = [];
-    class Rec extends SilentAudio {
-      override pauseAll(reason?: SilenceReason): void {
-        log.push(`pause:${reason}`);
-      }
-      override resumeAll(reason?: SilenceReason): void {
-        log.push(`resume:${reason}`);
-      }
-    }
-    const inner: AdsPort = {
-      isRewardedAvailable: () => true,
-      showInterstitial: () => {
-        log.push('interstitial');
-        return Promise.resolve('unavailable');
-      },
-      showRewarded: () => {
-        log.push('rewarded');
-        return Promise.reject(new Error('boom'));
-      },
-    };
-    const ads = new AudioPausedAds(inner, new Rec());
-    expect(ads.isRewardedAvailable()).toBe(true);
-    expect(await ads.showInterstitial('jump')).toBe('unavailable');
-    await expect(ads.showRewarded()).rejects.toThrow('boom');
-    expect(log).toEqual(['pause:ad', 'interstitial', 'resume:ad', 'pause:ad', 'rewarded', 'resume:ad']);
   });
 });
 

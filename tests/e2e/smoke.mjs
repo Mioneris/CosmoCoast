@@ -1,6 +1,7 @@
 // E2E-проверка ввода и подсказок Ф4, экранов Ф5 (атлас, «Темы», музыка) и Ф6 (оверлей прыжка, гиперпрыжок,
 // покупка сектора по варианту B, сверхновая, ×2, «Редкая находка», перчатка-подсказка) и Ф6б (траектории по типам, блуждающая V) в браузере (dev-сервер Vite + Chromium из Playwright).
 // Ф8: звук (контекст после первого тапа, причины тишины, 10 переключений трека, превью), спокойная фраза, тосты на экранах, двойная вспышка.
+// Ф9: Playgama Bridge (initialize до игры, game_ready один раз, сейв переживает перезагрузку, пауза платформы, самобудка после рекламы, ?bridge=0, ноль обращений игры к Web Storage).
 // Разовая проверка для отчёта, в npm run check не входит. Запуск: node tests/e2e/smoke.mjs
 // Игра доступна как window.__cosmoGame только в dev-сборке. Печатает ✓/✗ по пунктам, код выхода 1 при ✗.
 /* global process */
@@ -191,13 +192,13 @@ try {
   check(await scene(a, 'atlas', (s) => s.newIds.size === 1), 'Ф5: у новой карточки бейдж NEW');
   await a.waitForTimeout(4500);
   check(await core(a, (c) => c.unseenIds().length === 0), 'Ф5: после просмотра NEW погас, ядро получило markCardSeen');
-  const interBefore = logs.filter((l) => l.includes('[ads] interstitial')).length;
+  const interBefore = logs.filter((l) => l.includes('ads] interstitial')).length;
   const soundBefore = await core(a, (c) => c.status().sound);
   await a.mouse.click(478, 56); // «×» стоит на месте кнопки звука
   await a.waitForTimeout(700);
   check(!(await a.evaluate(() => window.__cosmoGame.scene.isActive('atlas'))), 'Ф5: «×» закрыл атлас');
   check((await core(a, (c) => c.status().sound)) === soundBefore, 'Ф5: «×» атласа не переключил звук');
-  check(logs.filter((l) => l.includes('[ads] interstitial')).length === interBefore, 'Ф5: до первого прыжка interstitial при закрытии атласа не зовётся');
+  check(logs.filter((l) => l.includes('ads] interstitial')).length === interBefore, 'Ф5: до первого прыжка interstitial при закрытии атласа не зовётся');
   const reopen = await core(a, (c) => c.status().flags.atlasHint);
   check(reopen === true, 'Ф5: atlasHint стоит в сейве');
   await a.waitForTimeout(400);
@@ -259,12 +260,12 @@ try {
   const bought = await core(b, (c) => ({ dust: c.status().dust, max: c.status().maxSector }));
   check(bought.dust === 2500 && bought.max === 4, 'Ф5: покупка сектора списала пыль и открыла сектор', JSON.stringify(bought));
   check(await scene(b, 'atlas', (s) => s.sectorItems[3].goVisible()), 'Ф6: в строке купленного сектора кнопка «Поехали!»');
-  const inter1 = logs.filter((l) => l.includes('[ads] interstitial')).length;
+  const inter1 = logs.filter((l) => l.includes('ads] interstitial')).length;
   await b.mouse.click(478, 56);
   await b.waitForTimeout(600);
   const afterClose = await core(b, (c) => ({ jump: c.status().hyperjumping, sector: c.status().sector }));
   check(!afterClose.jump && afterClose.sector === 3, 'Ф6: закрытие атласа после покупки не прыгает', JSON.stringify(afterClose));
-  check(logs.filter((l) => l.includes('[ads] interstitial')).length === inter1, 'Ф6: закрытие атласа после покупки без [ads]');
+  check(logs.filter((l) => l.includes('ads] interstitial')).length === inter1, 'Ф6: закрытие атласа после покупки без [ads]');
   check(await core(b, (c) => c.sectorRows().find((r) => r.id === 4).fresh), 'Ф6: «Поехали!» остаётся после закрытия «×»');
   await b.waitForTimeout(400);
   await b.mouse.click(100, 850); // открыть атлас снова
@@ -283,7 +284,7 @@ try {
   await b.waitForTimeout(500);
   check(!(await b.evaluate(() => window.__cosmoGame.scene.isActive('atlas'))), 'Ф6: «Поехали!» закрыла атлас');
   check(await core(b, (c) => c.status().hyperjumping), 'Ф6: после «Поехали!» идёт гиперпрыжок (JumpStarted purchase)');
-  check(logs.filter((l) => l.includes('[ads] interstitial')).length === inter1, 'Ф6: покупочный прыжок без [ads]');
+  check(logs.filter((l) => l.includes('ads] interstitial')).length === inter1, 'Ф6: покупочный прыжок без [ads]');
   await b.waitForTimeout(1800);
   const arrived = await core(b, (c) => ({ sector: c.status().sector, bar: c.status().jumpProgress, first: c.status().flags.firstJump }));
   check(arrived.sector === 4 && arrived.bar === 30 && arrived.first === false, 'Ф6: прилёт в сектор 4, полоска не сброшена, firstJump не поставлен', JSON.stringify(arrived));
@@ -433,11 +434,11 @@ try {
   await j.waitForTimeout(500);
   check(await j.evaluate(() => window.__cosmoGame.scene.isActive('jump')), 'Ф6: тап по полной полоске снова открывает оверлей');
   check((await scene(j, 'hud', (h) => h.pulses.jumpBar.container.scale)) === 1, 'Ф6: при открытом оверлее пульс полоски остановлен');
-  const interJ = logs.filter((l) => l.includes('[ads] interstitial jump')).length;
+  const interJ = logs.filter((l) => l.includes('ads] interstitial jump')).length;
   await j.waitForTimeout(300);
   await j.mouse.click(270, 548); // «Поехали!»
   const hyper = await sampleHyper(j, 1900);
-  check(logs.filter((l) => l.includes('[ads] interstitial jump')).length === interJ + 1, 'Ф6: «Поехали!» вызвала [ads] interstitial jump');
+  check(logs.filter((l) => l.includes('ads] interstitial jump')).length === interJ + 1, 'Ф6: «Поехали!» вызвала [ads] interstitial jump');
   const live = hyper.filter((x) => x.f);
   check(live.length > 20 && Math.abs(live.length) > 0, 'Ф6: гиперпрыжок идёт', `кадров ${live.length}`);
   const maxOf = (k) => Math.max(...live.map((x) => x.f[k]));
@@ -584,7 +585,7 @@ try {
   // тап по летящей сбоку комете её лопает; боковые тела не заходят в y < 300 и y > 690; V блуждает и на паузе стоит.
   const tp = await browser.newPage({ viewport: { width: W, height: H } });
   tp.on('pageerror', (e) => errors.push(e.message));
-  await tp.goto('http://localhost:5198/?sector=5&dust=0');
+  await tp.goto('http://localhost:5198/?sector=5&dust=0&seed=29');
   await tp.waitForFunction(() => window.__cosmoGame?.scene.isActive('hud'));
   await tp.waitForTimeout(500);
   const seen = new Set();
@@ -860,6 +861,182 @@ try {
   const bootCalm = await bt.evaluate(() => window.__cosmoGame.scene.getScene('boot').calmLine?.text.object.text ?? '');
   check(calmRu.includes(bootCalm), 'Ф8: на загрузочном экране — спокойная фраза под посылкой', bootCalm);
   await bt.close();
+  }
+
+
+  // ================= Ф9: Playgama Bridge =================
+  {
+    // Счётчик обращений к Web Storage, IndexedDB и cookies со стеком: кто звал — игра (src/) или сам Bridge.
+    const spyStorage = () => {
+      window.__storageCalls = [];
+      const note = (what) => window.__storageCalls.push({ what, stack: String(new Error().stack) });
+      for (const name of ['getItem', 'setItem', 'removeItem', 'clear', 'key']) {
+        const original = Storage.prototype[name];
+        Storage.prototype[name] = function (...args) {
+          note(`storage.${name}`);
+          return original.apply(this, args);
+        };
+      }
+      const open = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function (...args) {
+        note('indexedDB.open');
+        return open.apply(this, args);
+      };
+      const cookie = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
+      Object.defineProperty(Document.prototype, 'cookie', {
+        configurable: true,
+        get() {
+          note('cookie.get');
+          return cookie.get.call(this);
+        },
+        set(value) {
+          note('cookie.set');
+          cookie.set.call(this, value);
+        },
+      });
+    };
+    const storageCalls = (pg) =>
+      pg.evaluate(() => {
+        const calls = window.__storageCalls ?? [];
+        const fromGame = calls.filter((c) => /\/src\//.test(c.stack));
+        return { total: calls.length, fromGame: fromGame.map((c) => c.what), fromBridge: calls.filter((c) => c.stack.includes('playgama-bridge.js')).length };
+      });
+    const ready = (pg) => pg.waitForFunction(() => window.__cosmoGame?.scene.isActive('hud'));
+    const loopRunning = (pg) => pg.evaluate(() => window.__cosmoGame.loop.running);
+    const frameOf = (pg) => pg.evaluate(() => window.__cosmoGame.loop.frame);
+
+    // --- старт через Bridge (локальный режим): initialize до Phaser, game_ready один раз, сейв переживает перезагрузку ---
+    const ctx = await browser.newContext({ viewport: { width: W, height: H } });
+    await ctx.addInitScript(spyStorage);
+    const bp = await ctx.newPage();
+    const bridgeLogs = [];
+    bp.on('pageerror', (e) => errors.push(e.message));
+    bp.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text());
+      if (m.type() === 'info') bridgeLogs.push(m.text());
+    });
+    await bp.goto('http://localhost:5198/?lang=ru');
+    await ready(bp);
+    await bp.waitForTimeout(600);
+    const boot = await bp.evaluate(() => ({
+      status: window.__cosmoBridge.status,
+      initialized: window.bridge.isInitialized,
+      version: window.bridge.version,
+      firstScript: document.querySelector('script')?.getAttribute('src') ?? '',
+      firstScriptAsync: document.querySelector('script')?.async ?? true,
+      firstScriptInHead: document.querySelector('script')?.parentElement === document.head,
+    }));
+    check(boot.status === 'ok' && boot.initialized, 'Ф9: Bridge инициализирован, игра стартовала через него', JSON.stringify(boot));
+    check(boot.firstScript.endsWith('playgama-bridge.js') && boot.firstScriptInHead && !boot.firstScriptAsync, 'Ф9: playgama-bridge.js — первый скрипт в <head>, не async', boot.firstScript);
+    const order = bridgeLogs.findIndex((l) => l.includes('PlaygamaBridge') && l.includes('initialized'));
+    const startLine = bridgeLogs.findIndex((l) => l.includes('[bridge-ads] start:'));
+    check(order >= 0 && startLine > order, 'Ф9: initialize завершён до сборки портов игры', `${order} < ${startLine}`);
+
+    await bp.mouse.click(270, 480); // первое тело → карточка → ключевое событие, запись сразу
+    await bp.waitForTimeout(400);
+    await bp.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.run((c) => c.grantRewarded({ kind: 'theme', id: 'aurora' })));
+    await bp.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.run((c) => c.toggleSound()));
+    await bp.evaluate(() => window.__cosmoBridge.saver.flush());
+    const before = await core(bp, (c) => ({ cards: c.status().cards, theme: c.status().theme, dust: c.status().dust, sound: c.status().sound, save: c.serialize() }));
+    check(before.cards === 1 && before.theme === 'aurora' && before.sound === false, 'Ф9: перед перезагрузкой — карточка, тема и выключенный звук', JSON.stringify({ ...before, save: undefined }));
+    await bp.reload();
+    await ready(bp);
+    await bp.waitForTimeout(400);
+    const after = await core(bp, (c) => ({ cards: c.status().cards, theme: c.status().theme, dust: c.status().dust, sound: c.status().sound, save: c.serialize() }));
+    check(after.save === before.save, 'Ф9: прогресс переживает перезагрузку — сейв тот же', JSON.stringify({ ...after, save: undefined }));
+    check((await bp.evaluate(() => window.__cosmoAudio.debug().causes)).includes('player'), 'Ф9: после перезагрузки звук остаётся выключенным игроком');
+    await bp.waitForTimeout(1500);
+    const readyCount = bridgeLogs.filter((l) => l.includes('[bridge-ads] message game_ready')).length;
+    check(readyCount === 2, 'Ф9: game_ready ровно один раз на загрузку (две загрузки — два сообщения)', String(readyCount));
+    const calls = await storageCalls(bp);
+    check(calls.fromGame.length === 0, 'Ф9: ноль обращений игры к Web Storage, IndexedDB и cookies', `игра: ${calls.fromGame.join(',') || '0'}; сам Bridge: ${calls.fromBridge}; всего: ${calls.total}`);
+
+    // --- пауза платформы: цикл Phaser стоит, тишина, снятие — игра идёт сама ---
+    await bp.evaluate(() => window.__cosmoAudio.platform.emitPauseState(true));
+    const f1 = await frameOf(bp);
+    await bp.waitForTimeout(400);
+    const pausedState = { running: await loopRunning(bp), frames: (await frameOf(bp)) - f1, causes: await bp.evaluate(() => window.__cosmoAudio.debug().causes) };
+    check(!pausedState.running && pausedState.frames <= 1 && pausedState.causes.includes('platform'), 'Ф9: пауза платформы останавливает цикл игры и глушит звук', JSON.stringify(pausedState));
+    await bp.evaluate(() => window.__cosmoAudio.platform.emitPauseState(false));
+    await bp.waitForTimeout(400);
+    check((await loopRunning(bp)) && (await frameOf(bp)) - f1 > 5 && !(await bp.evaluate(() => window.__cosmoAudio.debug().causes)).includes('platform'), 'Ф9: пауза платформы снята — игра идёт сама, экран паузы не открыт');
+    check(!(await bp.evaluate(() => window.__cosmoGame.scene.isActive('pause'))), 'Ф9: пауза платформы не открывает экран паузы игры');
+    check(bridgeLogs.some((l) => l === '[bridge-ads] pause on') && bridgeLogs.some((l) => l === '[bridge-ads] pause off') && bridgeLogs.some((l) => l.startsWith('[bridge-ads] visibility')), 'Ф9: журнал [bridge-ads] пишет паузу платформы и видимость страницы');
+    await ctx.close();
+
+    // --- реклама: interstitial через Bridge (в локальном режиме Bridge отвечает failed), rewarded скрыт ---
+    const ad = await open('sector=2&bar=59');
+    check(!(await scene(ad, 'hud', (h) => h.deps.ads.isRewardedAvailable())), 'Ф9: локальный Bridge rewarded не поддерживает — кнопки скрыты');
+    const adLogs0 = logs.length;
+    await popOne(ad);
+    await ad.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
+    await ad.waitForTimeout(500);
+    await ad.mouse.click(270, 548); // «Поехали!»
+    await ad.waitForTimeout(2600);
+    const adLines = logs.slice(adLogs0).filter((l) => l.startsWith('[bridge-ads]') && /interstitial/.test(l));
+    check(adLines.join('|') === '[bridge-ads] interstitial jump: show|[bridge-ads] state interstitial: loading|[bridge-ads] state interstitial: failed|[bridge-ads] result interstitial jump: error', 'Ф9: «Поехали!» → bridge.advertisement.showInterstitial(jump), исход по событиям', adLines.join(' | '));
+    const afterAd = await ad.evaluate(() => ({ jump: window.__cosmoGame.scene.isActive('jump'), game: window.__cosmoGame.scene.isActive('game'), running: window.__cosmoGame.loop.running }));
+    check(!afterAd.jump && afterAd.game && afterAd.running && (await core(ad, (c) => c.snapshot().flags.firstJump)) === true, 'Ф9: после рекламы игра идёт сама (гиперпрыжок прошёл)', JSON.stringify(afterAd));
+    const loading = logs.slice(adLogs0).filter((l) => l.startsWith('[bridge-ads] message in_game_loading'));
+    await ad.close();
+
+    // --- подгрузка после game_ready: пара in_game_loading_started / stopped ---
+    const ld = await open('sector=5&dust=0');
+    await ld.waitForFunction(() => window.__cosmoStore.pending === 0, null, { timeout: 20000 }).catch(() => undefined);
+    await ld.waitForTimeout(300);
+    const pairs = logs.filter((l) => l.startsWith('[bridge-ads] message')).map((l) => l.replace('[bridge-ads] message ', ''));
+    const tail = pairs.slice(pairs.lastIndexOf('game_ready'));
+    check(tail.join() === 'game_ready,in_game_loading_started,in_game_loading_stopped', 'Ф9: фоновая догрузка пула после game_ready — пара in_game_loading_started / stopped', `${tail.join()} (на прыжке: ${loading.length})`);
+    await ld.close();
+
+    // --- самобудка: во время rewarded платформа ставит паузу и не снимает её; после рекламы игра идёт сама, награда выдана ---
+    const sw = await open('ads=ok&dust=0');
+    await sw.mouse.click(270, 480);
+    await sw.waitForTimeout(300);
+    const guardBefore = await sw.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.inputBlocked());
+    await sw.mouse.click(428, 190); // «Реклама ×2»
+    await sw.waitForTimeout(100);
+    await sw.evaluate(() => window.__cosmoAudio.platform.emitPauseState(true));
+    const during = { running: await loopRunning(sw), causes: await sw.evaluate(() => window.__cosmoAudio.debug().causes), dd: await core(sw, (c) => c.status().doubleDust.active) };
+    check(!during.running && during.causes.includes('ad') && during.causes.includes('platform') && !during.dd, 'Ф9: во время рекламы — пауза, тишина (ad + platform), награды ещё нет', JSON.stringify(during));
+    await sw.waitForFunction(() => window.__cosmoGame.scene.getScene('game').deps.session.core.status().doubleDust.active, null, { timeout: 4000 }).catch(() => undefined);
+    const woke = { running: await loopRunning(sw), causes: await sw.evaluate(() => window.__cosmoAudio.debug().causes), dd: await core(sw, (c) => c.status().doubleDust.active), guard: await sw.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.inputBlocked()), game: await sw.evaluate(() => window.__cosmoGame.scene.isActive('game')) };
+    check(woke.running && woke.game && woke.dd && !woke.causes.includes('ad') && !woke.causes.includes('platform'), 'Ф9: после рекламы игра будит себя сама (без тапа и без события платформы), награда выдана', JSON.stringify(woke));
+    check(!guardBefore && woke.guard, 'Ф9: сразу после рекламы ввод заглушен (InputGuard)');
+    await sw.close();
+
+    // --- журнал в панели ?fps=1 ---
+    const fp = await open('fps=1');
+    await fp.waitForTimeout(700);
+    const panel = await scene(fp, 'hud', (h) => h.devText?.object.text ?? '');
+    check(/visibility visible/.test(panel) && /fps \d+/.test(panel), 'Ф9: журнал [bridge-ads] виден в панели ?fps=1', panel.replace(/\n/g, ' / '));
+    await fp.close();
+
+    // --- ?bridge=0: старт без Bridge на безопасных значениях, к Web Storage никто не обращается ---
+    const ctx0 = await browser.newContext({ viewport: { width: W, height: H } });
+    await ctx0.addInitScript(spyStorage);
+    const nb = await ctx0.newPage();
+    nb.on('pageerror', (e) => errors.push(e.message));
+    nb.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await nb.goto('http://localhost:5198/?bridge=0');
+    await ready(nb);
+    await nb.mouse.click(270, 480);
+    await nb.waitForTimeout(400);
+    const safe = await nb.evaluate(() => ({
+      status: window.__cosmoBridge.status,
+      initialized: window.bridge.isInitialized,
+      lang: document.documentElement.lang,
+      causes: window.__cosmoAudio.debug().causes,
+      rewarded: window.__cosmoGame.scene.getScene('hud').deps.ads.isRewardedAvailable(),
+      cards: window.__cosmoGame.scene.getScene('game').deps.session.core.status().cards,
+    }));
+    check(safe.status === 'off' && !safe.initialized && safe.lang === 'en' && safe.causes.length === 0 && !safe.rewarded && safe.cards === 1, 'Ф9: ?bridge=0 — игра стартует и играется на безопасных значениях (EN, звук есть, рекламы нет)', JSON.stringify(safe));
+    const calls0 = await storageCalls(nb);
+    check(calls0.total === 0, 'Ф9: ?bridge=0 — ноль обращений к Web Storage, IndexedDB и cookies', String(calls0.total));
+    await nb.reload();
+    await ready(nb);
+    check((await core(nb, (c) => c.status().cards)) === 0, 'Ф9: ?bridge=0 — сейв в памяти, перезагрузка даёт нового игрока');
+    await ctx0.close();
   }
 
   check(errors.length === 0, 'ошибок в консоли нет', errors.join(' | '));

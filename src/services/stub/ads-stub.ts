@@ -1,5 +1,6 @@
-// Заглушка рекламы до Ф9. По умолчанию rewarded недоступен (кнопки скрыты), interstitial не показывается.
-// Dev-параметр ?ads=ok (src/dev/params.ts) делает rewarded доступным и «успешно просмотренным» через RewardedStubMs.
+// Реклама без Bridge. По умолчанию — безопасные значения (сбой initialize, dev ?bridge=0, тесты): rewarded
+// недоступен (кнопки скрыты), interstitial не показывается. Dev-параметр ?ads=ok (src/dev/params.ts)
+// делает rewarded доступным и «успешно просмотренным» через REWARDED_STUB_MS.
 import type { AdResult, AdsPort, RewardedResult } from '../ports';
 
 /** Сколько «длится» заглушка rewarded при ?ads=ok. */

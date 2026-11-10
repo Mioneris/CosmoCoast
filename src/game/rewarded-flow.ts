@@ -1,6 +1,7 @@
 // Rewarded (spec «Монетизация»): добровольно, награда только после watched; отказ и ошибка ничего не отнимают.
 // На время рекламы игра стоит (spec: «пауза, звук выключен»), после неё InputGuard глушит ввод guardMs
-// (палец, закрывший рекламу, не лопнет тело). Награду выдаёт ядро: grantRewarded. Звук — Ф8/Ф9.
+// (палец, закрывший рекламу, не лопнет тело). Награду выдаёт ядро: grantRewarded. Тишину, сброс сейва и
+// самобудку игры вокруг показа делает AdFlow (services/ads/ad-flow.ts): исход приходит уже на живом кадре.
 import type Phaser from 'phaser';
 import type { Reward } from '../core/game-core';
 import type { AdResult, AdsPort } from '../services/ports';
@@ -30,7 +31,7 @@ export async function watchRewarded(from: Phaser.Scene, deps: RewardedDeps, rewa
   const pausedByUs = plugin.isActive(SceneKey.Game);
   if (pausedByUs) plugin.pause(SceneKey.Game);
   try {
-    const outcome = outcomeOf(await deps.ads.showRewarded());
+    const outcome = outcomeOf(await deps.ads.showRewarded(reward.kind));
     if (outcome === 'granted') deps.session.run((core) => core.grantRewarded(reward));
     return notify(deps, outcome);
   } catch {

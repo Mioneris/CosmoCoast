@@ -1,5 +1,6 @@
 // ESLint: правила TypeScript + границы слоёв (docs/architecture.md, «Слои и правило зависимостей»)
-// + запрет Web Storage и cookies (Playgama 3.2.1) + строки интерфейса только через t().
+// + запрет Web Storage и cookies (Playgama 3.2.1) + строки интерфейса только через t()
+// + Playgama Bridge только в src/services/playgama/ (Ф9).
 import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
@@ -12,10 +13,24 @@ const SERVICES = layer('services', 'core не знает об адаптерах
 const CORE = layer('core', 'data — нижний слой, только типы и JSON.');
 const I18N = layer('i18n', 'core не форматирует строки: тексты — забота game через t().');
 
+// Playgama Bridge (пакет и глобальный объект скрипта) — только в адаптерах src/services/playgama/.
+const BRIDGE_MESSAGE = 'Playgama Bridge вызывается только из src/services/playgama/ (docs/architecture.md, «Порты»).';
+const BRIDGE = { regex: '^@playgama/bridge(/|$)', message: BRIDGE_MESSAGE };
+const BRIDGE_GLOBALS = ['bridge', 'playgamaBridge'];
+
 // Web Storage, IndexedDB и cookies в коде игры запрещены: сейв только через Bridge storage.
 const STORAGE_MESSAGE = 'Запрещено (Playgama 3.2.1): сейв только через StoragePort (Bridge storage).';
 const STORAGE_GLOBALS = ['localStorage', 'sessionStorage', 'indexedDB'];
 const STORAGE_OWNERS = ['window', 'globalThis', 'self'];
+const RESTRICTED_STORAGE_GLOBALS = STORAGE_GLOBALS.map((name) => ({ name, message: STORAGE_MESSAGE }));
+const RESTRICTED_STORAGE_PROPERTIES = [
+  ...STORAGE_OWNERS.flatMap((object) => STORAGE_GLOBALS.map((property) => ({ object, property, message: STORAGE_MESSAGE }))),
+  { object: 'document', property: 'cookie', message: STORAGE_MESSAGE },
+];
+const RESTRICTED_BRIDGE_GLOBALS = BRIDGE_GLOBALS.map((name) => ({ name, message: BRIDGE_MESSAGE }));
+const RESTRICTED_BRIDGE_PROPERTIES = STORAGE_OWNERS.flatMap((object) =>
+  BRIDGE_GLOBALS.map((property) => ({ object, property, message: BRIDGE_MESSAGE })),
+);
 
 // Строки интерфейса только из locales через t(): строковый или шаблонный литерал как текст запрещён.
 const UI_TEXT_MESSAGE = 'Строки интерфейса только через t(key) из src/i18n (docs/spec.md, «Язык»).';
@@ -49,27 +64,28 @@ export default tseslint.config(
       globals: { ...globals.browser },
     },
     rules: {
-      'no-restricted-globals': [
-        'error',
-        ...STORAGE_GLOBALS.map((name) => ({ name, message: STORAGE_MESSAGE })),
-      ],
-      'no-restricted-properties': [
-        'error',
-        ...STORAGE_OWNERS.flatMap((object) =>
-          STORAGE_GLOBALS.map((property) => ({ object, property, message: STORAGE_MESSAGE })),
-        ),
-        { object: 'document', property: 'cookie', message: STORAGE_MESSAGE },
-      ],
+      'no-restricted-globals': ['error', ...RESTRICTED_STORAGE_GLOBALS],
+      'no-restricted-properties': ['error', ...RESTRICTED_STORAGE_PROPERTIES],
       'no-restricted-syntax': ['error', ...UI_TEXT_SELECTORS.map((selector) => ({ selector, message: UI_TEXT_MESSAGE }))],
+    },
+  },
+  {
+    // код игры: Bridge (пакет и глобальный объект скрипта) закрыт везде, кроме src/services/playgama/ ниже
+    files: ['src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [BRIDGE] }],
+      'no-restricted-globals': ['error', ...RESTRICTED_STORAGE_GLOBALS, ...RESTRICTED_BRIDGE_GLOBALS],
+      'no-restricted-properties': ['error', ...RESTRICTED_STORAGE_PROPERTIES, ...RESTRICTED_BRIDGE_PROPERTIES],
     },
   },
   {
     files: ['src/core/**/*.ts'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [PHASER, GAME, SERVICES, I18N] }],
+      'no-restricted-imports': ['error', { patterns: [PHASER, GAME, SERVICES, I18N, BRIDGE] }],
       'no-restricted-globals': [
         'error',
-        ...STORAGE_GLOBALS.map((name) => ({ name, message: STORAGE_MESSAGE })),
+        ...RESTRICTED_STORAGE_GLOBALS,
+        ...RESTRICTED_BRIDGE_GLOBALS,
         ...['window', 'document', 'navigator', 'performance'].map((name) => ({
           name,
           message: 'core — чистый TS без DOM (docs/architecture.md).',
@@ -77,9 +93,8 @@ export default tseslint.config(
       ],
       'no-restricted-properties': [
         'error',
-        ...STORAGE_OWNERS.flatMap((object) =>
-          STORAGE_GLOBALS.map((property) => ({ object, property, message: STORAGE_MESSAGE })),
-        ),
+        ...RESTRICTED_STORAGE_PROPERTIES.filter((rule) => rule.object !== 'document'),
+        ...RESTRICTED_BRIDGE_PROPERTIES,
         ...CORE_IMPURE_PROPERTIES,
       ],
     },
@@ -87,13 +102,22 @@ export default tseslint.config(
   {
     files: ['src/data/**/*.ts'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [PHASER, GAME, SERVICES, CORE, I18N] }],
+      'no-restricted-imports': ['error', { patterns: [PHASER, GAME, SERVICES, CORE, I18N, BRIDGE] }],
     },
   },
   {
     files: ['src/services/**/*.ts'],
     rules: {
+      'no-restricted-imports': ['error', { patterns: [GAME, BRIDGE] }],
+    },
+  },
+  {
+    // единственное место, где разрешён Bridge; запрет Web Storage и cookies остаётся и здесь
+    files: ['src/services/playgama/**/*.ts'],
+    rules: {
       'no-restricted-imports': ['error', { patterns: [GAME] }],
+      'no-restricted-globals': ['error', ...RESTRICTED_STORAGE_GLOBALS],
+      'no-restricted-properties': ['error', ...RESTRICTED_STORAGE_PROPERTIES],
     },
   },
   {

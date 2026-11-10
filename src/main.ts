@@ -1,16 +1,21 @@
-// Composition root: собирает адаптеры, GameCore и сцены, запускает Phaser.
-// Rng на Math.random, Clock на performance.now, сейв в памяти (MemoryStorage; Bridge storage — Ф9),
-// реклама и платформа — заглушки портов (Ф9), звук — адаптер services/audio (Ф8): эффекты, музыка и единый
-// контроллер громкости. Dev-параметры читаются только под import.meta.env.DEV.
+// Composition root: поднимает Playgama Bridge, собирает адаптеры, GameCore и сцены, запускает Phaser.
+// Порядок старта (SDK Required steps 2–5): bridge.initialize() → язык платформы → один storage.get → ядро →
+// Phaser и загрузка ассетов. Платформа, сейв, реклама и аналитика — адаптеры services/playgama (сбой Bridge —
+// безопасные значения); звук — services/audio с единым контроллером громкости; Rng на Math.random, Clock на
+// performance.now. Dev-параметры читаются только под import.meta.env.DEV и подменяют отдельные порты.
 import './styles.css';
 import Phaser from 'phaser';
+import { version as GAME_VERSION } from '../package.json';
 import { GameCore } from './core/game-core';
+import { createSeededRng } from './core/random';
 import { config, defaultTheme, gameData, musicFile, species, themesFile } from './data';
 import { benchFillParticles } from './dev/bench';
 import { benchConfig, devSaveForSector } from './dev/dev-save';
 import { installFrameTimer } from './dev/frame-timer';
 import { CALM_FAST, readDevParams } from './dev/params';
+import { AnalyticsDirector } from './game/analytics-director';
 import { AudioDirector } from './game/audio-map/audio-director';
+import { GameHost } from './game/game-host';
 import { CalmDeck, CalmModel } from './game/model/calm-model';
 import { createGameConfig } from './game/game-config';
 import { createPerfStats } from './game/perf-stats';
@@ -27,14 +32,17 @@ import { ASSET_NAMES } from './game/textures/svg-sources';
 import { TextureStore } from './game/textures/texture-store';
 import { cssZoom, initialCanvasSize, keepCanvasFitted } from './game/view/screen-fit';
 import { getLanguage, setLanguage, t } from './i18n';
-import { AudioPausedAds } from './services/ads/audio-paused-ads';
+import { AdFlow } from './services/ads/ad-flow';
 import { MUSIC_URLS, SFX_URLS } from './services/audio/audio-files';
 import { GameAudio } from './services/audio/game-audio';
 import { PerformanceClock } from './services/clock/perf-clock';
 import { MemoryStorage } from './services/local/memory-storage';
-import type { PlatformPort } from './services/ports';
+import { AdsJournal } from './services/playgama/ads-journal';
+import { bridgeFromWindow } from './services/playgama/bridge-api';
+import { connectBridge, safeServices } from './services/playgama/connect';
 import { StubPlatform } from './services/platform/stub';
 import { MathRng } from './services/random/math-rng';
+import { SaveScheduler } from './services/save/save-scheduler';
 import { StubAds } from './services/stub/ads-stub';
 
 const GAME_PARENT_ID = 'game';
@@ -55,10 +63,21 @@ function blockContextMenu(): void {
 
 async function main(): Promise<void> {
   const dev = import.meta.env.DEV ? readDevParams(window.location.search, config.sectors.length) : null;
-  // ?mute=1: платформа «выключила звук» ещё до первого звука (в Ф9 — platform.isAudioEnabled Bridge)
-  const stubPlatform = new StubPlatform(!(dev?.mute ?? false));
-  const platform: PlatformPort = stubPlatform;
+  const nowMs = (): number => performance.now();
+  const journal = new AdsJournal(nowMs);
 
+  // Bridge: скрипт уже выполнен (первый в <head>), initialize завершается до движка и ассетов.
+  // Dev ?bridge=0 — старт без него, как при сбое initialize.
+  const services =
+    dev && !dev.bridge
+      ? safeServices('off')
+      : await connectBridge({ bridge: bridgeFromWindow(), gameVersion: GAME_VERSION, lateRewardMs: config.ads.lateRewardMs, journal, location: window.location, nowMs });
+  const { analytics } = services;
+  analytics.send('load_stage', { stage: 'bridge', ms: Math.round(nowMs()) });
+  // ?mute=1: платформа «выключила звук» ещё до первого звука — заглушка платформы вместо Bridge
+  const platform = dev?.mute ? new StubPlatform(false) : services.platform;
+
+  // язык читается один раз: ru → RU, всё остальное → EN (navigator.language игра не читает)
   setLanguage(dev?.lang ?? platform.language());
   document.documentElement.lang = getLanguage();
 
@@ -70,37 +89,60 @@ async function main(): Promise<void> {
   const parent = document.getElementById(GAME_PARENT_ID);
   if (!parent) throw new Error(`Нет контейнера #${GAME_PARENT_ID} в index.html`);
 
-  // Сейв: пока в памяти (новый игрок на каждой загрузке); dev ?sector=N / ?bench=1 подкладывают свой.
+  // Сейв: один storage.get до показа геймплея. Dev ?sector / ?dust / ?bar / ?charge / ?bench подкладывают
+  // свой сейв в память и настоящий не трогают.
   const bench = dev?.bench ?? false;
   const devSector = bench ? config.sectors.length : (dev?.sector ?? (dev?.dust != null || dev?.bar != null || dev?.charge != null ? 1 : null));
-  const storage = new MemoryStorage(devSector !== null ? devSaveForSector(devSector, config, dev?.dust ?? 0, dev?.bar ?? 0, dev?.charge ?? 0) : null);
-  const rng = new MathRng();
+  const storage = devSector !== null ? new MemoryStorage(devSaveForSector(devSector, config, dev?.dust ?? 0, dev?.bar ?? 0, dev?.charge ?? 0)) : services.storage;
+  const loadedSave = await storage.load();
+  analytics.send('load_stage', { stage: 'save', ms: Math.round(nowMs()) });
+  const rng = dev?.seed != null ? createSeededRng(dev.seed) : new MathRng();
   const core = new GameCore({
     data: bench ? { ...gameData, config: benchConfig(config) } : gameData,
     rng,
-    save: await storage.load(),
+    save: loadedSave,
   });
-  const random = (): number => rng.next();
+  const saver = new SaveScheduler(core, storage, config.save.autosaveSec * 1000, loadedSave);
+  // случайность вида (частицы, фон, колода фраз) — отдельно от ядра: ?seed=N делает детерминированным только ядро
+  const viewRng = new MathRng();
+  const random = (): number => viewRng.next();
   const calmTiming = dev?.calmFast ? { ...config.calm, ...CALM_FAST } : config.calm;
   const session = new GameSession(core, new PerformanceClock(), config.input.guardMs, new CalmModel(calmTiming, new CalmDeck(calmTiming.count, random)));
   const stats = createPerfStats();
 
   // Звук: один адаптер и один контроллер громкости; причины тишины приходят сюда же
-  // (игрок — режиссёр по SoundChanged, платформа — порт, пауза — экран паузы, реклама — обёртка, вкладка — ниже).
+  // (игрок — режиссёр по SoundChanged, платформа — порт, пауза — экран паузы, реклама — AdFlow, вкладка — ниже).
   const audio = new GameAudio({ config: config.audio, tracks: musicFile.tracks, sfxUrls: SFX_URLS, musicUrls: MUSIC_URLS });
   const director = new AudioDirector({ audio, config, nowMs: () => session.nowMs() });
+  let game: Phaser.Game | null = null;
+  const host = new GameHost({ game: () => game, audio, saver, armGuard: () => session.armGuard() });
   audio.setMuted(!core.status().sound);
+  // звук платформы — до первого звука; пауза на старте (в том числе открытый interstitial) — тишина и стоп
   audio.setPlatformAudio(platform.isAudioEnabled());
   platform.onAudioStateChanged((enabled) => audio.setPlatformAudio(enabled));
-  platform.onPauseStateChanged((paused) => (paused ? audio.pauseAll('platform') : audio.resumeAll('platform')));
-  const syncHidden = (): void => (document.hidden ? audio.pauseAll('hidden') : audio.resumeAll('hidden'));
+  platform.onPauseStateChanged((paused) => host.setPlatformPaused(paused));
+  if (platform.isPaused()) host.setPlatformPaused(true);
+  const syncHidden = (): void => {
+    journal.log(`visibility ${document.hidden ? 'hidden' : 'visible'}`);
+    if (document.hidden) {
+      audio.pauseAll('hidden');
+      void saver.flush().catch(() => undefined);
+    } else audio.resumeAll('hidden');
+  };
   document.addEventListener('visibilitychange', syncHidden);
   syncHidden();
-  session.subscribe((events) => director.handle(events));
+  // реклама: Bridge (или заглушка ?ads=ok) внутри общего хода — сейв, тишина, самобудка, фильтр ввода
+  const ads = new AdFlow({ ads: dev?.adsOk ? new StubAds(true) : services.ads, audio, saver, host, analytics });
+  const analyticsDirector = new AnalyticsDirector(analytics, () => ads.isRewardedAvailable());
+  session.subscribe((events) => {
+    director.handle(events);
+    analyticsDirector.handle(events);
+    // ключевые события пишутся сразу, остальное — автосейвом (spec «Сохранения»)
+    if (events.some((e) => e.type === 'SaveRequested')) saver.request();
+  });
   session.onUiTap(() => director.uiTap());
   session.onHyperjumpStart(() => director.hyperjumpStarted());
 
-  let game: Phaser.Game | null = null;
   const store = new TextureStore(() => {
     if (!game) throw new Error('Менеджер текстур доступен только после создания игры');
     return game.textures;
@@ -108,8 +150,7 @@ async function main(): Promise<void> {
   const texturesPerFrame = config.jump.texturesPerFrame;
   const gameBudget = { perFrame: texturesPerFrame, background: Math.max(1, Math.floor(texturesPerFrame / 2)) };
   store.setBudget(gameBudget.perFrame, gameBudget.background);
-  const ads = new AudioPausedAds(new StubAds(dev?.adsOk ?? false), audio);
-  const hud = new HudScene({ session, config, ads, stats, showFps: dev?.fps ?? false });
+  const hud = new HudScene({ session, config, ads, stats, showFps: dev?.fps ?? false, safeArea: () => platform.safeArea(), journal: () => journal.tail() });
   const gameTheme = themesFile.themes.find((th) => th.id === core.status().theme) ?? theme;
   const scenes: Phaser.Scene[] = [
     new BootScene({ theme, holdBoot: dev?.holdBoot ?? false, store, species, assetNames: ASSET_NAMES, bootPerFrame: BOOT_TEXTURES_PER_FRAME, gameBudget, calm: { text: () => t(`calm.${session.calm.moment(false)}`), fadeMs: calmTiming.fadeMs } }),
@@ -124,7 +165,9 @@ async function main(): Promise<void> {
       store,
       species,
       onReady: () => {
+        // первый играбельный кадр: game_ready платформе (адаптер шлёт его один раз)
         platform.gameReady();
+        analytics.send('load_stage', { stage: 'ready', ms: Math.round(nowMs()) });
         // музыка грузится стримом после первого играбельного кадра и в стартовую загрузку не входит (spec)
         director.start(core.status());
       },
@@ -150,12 +193,23 @@ async function main(): Promise<void> {
   const phaser = game;
   // таймер кадра ставится первым: в замер шага входит и сборка текстур store.tick()
   if (dev?.fps) installFrameTimer(phaser, window as Parameters<typeof installFrameTimer>[1], stats);
+  const sampleEveryMs = config.analytics.performanceSampleSec * 1000;
+  let sampleMs = 0;
   phaser.events.on(Phaser.Core.Events.PRE_STEP, (_time: number, delta: number) => {
+    host.enforce();
     audio.tick(delta);
     store.tick();
+    saver.tick(delta);
+    // подгрузка после game_ready (прогрев нового сектора, фоновая догрузка пула): пара in_game_loading_*
+    platform.setInGameLoading(store.pending > 0);
     const { count, bytes } = store.stats();
     stats.textures = count;
     stats.textureBytes = bytes;
+    sampleMs += delta;
+    if (sampleMs >= sampleEveryMs) {
+      sampleMs = 0;
+      analytics.send('performance_sample', { fps: Math.round(phaser.loop.actualFps), bodies: stats.bodies, particles: stats.particles });
+    }
   });
   phaser.events.once(Phaser.Core.Events.READY, () => {
     keepCanvasFitted(phaser, parent, window, maxDpr);
@@ -163,9 +217,13 @@ async function main(): Promise<void> {
     audio.attach(phaser.sound, window, (mime) => document.createElement('audio').canPlayType(mime));
   });
   // dev: доступ к игре для e2e-проверок (tests/e2e/smoke.mjs); в продакшн-сборку не попадает
-  if (dev) (window as unknown as { __cosmoGame?: Phaser.Game; __cosmoStore?: TextureStore }).__cosmoGame = phaser;
-  if (dev) (window as unknown as { __cosmoStore?: TextureStore }).__cosmoStore = store;
-  if (dev) (window as unknown as { __cosmoAudio?: unknown }).__cosmoAudio = { debug: () => audio.debug(), platform: stubPlatform };
+  if (dev) {
+    const hooks = window as unknown as Record<string, unknown>;
+    hooks.__cosmoGame = phaser;
+    hooks.__cosmoStore = store;
+    hooks.__cosmoAudio = { debug: () => audio.debug(), platform };
+    hooks.__cosmoBridge = { status: services.bridge, journal: () => journal.tail(), saver, host };
+  }
 }
 
 void main();

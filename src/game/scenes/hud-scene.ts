@@ -8,7 +8,7 @@ import Phaser from 'phaser';
 import type { GameEvent } from '../../core/events';
 import type { Config } from '../../data/types';
 import { t } from '../../i18n';
-import type { AdsPort } from '../../services/ports';
+import type { AdsPort, Insets } from '../../services/ports';
 import { DEPTH, HUD_LAYOUT, ZONE, centered, dustGemCenter, hudButtonBoxes, type Box } from '../layout';
 import { handOffsetY, pulseScale, rippleProgress } from '../model/anim';
 import type { ButtonPress } from '../model/button-press';
@@ -26,7 +26,7 @@ import { CalmLine } from '../view/calm-line';
 import { ToastLayer } from '../view/toast-layer';
 import { CrispText } from '../view/crisp-text';
 import { dot, surfaceCircle, surfaceRoundRect } from '../view/hud-widgets';
-import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
+import { attachViewport, canvasInsets, safeWorld, visibleWorld, type ViewRect } from '../view/viewport';
 import { watchRewarded } from '../rewarded-flow';
 import { canOpenScreen, openScreen, type Coverable } from '../screen-flow';
 import { SceneKey } from './keys';
@@ -44,6 +44,10 @@ export interface HudSceneDeps {
   readonly stats: PerfStats;
   /** Dev ?fps=1. */
   readonly showFps: boolean;
+  /** Безопасная область платформы (device.safeArea, CSS px): HUD сдвигается внутрь неё; нули — ничего. */
+  readonly safeArea: () => Insets;
+  /** Хвост журнала [bridge-ads] для dev-панели ?fps=1. */
+  readonly journal: () => readonly string[];
 }
 
 /** Группа, которая пульсирует вокруг своего центра: дети рисуются в мировых координатах зоны. */
@@ -134,7 +138,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.doubleTimerMs = 0;
     this.press = session.buttonPress<HudButtonId>();
     this.hud = this.readView();
-    this.view = visibleWorld(this.scale.gameSize.width, this.scale.gameSize.height);
+    this.view = safeWorld(this.scale.gameSize.width, this.scale.gameSize.height, canvasInsets(this.deps.safeArea(), this.scale.zoom));
 
     this.buildTop();
     this.buildBar();
@@ -157,7 +161,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
       for (const text of this.texts) text.layout(v);
       this.toasts.layout(v);
       this.calmLine.layout(v);
-    });
+      this.alignHint(v);
+    }, this.deps.safeArea);
     const unsubscribe = session.subscribe((events) => this.onEvents(events));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
     const offToast = session.onToast((key) => this.toasts.push({ text: t(key), color: UI_COLOR.text }));
@@ -291,6 +296,16 @@ export class HudScene extends Phaser.Scene implements Coverable {
     });
     group.add([ripple, hand, pill.image, label.object]);
     this.hint = { group, hand, handY, ripple, startMs: 0 };
+  }
+
+  /**
+   * Подсказка-палец показывает на тело сцены игры, а её камера безопасную область не учитывает:
+   * группа подсказки переводится из координат игры в координаты HUD (без отступов — тождественно).
+   */
+  private alignHint(hudView: ViewRect): void {
+    const gameView = visibleWorld(this.scale.gameSize.width, this.scale.gameSize.height);
+    const k = gameView.scale / hudView.scale;
+    this.hint.group.setScale(k).setPosition(hudView.x - gameView.x * k, hudView.y - gameView.y * k);
   }
 
   /** Зоны нажатия поверх кнопок HUD (чип сектора и тост — без зон: не интерактивны). */
@@ -592,7 +607,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const { stats } = this.deps;
     const fps = Math.round(this.game.loop.actualFps);
     const line = [`fps ${fps}`, `bodies ${stats.bodies}`, `particles ${stats.particles}/${stats.particlesMax}`, `tex ${stats.textures} (${(stats.textureBytes / 1048576).toFixed(1)} MB)`].join(' · ');
-    this.devText.setContent(line, this.view);
+    // журнал [bridge-ads]: последние записи над строкой счётчиков
+    this.devText.setContent([...this.deps.journal(), line].join('\n'), this.view);
   }
 
   private text(content: string, spec: ConstructorParameters<typeof CrispText>[2]): CrispText {

@@ -128,7 +128,7 @@ export class ThemesScene extends Phaser.Scene {
     try {
       let result: AdResult;
       try {
-        result = await this.deps.ads.showRewarded();
+        result = await this.deps.ads.showRewarded(reward.kind);
       } catch {
         result = 'error';
       }

@@ -5,12 +5,16 @@
 //   ?fps=1       — счётчик fps, число тел и частиц в углу;
 //   ?maxdpr=N    — подменить потолок DPR (config.render.maxDevicePixelRatio) для замера, N в [1, 4];
 //   ?sector=N    — стартовый сейв с открытыми секторами 1..N (гипотеза 8: темп секторов);
-//   ?ads=ok      — заглушка рекламы: rewarded доступен и «просмотрен» (без параметра кнопки rewarded скрыты);
+//   ?ads=ok      — заглушка рекламы вместо Bridge: rewarded доступен и «просмотрен» (без параметра рекламу
+//                  ведёт Bridge: в его локальном режиме rewarded не поддержан, кнопки скрыты);
+//   ?bridge=0    — старт без Playgama Bridge: безопасные значения (EN, звук включён, рекламы нет, сейв в памяти);
+//   ?seed=N      — детерминированная случайность (seeded Rng вместо Math.random), для e2e;
 //   ?dust=N      — стартовая пыль N (сейв с одной карточкой, подсказки обучения погашены);
 //   ?bar=N       — стартовая полоска «до прыжка» N тел (60 = полная; 59 — прыжок после первого лопания);
 //   ?charge=N    — стартовый заряд сверхновой (100 = полный);
 //   ?bench=1     — замер fps: 7 тел всегда и полный пул частиц (tests/perf/fps.mjs);
 //   ?mute=1      — платформа «выключила звук» на старте (причина тишины «платформа», VolumeController);
+//                  платформа при этом — заглушка, сейв и реклама остаются на Bridge;
 //   ?calm=fast   — спокойные фразы чаще: пауза в тапах 1 с, шёпот 15 с, промежуток 5 с.
 import type { Lang } from '../data/types';
 import { toLang } from '../i18n';
@@ -28,10 +32,14 @@ export interface DevParams {
   readonly charge: number | null;
   readonly mute: boolean;
   readonly calmFast: boolean;
+  /** false — ?bridge=0: Bridge не инициализируется. */
+  readonly bridge: boolean;
+  readonly seed: number | null;
 }
 
 const DUST_MAX = 1_000_000;
 const BAR_MAX = 1000;
+const SEED_MAX = 0xffffffff;
 const MAX_DPR_RANGE = { min: 1, max: 4 } as const;
 
 function flag(params: URLSearchParams, name: string): boolean {
@@ -50,6 +58,7 @@ export function readDevParams(search: string, sectorCount = 5): DevParams {
   const dust = numberIn(params.get('dust'), 0, DUST_MAX);
   const bar = numberIn(params.get('bar'), 0, BAR_MAX);
   const charge = numberIn(params.get('charge'), 0, BAR_MAX);
+  const seed = numberIn(params.get('seed'), 0, SEED_MAX);
   return {
     lang: toLang(params.get('lang')),
     holdBoot: flag(params, 'hold'),
@@ -63,6 +72,8 @@ export function readDevParams(search: string, sectorCount = 5): DevParams {
     charge: charge !== null && Number.isInteger(charge) ? charge : null,
     mute: flag(params, 'mute'),
     calmFast: params.get('calm') === 'fast',
+    bridge: params.get('bridge') !== '0',
+    seed: seed !== null && Number.isInteger(seed) ? seed : null,
   };
 }
 

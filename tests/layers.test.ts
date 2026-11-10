@@ -67,6 +67,19 @@ describe('запреты Playgama и i18n (ESLint)', () => {
     }
   });
 
+  it('Playgama Bridge (пакет и глобальный объект) разрешён только в src/services/playgama/', async () => {
+    for (const path of ['src/game/leak.ts', 'src/services/ads/leak.ts', 'src/core/leak.ts', 'src/main-leak.ts']) {
+      const findings = await lintAs('game-uses-bridge.ts', path);
+      const lines = new Set(findings.filter((f) => f.ruleId?.startsWith('no-restricted-')).map((f) => f.line));
+      expect([...lines].sort((a, b) => a - b), path).toEqual([2, 7, 8]);
+    }
+    const inside = await lintAs('game-uses-bridge.ts', 'src/services/playgama/adapter.ts');
+    expect(inside.filter((f) => f.ruleId?.startsWith('no-restricted-'))).toEqual([]);
+    // запрет Web Storage в адаптерах Bridge остаётся
+    const storage = await lintAs('game-uses-storage.ts', 'src/services/playgama/leak.ts');
+    expect(new Set(storage.filter((f) => f.ruleId?.startsWith('no-restricted-')).map((f) => f.line)).size).toBe(4);
+  });
+
   it('строковые литералы в add.text и setText запрещены', async () => {
     const findings = await lintAs('game-text-literal.ts', 'src/game/view/leak.ts');
     expect(findings.filter((f) => f.ruleId === 'no-restricted-syntax')).toHaveLength(2);

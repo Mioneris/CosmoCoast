@@ -1,12 +1,29 @@
 // Порты сервисов (docs/architecture.md, «Порты»). Ф2 — платформа, Ф3 — хранилище,
-// Ф4 — реклама и звук (интерфейсы и заглушки), Ф8 — адаптер звука services/audio; Bridge и Analytics — Ф9.
+// Ф4 — реклама и звук (интерфейсы и заглушки), Ф8 — адаптер звука services/audio,
+// Ф9 — адаптеры Playgama Bridge (services/playgama) и порт аналитики.
 
-/** Сведения от платформы (Playgama Bridge в Ф9). */
+/** Отступы безопасной области (device.safeArea), CSS px. */
+export interface Insets {
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+}
+
+export const NO_INSETS: Insets = { top: 0, bottom: 0, left: 0, right: 0 };
+
+/** Сведения от платформы (Playgama Bridge, services/playgama/bridge-platform.ts). */
 export interface PlatformPort {
   /** Код языка платформы (platform.language), читается один раз после инициализации. */
   language(): string;
-  /** Первый играбельный кадр после загрузки (SDK `game_ready`); вызывается ровно один раз. Ф9 — Bridge. */
+  /** Первый играбельный кадр после загрузки (SDK `game_ready`); платформе уходит ровно один раз. */
   gameReady(): void;
+  /** Подгрузка после game_ready началась или кончилась (in_game_loading_started / in_game_loading_stopped). */
+  setInGameLoading(active: boolean): void;
+  /** Игра стартует на паузе платформы (пауза уже стоит или открыт interstitial). */
+  isPaused(): boolean;
+  /** Безопасная область экрана; нули — сдвигать нечего. */
+  safeArea(): Insets;
   /** Звук платформы на старте (platform.isAudioEnabled), читается до первого звука. */
   isAudioEnabled(): boolean;
   /** Платформа включила или выключила звук (AUDIO_STATE_CHANGED). */
@@ -25,12 +42,21 @@ export interface StoragePort {
 export type AdResult = 'watched' | 'closed' | 'unavailable' | 'error';
 export type RewardedResult = AdResult;
 
-/** Реклама (Ф9 — Playgama Bridge). Когда interstitial реально показывается, решает Bridge. */
+/** Реклама (Playgama Bridge, services/playgama/bridge-ads.ts). Когда interstitial реально показывается, решает Bridge. */
 export interface AdsPort {
   isRewardedAvailable(): boolean;
-  /** placement — место показа (config.ads.interstitialPlacements), для журнала. */
+  /** placement — место показа (config.ads.interstitialPlacements), для журнала и аналитики. */
   showInterstitial(placement?: string): Promise<AdResult>;
-  showRewarded(): Promise<RewardedResult>;
+  /** placement — вид награды (supernova, doubleDust, rareFind, theme, track), для журнала и аналитики. */
+  showRewarded(placement?: string): Promise<RewardedResult>;
+}
+
+/** Значения события аналитики: плоский объект из строк, чисел и логических (spec «Аналитика»). */
+export type AnalyticsData = Readonly<Record<string, string | number | boolean>>;
+
+/** Аналитика (только bridge.analytics.send; сбой отправки игру не трогает). */
+export interface AnalyticsPort {
+  send(name: string, data?: AnalyticsData): void;
 }
 
 /** Слоты эффектов (docs/requests/to-audio.md): файлы assets/audio/sfx/<slot>.ogg|mp3. Файла pop-legend нет (арпеджио — из pop-rare). */

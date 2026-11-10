@@ -1,5 +1,6 @@
-// Хранилище в памяти для тестов и sim (docs/architecture.md, «Порты»: StoragePort).
-// В игре единственный адаптер — Playgama Bridge storage (Ф9).
+// Хранилище в памяти (docs/architecture.md, «Порты»: StoragePort): тесты, sim, dev-сейвы (?sector, ?dust…)
+// и старт на безопасных значениях, когда Bridge не поднялся. В игре сейв хранит только Playgama Bridge
+// storage (services/playgama/bridge-storage.ts).
 import type { StoragePort } from '../ports';
 
 export class MemoryStorage implements StoragePort {

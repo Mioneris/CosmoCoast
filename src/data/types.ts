@@ -176,6 +176,8 @@ export interface Config {
     readonly maxVoices: number;
     readonly legendArp: { readonly slot: string; readonly semitones: readonly number[]; readonly gapMs: number };
     readonly hyperjump: { readonly startSec: number; readonly durationSec: number; readonly fadeOutMs: number };
+    /** Сдвиг высоты тона по размеру тела, полутоны (S выше, L ниже; spec «Звук»). */
+    readonly sizeSemitones: Readonly<Record<SizeClass, number>>;
     readonly slotGainDb: Readonly<Record<string, number>>;
     readonly sparkDelayMs: { readonly rare: number; readonly legend: number };
     readonly musicCrossfadeMs: number;

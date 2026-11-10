@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 // npm run pack: сборка → проверка внешних адресов → проверка dist → zip в out/.
 // Имя архива: cosmo-coast-<версия>-<короткий хэш>.zip (docs/playgama.md, §8). Печатает размер в байтах.
-// Ф9/Ф10 добавят: playgama-bridge-config.json на месте, исключение для playgama-bridge.js.
+// Ф9: playgama-bridge-config.json рядом с index.html (валидный JSON) и playgama-bridge.js без правок
+// (побайтное совпадение с node_modules/@playgama/bridge — иначе check-urls считает его адреса нарушением).
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, relative, resolve, sep } from 'node:path';
 import { zipSync } from 'fflate';
-import { listFiles, scanUrls } from './check-urls.mjs';
+import { BRIDGE_FILE, listFiles, scanUrls } from './check-urls.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const DIST = resolve(ROOT, 'dist');
 const OUT = resolve(ROOT, 'out');
 const MAX_FILES = 8000; // YouTube Playables (Playgama 1.3.2)
 const SAFE_NAME = /^[A-Za-z0-9._-]+$/;
+const BRIDGE_CONFIG = 'playgama-bridge-config.json';
 const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
 
 function fail(message, details = []) {
@@ -49,15 +51,33 @@ function checkDist(files) {
   if (badNames.length > 0) fail('имена файлов вне [A-Za-z0-9._-]:', badNames);
   const system = paths.filter((p) => SYSTEM_FILES.has(basename(p)) || p.startsWith('__MACOSX/'));
   if (system.length > 0) fail('системные файлы в сборке:', system);
+  checkBridge(paths);
   return paths;
+}
+
+/** Bridge в сборке (SDK Required steps 1–2): конфиг рядом с index.html, скрипт первым в <head>, не async. */
+function checkBridge(paths) {
+  if (!paths.includes(BRIDGE_CONFIG)) fail(`нет ${BRIDGE_CONFIG} рядом с index.html`);
+  try {
+    JSON.parse(readFileSync(resolve(DIST, BRIDGE_CONFIG), 'utf8'));
+  } catch {
+    fail(`${BRIDGE_CONFIG} — невалидный JSON`);
+  }
+  if (!paths.includes(BRIDGE_FILE)) fail(`нет ${BRIDGE_FILE} в корне dist/`);
+  const html = readFileSync(resolve(DIST, 'index.html'), 'utf8');
+  const firstScript = /<script\b[^>]*>/i.exec(html)?.[0] ?? '';
+  if (!firstScript.includes(BRIDGE_FILE)) fail(`первый <script> в index.html — не ${BRIDGE_FILE}`, [firstScript]);
+  if (/\b(async|defer)\b|type="module"/i.test(firstScript)) fail(`${BRIDGE_FILE} подключён async/defer/module`, [firstScript]);
 }
 
 function main() {
   run('npm run build');
 
-  const { violations, allowed } = scanUrls(DIST);
+  const { violations, allowed, bridgeUrls } = scanUrls(DIST);
   if (violations.length > 0) fail('внешние адреса в dist/:', violations.map((v) => `${v.url} (${v.file})`));
+  if (!bridgeUrls) fail(`${BRIDGE_FILE} отсутствует или отличается от node_modules/@playgama/bridge`);
   console.log(`pack: внешних адресов нет; разрешены по allowlist: ${[...allowed.keys()].join(', ') || '—'}`);
+  console.log(`pack: ${BRIDGE_FILE} совпадает побайтно с node_modules/@playgama/bridge (адресов внутри: ${bridgeUrls.length})`);
 
   const files = listFiles(DIST);
   const paths = checkDist(files);
