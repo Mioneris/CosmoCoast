@@ -691,10 +691,10 @@ try {
   check(dbg.elements === 2 && (await au.evaluate(() => document.querySelectorAll('audio').length)) === 0, 'Ф8: музыка — две постоянные деки, в DOM аудиоэлементов нет', JSON.stringify({ elements: dbg.elements }));
   await au.mouse.click(270, 300);
   await au.waitForFunction(() => window.__cosmoAudio.debug().context === 'running', null, { timeout: 5000 }).catch(() => undefined);
-  await au.waitForFunction(() => window.__cosmoAudio.debug().sfxLoaded === 14, null, { timeout: 8000 }).catch(() => undefined);
+  await au.waitForFunction(() => window.__cosmoAudio.debug().sfxLoaded === 32, null, { timeout: 8000 }).catch(() => undefined);
   dbg = await audioOf(au);
   check(dbg.context === 'running', 'Ф8: после первого тапа аудиоконтекст running', dbg.context);
-  check(dbg.sfxLoaded === 14 && dbg.format === 'ogg', 'Ф8: 14 слотов эффектов загружены и декодированы (OGG в Chromium)', `${dbg.sfxLoaded}, ${dbg.format}`);
+  check(dbg.sfxLoaded === 32 && dbg.format === 'ogg', 'Ф11: 32 слота (25 нот pop-note-C4…C6, искры, ui-*, hyperjump) загружены и декодированы (OGG в Chromium)', `${dbg.sfxLoaded}, ${dbg.format}`);
   await au.waitForFunction(() => window.__cosmoAudio.debug().decks.some((d) => d.track === 'calm-ambient' && !d.paused && d.level > 0.5 && d.timeSec > 0), null, { timeout: 15000 }).catch(() => undefined);
   dbg = await audioOf(au);
   const playing = dbg.decks.find((d) => d.track === 'calm-ambient');
@@ -713,6 +713,7 @@ try {
   await au.waitForTimeout(200);
   dbg = await audioOf(au);
   check(dbg.played > playedBefore, 'Ф8: лопание тела играет слот эффекта', `${playedBefore} → ${dbg.played}`);
+  check(/^pop-note-[A-G]s?[456]$/.test(dbg.lastSlot ?? ''), 'Ф11: лопание даёт ноту pop-note-<нота>', String(dbg.lastSlot));
   check(dbg.voices <= 6, 'Ф8: голосов не больше audio.maxVoices', String(dbg.voices));
 
   // пауза глушит всё и возвращает
@@ -814,7 +815,7 @@ try {
   // --- тост внутри оверлея прыжка и гиперпрыжок: звук, двойное свечение, фраза под надписью прибытия ---
   const jp = await open('bar=59&dust=1');
   await jp.mouse.click(270, 300);
-  await jp.waitForFunction(() => window.__cosmoAudio.debug().sfxLoaded === 14, null, { timeout: 8000 }).catch(() => undefined);
+  await jp.waitForFunction(() => window.__cosmoAudio.debug().sfxLoaded === 32, null, { timeout: 8000 }).catch(() => undefined);
   await popOne(jp);
   await jp.waitForTimeout(500);
   await jp.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.toast('ui.toast.adFailed'));

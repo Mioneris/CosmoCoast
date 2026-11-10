@@ -4,7 +4,7 @@
 import type { Plugin } from 'vite';
 
 /** Поля трека, которые читает игра (src/data/types.ts → MusicTrack). */
-export const MUSIC_TRACK_FIELDS = ['id', 'name', 'mood', 'previewStartSec'] as const;
+export const MUSIC_TRACK_FIELDS = ['id', 'name', 'mood', 'previewStartSec', 'key', 'tuneCents'] as const;
 
 export function pickMusicFields(raw: unknown): { tracks: Record<string, unknown>[] } {
   const tracks = (raw as { tracks?: unknown }).tracks;

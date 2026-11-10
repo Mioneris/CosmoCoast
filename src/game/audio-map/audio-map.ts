@@ -1,9 +1,9 @@
 // Карта «событие ядра → слоты звука» (spec «Звук», docs/requests/to-audio.md). Чистые функции: что,
 // с каким сдвигом высоты и с какой задержкой играть; громкость, лимит голосов и сами файлы — адаптер AudioPort.
-// Сдвиг высоты — playbackRate записи, не больше ±2 полутонов; исключение — арпеджио ★★ (audio.legendArp).
+// Ноты тапа выбирает модель мелодии (melody.ts); здесь только слоты. Сдвиг высоты — строй трека (tuneCents), в пределах ±2 полутонов.
 import type { GameEvent } from '../../core/events';
-import type { Config, Kind, SizeClass, Tier } from '../../data/types';
-import { SOUND_SLOTS, type SoundSlot } from '../../services/ports';
+import type { Config, Tier } from '../../data/types';
+import { noteSlot, type SoundSlot } from '../../services/ports';
 
 export interface SoundCue {
   readonly slot: SoundSlot;
@@ -14,42 +14,12 @@ export interface SoundCue {
 /** Предел сдвига высоты записи (spec «Звук», допущение 09.11). */
 export const MAX_SHIFT_SEMITONES = 2;
 
-/** Слот тона по типу тела; у корабля (только ★★) своего тона нет — звучит арпеджио. */
-const POP_SLOT: Readonly<Record<Kind, SoundSlot | null>> = {
-  comet: 'pop-comet',
-  star: 'pop-star',
-  planet: 'pop-planet',
-  asteroid: 'pop-asteroid',
-  meteor: 'pop-meteor',
-  junk: 'pop-junk',
-  anomaly: 'pop-anomaly',
-  ship: null,
-};
-
-export interface PopSound {
-  readonly kind: Kind;
-  readonly tier: Tier;
-  readonly size: SizeClass;
-}
-
-const isSoundSlot = (slot: string): slot is SoundSlot => (SOUND_SLOTS as readonly string[]).includes(slot);
-const clampShift = (semitones: number): number => Math.max(-MAX_SHIFT_SEMITONES, Math.min(MAX_SHIFT_SEMITONES, semitones));
-
-/** Слои одного лопания: тон типа; ★ — ещё колокольчик и искра; ★★ — арпеджио из pop-rare и искра. */
-export function popCues(pop: PopSound, audio: Config['audio']): SoundCue[] {
-  if (pop.tier === 'legend') {
-    const arp = audio.legendArp;
-    const notes: SoundCue[] = isSoundSlot(arp.slot) ? arp.semitones.map((semitones, i) => ({ slot: arp.slot as SoundSlot, semitones, delayMs: i * arp.gapMs })) : [];
-    return [...notes, { slot: 'pop-legend-spark', semitones: 0, delayMs: audio.sparkDelayMs.legend }];
-  }
-  const cues: SoundCue[] = [];
-  const slot = POP_SLOT[pop.kind];
-  const semitones = clampShift(audio.sizeSemitones[pop.size]);
-  if (slot) cues.push({ slot, semitones, delayMs: 0 });
-  if (pop.tier === 'rare') {
-    cues.push({ slot: 'pop-rare', semitones: 0, delayMs: 0 }, { slot: 'pop-rare-spark', semitones: 0, delayMs: audio.sparkDelayMs.rare });
-  }
-  return cues;
+/** Слои одного лопания по нотам модели мелодии (midi): ★ — нота и искра; ★★ — арпеджио и искра; tune — строй трека, полутоны. */
+export function popCues(tier: Tier, midis: readonly number[], tune: number, audio: Config['audio']): SoundCue[] {
+  const notes: SoundCue[] = midis.map((midi, i) => ({ slot: noteSlot(midi), semitones: tune, delayMs: tier === 'legend' ? i * audio.legendArp.gapMs : 0 }));
+  if (tier === 'rare') return [...notes, { slot: 'pop-rare-spark', semitones: tune, delayMs: audio.sparkDelayMs.rare }];
+  if (tier === 'legend') return [...notes, { slot: 'pop-legend-spark', semitones: tune, delayMs: audio.sparkDelayMs.legend }];
+  return notes;
 }
 
 /**

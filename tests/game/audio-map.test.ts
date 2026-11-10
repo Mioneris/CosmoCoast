@@ -1,7 +1,8 @@
 // Карта «событие → слоты» (spec «Звук»): тон по типу, ★ с искрой, ★★ арпеджио, лимит частоты тонов, волна.
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../src/core/events';
-import { config } from '../../src/data';
+import { createSeededRng } from '../../src/core/random';
+import { config, musicFile } from '../../src/data';
 import type { Kind } from '../../src/data/types';
 import { AudioDirector } from '../../src/game/audio-map/audio-director';
 import { MAX_SHIFT_SEMITONES, ToneGate, eventSlot, popCues } from '../../src/game/audio-map/audio-map';
@@ -31,49 +32,34 @@ const popped = (id: number, tier: 'common' | 'rare' | 'legend' = 'common'): Game
 function director(): { d: AudioDirector; rec: RecordingAudio; clock: { now: number } } {
   const rec = new RecordingAudio();
   const clock = { now: 1000 };
-  return { d: new AudioDirector({ audio: rec, config, nowMs: () => clock.now }), rec, clock };
+  return { d: new AudioDirector({ audio: rec, config, tracks: musicFile.tracks, rng: createSeededRng(7), nowMs: () => clock.now }), rec, clock };
 }
 
 describe('popCues', () => {
-  it('у каждого типа тела свой слот pop-<тип>', () => {
-    const kinds: Kind[] = ['comet', 'star', 'planet', 'asteroid', 'meteor', 'junk', 'anomaly'];
-    for (const kind of kinds) {
-      expect(popCues({ kind, tier: 'common', size: 'M' }, audio)).toEqual([{ slot: `pop-${kind}`, semitones: 0, delayMs: 0 }]);
+  it('обычное лопание — одна нота модели, сдвиг = строй трека', () => {
+    expect(popCues('common', [72], 0, audio)).toEqual([{ slot: 'pop-note-C5', semitones: 0, delayMs: 0 }]);
+    expect(popCues('common', [61], -0.41, audio)).toEqual([{ slot: 'pop-note-Cs4', semitones: -0.41, delayMs: 0 }]);
+  });
+
+  it('★: нота и искра pop-rare-spark с задержкой audio.sparkDelayMs.rare', () => {
+    const cues = popCues('rare', [67], 0, audio);
+    expect(cues.map((c) => c.slot)).toEqual(['pop-note-G4', 'pop-rare-spark']);
+    expect(cues.map((c) => c.delayMs)).toEqual([0, audio.sparkDelayMs.rare]);
+  });
+
+  it('★★: арпеджио нот с шагом audio.legendArp.gapMs и искра pop-legend-spark с задержкой sparkDelayMs.legend', () => {
+    const cues = popCues('legend', [60, 62, 64, 67], 0, audio);
+    expect(cues.map((c) => c.slot)).toEqual(['pop-note-C4', 'pop-note-D4', 'pop-note-E4', 'pop-note-G4', 'pop-legend-spark']);
+    expect(cues.slice(0, 4).map((c) => c.delayMs)).toEqual([0, 1, 2, 3].map((i) => i * audio.legendArp.gapMs));
+    expect(cues.at(-1)?.delayMs).toBe(audio.sparkDelayMs.legend);
+  });
+
+  it('строй трека (tuneCents) сдвигает и ноты, и искры, не больше ±2 полутонов', () => {
+    for (const tier of ['common', 'rare', 'legend'] as const) {
+      for (const cue of popCues(tier, [72], -0.41, audio)) expect(cue.semitones).toBe(-0.41);
     }
+    expect(MAX_SHIFT_SEMITONES).toBe(2);
   });
-
-  it('размер сдвигает тон на ступень: S выше, L ниже, не больше ±2 полутонов', () => {
-    const shift = (size: 'S' | 'M' | 'L'): number => popCues({ kind: 'star', tier: 'common', size }, audio)[0]?.semitones ?? NaN;
-    expect(shift('S')).toBeGreaterThan(0);
-    expect(shift('M')).toBe(0);
-    expect(shift('L')).toBeLessThan(0);
-    for (const size of ['S', 'M', 'L'] as const) expect(Math.abs(shift(size))).toBeLessThanOrEqual(MAX_SHIFT_SEMITONES);
-  });
-
-  it('★: тон типа + pop-rare + искра pop-rare-spark с задержкой audio.sparkDelayMs.rare', () => {
-    const cues = popCues({ kind: 'planet', tier: 'rare', size: 'M' }, audio);
-    expect(cues.map((c) => c.slot)).toEqual(['pop-planet', 'pop-rare', 'pop-rare-spark']);
-    expect(cues.map((c) => c.delayMs)).toEqual([0, 0, audio.sparkDelayMs.rare]);
-  });
-
-  it('★★: арпеджио из четырёх нот pop-rare (audio.legendArp) + pop-legend-spark с задержкой sparkDelayMs.legend', () => {
-    const cues = popCues({ kind: 'ship', tier: 'legend', size: 'L' }, audio);
-    const notes = cues.filter((c) => c.slot === audio.legendArp.slot);
-    expect(notes).toHaveLength(4);
-    expect(notes.map((c) => c.semitones)).toEqual(audio.legendArp.semitones);
-    expect(notes.map((c) => c.delayMs)).toEqual([0, 1, 2, 3].map((i) => i * audio.legendArp.gapMs));
-    expect(cues.at(-1)).toEqual({ slot: 'pop-legend-spark', semitones: 0, delayMs: audio.sparkDelayMs.legend });
-    expect(cues).toHaveLength(5);
-  });
-
-  it('кроме арпеджио, ни один сдвиг не выходит за ±2 полутона', () => {
-    for (const tier of ['common', 'rare'] as const) {
-      for (const size of ['S', 'M', 'L'] as const) {
-        for (const cue of popCues({ kind: 'comet', tier, size }, audio)) expect(Math.abs(cue.semitones)).toBeLessThanOrEqual(MAX_SHIFT_SEMITONES);
-      }
-    }
-  });
-
 });
 
 describe('eventSlot', () => {
@@ -99,6 +85,8 @@ describe('ToneGate', () => {
 });
 
 describe('AudioDirector', () => {
+  const noteSlots = (rec: RecordingAudio): string[] => rec.plays.map((p) => p.slot);
+
   it('два лопания подряд быстрее 60 мс дают один тон, после паузы — снова', () => {
     const { d, rec, clock } = director();
     d.handle([spawned(1, 'star'), spawned(2, 'comet'), spawned(3, 'planet')]);
@@ -107,9 +95,44 @@ describe('AudioDirector', () => {
     d.handle([popped(2)]);
     clock.now += config.audio.minToneGapMs;
     d.handle([popped(3)]);
-    expect(rec.plays.map((p) => p.slot)).toEqual(['pop-star', 'pop-planet']);
+    expect(rec.plays).toHaveLength(2);
+    expect(noteSlots(rec).every((s) => s.startsWith('pop-note-'))).toBe(true);
   });
 
+  it('лопание даёт ноту набора; тип тела на звук не влияет', () => {
+    const { d, rec, clock } = director();
+    d.start({ sound: true, track: 'calm-ambient' });
+    d.handle([spawned(1, 'comet'), spawned(2, 'junk')]);
+    d.handle([popped(1)]);
+    clock.now += 500;
+    d.handle([popped(2)]);
+    // первая нота после старта — «дом» C-мажора (C5), вторая — соседняя ступень пентатоники
+    expect(noteSlots(rec)[0]).toBe('pop-note-C5');
+    expect(['pop-note-A4', 'pop-note-D5', 'pop-note-G4', 'pop-note-E5']).toContain(noteSlots(rec)[1]);
+  });
+
+  it('★ — нота и искра, ★★ — четыре ноты вверх и искра', () => {
+    const { d, rec, clock } = director();
+    d.handle([spawned(1, 'star'), spawned(2, 'ship')]);
+    d.handle([popped(1, 'rare')]);
+    expect(noteSlots(rec).map((s) => s.startsWith('pop-note-'))).toEqual([true, false]);
+    expect(noteSlots(rec)[1]).toBe('pop-rare-spark');
+    rec.plays.length = 0;
+    clock.now += 500;
+    d.handle([popped(2, 'legend')]);
+    expect(noteSlots(rec)).toHaveLength(5);
+    expect(noteSlots(rec)[4]).toBe('pop-legend-spark');
+  });
+
+  it('смена трека меняет тональность со следующего тапа и строй (space-echo: −41 цент)', () => {
+    const { d, rec, clock } = director();
+    d.start({ sound: true, track: 'calm-ambient' });
+    d.handle([{ type: 'TrackChanged', id: 'space-echo' }, spawned(1, 'star')]);
+    d.handle([popped(1)]);
+    // E-мажор: «дом» — E4, строй трека −0,41 полутона
+    expect(rec.plays[0]).toMatchObject({ slot: 'pop-note-E4', semitones: -0.41 });
+    clock.now += 100;
+  });
 
   it('кнопка звука, смена трека, тап по кнопке, покупка и гиперпрыжок', () => {
     const { d, rec } = director();

@@ -2,26 +2,35 @@
 // где игра решает «что звучит»: тоны лопания (с лимитом частоты), покупка, новая карточка, гиперпрыжок (по сигналу сцены),
 // тап по кнопке, смена трека и кнопка звука. Без Phaser: время приходит функцией.
 import type { GameEvent } from '../../core/events';
-import type { Config, Kind, SizeClass, Tier } from '../../data/types';
+import type { Rng } from '../../core/ports';
+import type { Config, MusicTrack, SizeClass, Tier } from '../../data/types';
 import type { AudioPort } from '../../services/ports';
 import { ToneGate, eventSlot, popCues } from './audio-map';
+import { Melody } from './melody';
+import { DEFAULT_TONALITY, parseKey } from './tonality';
 
 export interface AudioDirectorDeps {
   readonly audio: AudioPort;
-  readonly config: Pick<Config, 'audio'>;
+  readonly config: Pick<Config, 'audio' | 'calm'>;
+  /** Каталог треков: тональность и строй для мелодии тапа. */
+  readonly tracks: readonly MusicTrack[];
+  readonly rng: Rng;
   readonly nowMs: () => number;
 }
 
 export class AudioDirector {
-  private readonly bodies = new Map<number, { kind: Kind; size: SizeClass }>();
+  private readonly bodies = new Map<number, SizeClass>();
   private readonly gate = new ToneGate();
+  private readonly melody: Melody;
 
-  constructor(private readonly deps: AudioDirectorDeps) {}
+  constructor(private readonly deps: AudioDirectorDeps) {
+    this.melody = new Melody({ melody: deps.config.audio.melody, idleMs: deps.config.calm.idleSec * 1000 }, deps.rng);
+  }
 
   /** Стартовое состояние из сейва: кнопка звука и текущий трек. */
   start(status: { readonly sound: boolean; readonly track: string }): void {
     this.deps.audio.setMuted(!status.sound);
-    this.deps.audio.setMusic(status.track);
+    this.setTrack(status.track);
   }
 
   /** Кнопка сработала (ButtonPress, тап по плитке или строке экрана). */
@@ -42,7 +51,7 @@ export class AudioDirector {
     const { audio } = this.deps;
     switch (e.type) {
       case 'BodySpawned':
-        this.bodies.set(e.body.id, { kind: e.body.kind, size: e.body.size });
+        this.bodies.set(e.body.id, e.body.size);
         return;
       case 'BodyExpired':
         this.bodies.delete(e.id);
@@ -54,7 +63,7 @@ export class AudioDirector {
         audio.setMuted(!e.on);
         return;
       case 'TrackChanged':
-        audio.setMusic(e.id);
+        this.setTrack(e.id);
         return;
       case 'JumpStarted':
         for (const id of e.clearedIds) this.bodies.delete(id);
@@ -67,12 +76,22 @@ export class AudioDirector {
   }
 
   private onPop(id: number, tier: Tier): void {
-    const body = this.bodies.get(id);
+    const size = this.bodies.get(id);
     this.bodies.delete(id);
-    if (!body) return;
-    if (!this.gate.allow(this.deps.nowMs(), this.deps.config.audio.minToneGapMs)) return;
-    for (const cue of popCues({ kind: body.kind, tier, size: body.size }, this.deps.config.audio)) {
+    if (size === undefined) return;
+    const now = this.deps.nowMs();
+    const { audio } = this.deps.config;
+    if (!this.gate.allow(now, audio.minToneGapMs)) return;
+    const notes = tier === 'legend' ? this.melody.arpeggio(size, now, audio.legendArp.notes) : [this.melody.next(size, now)];
+    for (const cue of popCues(tier, notes, this.melody.tuneSemitones, audio)) {
       this.deps.audio.play(cue.slot, { semitones: cue.semitones, delayMs: cue.delayMs });
     }
+  }
+
+  /** Трек стал текущим: музыка и тональность мелодии (со следующего тапа). */
+  private setTrack(id: string | null): void {
+    this.deps.audio.setMusic(id);
+    const track = this.deps.tracks.find((t) => t.id === id);
+    this.melody.setTrack(track ? parseKey(track.key) : DEFAULT_TONALITY, track?.tuneCents ?? 0);
   }
 }

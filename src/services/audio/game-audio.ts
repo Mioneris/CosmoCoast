@@ -4,7 +4,7 @@
 // VolumeController: любая причина глушит эффекты (mute менеджера) и музыку (узел + пауза элементов).
 import type Phaser from 'phaser';
 import type { Config, MusicTrack } from '../../data/types';
-import { SOUND_SLOTS, type AudioPort, type PlayOptions, type PreviewStatus, type SilenceReason, type SoundSlot } from '../ports';
+import { NOTE_SLOTS, SOUND_SLOTS, type AudioPort, type PlayOptions, type PreviewStatus, type SilenceReason, type SoundSlot } from '../ports';
 import { MusicMixer } from './music-mixer';
 import { MusicPlayer } from './music-player';
 import { pickSfxFormat, slotVolume, type SfxFormat } from './sfx-format';
@@ -39,6 +39,8 @@ export interface AudioDebug {
   readonly sfxLoaded: number;
   readonly voices: number;
   readonly played: number;
+  /** Последний сыгранный слот (для e2e: лопание даёт ноту). */
+  readonly lastSlot: string | null;
   readonly elements: number;
   readonly current: string | null;
   readonly preview: PreviewStatus;
@@ -57,12 +59,16 @@ export class GameAudio implements AudioPort {
   private format: SfxFormat | null = null;
   private readonly loaded = new Set<SoundSlot>();
   private played = 0;
+  private lastSlot: string | null = null;
+  /** Усиление слотов, дБ: ноты тапа — audio.melody.gainDb, поверх audio.slotGainDb. */
+  private readonly gainDb: Readonly<Record<string, number>>;
   private pendingTrack: string | null = null;
   private resuming = false;
 
   constructor(private readonly deps: GameAudioDeps) {
     const { config, tracks } = deps;
     this.voices = new VoicePool<Voice>(config.maxVoices);
+    this.gainDb = { ...Object.fromEntries(NOTE_SLOTS.map((slot) => [slot, config.melody.gainDb])), ...config.slotGainDb };
     this.mixer = new MusicMixer({ crossfadeMs: config.musicCrossfadeMs, previewMs: config.musicPreviewMs }, (id) => tracks.find((tr) => tr.id === id)?.previewStartSec ?? 0);
   }
 
@@ -104,7 +110,7 @@ export class GameAudio implements AudioPort {
     const sound = manager.add(slot) as Sound;
     const voice: Voice = { sound, timer: null };
     const slice = slot === 'hyperjump' ? config.hyperjump : null;
-    const volume = slotVolume(slot, config.slotGainDb, config.sfxGain);
+    const volume = slotVolume(slot, this.gainDb, config.sfxGain);
     sound.once('complete', () => this.endVoice(voice));
     for (const old of this.voices.add(voice)) this.stopVoice(old);
     sound.play({
@@ -114,6 +120,7 @@ export class GameAudio implements AudioPort {
       ...(slice ? { seek: slice.startSec } : {}),
     });
     this.played += 1;
+    this.lastSlot = slot;
     if (slice) this.cutSlice(voice, volume, slice);
   }
 
@@ -167,6 +174,7 @@ export class GameAudio implements AudioPort {
       sfxLoaded: this.loaded.size,
       voices: this.voices.size,
       played: this.played,
+      lastSlot: this.lastSlot,
       elements: this.player?.elementCount ?? 0,
       current: this.mixer.currentTrack,
       preview: this.mixer.previewStatus(),

@@ -176,10 +176,11 @@ export interface Config {
   readonly audio: {
     readonly minToneGapMs: number;
     readonly maxVoices: number;
-    readonly legendArp: { readonly slot: string; readonly semitones: readonly number[]; readonly gapMs: number };
+    /** Арпеджио ★★: notes нот пентатоники вверх от текущей, шаг gapMs. */
+    readonly legendArp: { readonly notes: number; readonly gapMs: number };
+    /** Мелодия тапа (spec «Звук тапа: мелодия»): громкость нот, веса шага ±1 и ±2, сдвиг регистра по размеру в ступенях пентатоники. */
+    readonly melody: { readonly gainDb: number; readonly stepWeights: readonly number[]; readonly registerSteps: Readonly<Record<SizeClass, number>> };
     readonly hyperjump: { readonly startSec: number; readonly durationSec: number; readonly fadeOutMs: number };
-    /** Сдвиг высоты тона по размеру тела, полутоны (S выше, L ниже; spec «Звук»). */
-    readonly sizeSemitones: Readonly<Record<SizeClass, number>>;
     readonly slotGainDb: Readonly<Record<string, number>>;
     readonly sparkDelayMs: { readonly rare: number; readonly legend: number };
     readonly musicCrossfadeMs: number;
@@ -244,6 +245,10 @@ export interface MusicTrack {
   readonly name: LocalizedText;
   readonly mood: LocalizedText;
   readonly previewStartSec?: number;
+  /** Тоника и лад, «C major» / «A minor» / «C drone» (определяет «Звук»); по нему строится мелодия тапа. */
+  readonly key: string;
+  /** Строй трека относительно A=440, центы; ноты тапа сдвигаются на столько же (необязательно). */
+  readonly tuneCents?: number;
 }
 
 export interface MusicFile {

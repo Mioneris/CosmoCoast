@@ -114,7 +114,7 @@ async function main(): Promise<void> {
   // Звук: один адаптер и один контроллер громкости; причины тишины приходят сюда же
   // (игрок — режиссёр по SoundChanged, платформа — порт, пауза — экран паузы, реклама — AdFlow, вкладка — ниже).
   const audio = new GameAudio({ config: config.audio, tracks: musicFile.tracks, sfxUrls: SFX_URLS, musicUrls: MUSIC_URLS });
-  const director = new AudioDirector({ audio, config, nowMs: () => session.nowMs() });
+  const director = new AudioDirector({ audio, config, tracks: musicFile.tracks, rng: viewRng, nowMs: () => session.nowMs() });
   let game: Phaser.Game | null = null;
   const host = new GameHost({ game: () => game, audio, saver, armGuard: () => session.armGuard() });
   audio.setMuted(!core.status().sound);

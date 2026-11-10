@@ -63,15 +63,48 @@ export interface AnalyticsPort {
   send(name: string, data?: AnalyticsData): void;
 }
 
-/** Слоты эффектов (docs/requests/to-audio.md): файлы assets/audio/sfx/<slot>.ogg|mp3. Файла pop-legend нет (арпеджио — из pop-rare). */
+/** Ноты тапа C4…C6 (midi 60..84), диез в имени — `s`: pop-note-Cs4. */
+export const NOTE_SLOTS = [
+  'pop-note-C4',
+  'pop-note-Cs4',
+  'pop-note-D4',
+  'pop-note-Ds4',
+  'pop-note-E4',
+  'pop-note-F4',
+  'pop-note-Fs4',
+  'pop-note-G4',
+  'pop-note-Gs4',
+  'pop-note-A4',
+  'pop-note-As4',
+  'pop-note-B4',
+  'pop-note-C5',
+  'pop-note-Cs5',
+  'pop-note-D5',
+  'pop-note-Ds5',
+  'pop-note-E5',
+  'pop-note-F5',
+  'pop-note-Fs5',
+  'pop-note-G5',
+  'pop-note-Gs5',
+  'pop-note-A5',
+  'pop-note-As5',
+  'pop-note-B5',
+  'pop-note-C6',
+] as const;
+export type NoteSlot = (typeof NOTE_SLOTS)[number];
+export const NOTE_MIDI_MIN = 60;
+export const NOTE_MIDI_MAX = 84;
+
+/** Слот ноты по midi-номеру (60..84). */
+export const noteSlot = (midi: number): NoteSlot => {
+  const slot = NOTE_SLOTS[midi - NOTE_MIDI_MIN];
+  if (slot === undefined) throw new RangeError(`нота вне набора C4…C6: ${midi}`);
+  return slot;
+};
+
+/** Слоты эффектов (docs/requests/to-audio.md): файлы assets/audio/sfx/<slot>.ogg|mp3. Ноты тапа — NOTE_SLOTS; файла pop-legend нет (арпеджио — ноты пентатоники). */
 export const SOUND_SLOTS = [
-  'pop-comet',
-  'pop-star',
-  'pop-planet',
-  'pop-asteroid',
-  'pop-meteor',
-  'pop-junk',
-  'pop-anomaly',
+  ...NOTE_SLOTS,
   'pop-rare',
   'pop-rare-spark',
   'pop-legend-spark',

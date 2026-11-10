@@ -1,9 +1,7 @@
 // События ядра → аналитика (docs/architecture.md, «Аналитика»): имена snake_case, данные плоские.
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../src/core/events';
-import { config } from '../../src/data';
 import { AnalyticsDirector, analyticsEvents } from '../../src/game/analytics-director';
-import { popCues } from '../../src/game/audio-map/audio-map';
 import type { AnalyticsData } from '../../src/services/ports';
 
 const atlas = { n: 1, m: 50 } as never;
@@ -49,17 +47,5 @@ describe('analyticsEvents', () => {
       expect(event.name).toMatch(/^[a-z]+(_[a-z]+)*$/);
       for (const value of Object.values(event.data ?? {})) expect(['string', 'number', 'boolean']).toContain(typeof value);
     }
-  });
-});
-
-describe('хвост Ф8: сдвиг высоты по размеру — из config.audio.sizeSemitones', () => {
-  it('S, M, L берут сдвиг из данных, а не из кода', () => {
-    for (const size of ['S', 'M', 'L'] as const) {
-      const [cue] = popCues({ kind: 'planet', tier: 'common', size }, config.audio);
-      expect(cue?.semitones, size).toBe(config.audio.sizeSemitones[size]);
-    }
-    const custom = { ...config.audio, sizeSemitones: { S: 1, M: 0, L: -1 } };
-    expect(popCues({ kind: 'star', tier: 'common', size: 'S' }, custom)[0]?.semitones).toBe(1);
-    expect(popCues({ kind: 'star', tier: 'common', size: 'L' }, custom)[0]?.semitones).toBe(-1);
   });
 });

@@ -4,6 +4,9 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { config, musicFile, species, themesFile } from '../src/data';
 import type { InterstitialPlacement, Kind, SizeClass, Tier } from '../src/data/types';
+import { MAX_SHIFT_SEMITONES } from '../src/game/audio-map/audio-map';
+import { pentatonicNotes, parseKey } from '../src/game/audio-map/tonality';
+import { SOUND_SLOTS, noteSlot } from '../src/services/ports';
 import en from '../locales/en.json';
 import ru from '../locales/ru.json';
 
@@ -212,9 +215,29 @@ describe('config.json: онбординг, цели, реклама, ввод, �
     expect(requireFirstJump).toContain('travel');
   });
 
-  it('файл слота audio.legendArp.slot есть в assets/audio/sfx/ (OGG и MP3)', () => {
-    const { slot } = config.audio.legendArp;
-    for (const ext of ['ogg', 'mp3']) expect(repoFile('assets', 'audio', 'sfx', `${slot}.${ext}`), ext).toBe(true);
+  it('у каждого слота звука есть файл OGG и MP3; старых pop-<тип> нет', () => {
+    for (const slot of SOUND_SLOTS) for (const ext of ['ogg', 'mp3']) expect(repoFile('assets', 'audio', 'sfx', `${slot}.${ext}`), `${slot}.${ext}`).toBe(true);
+    for (const kind of ['comet', 'star', 'planet', 'asteroid', 'meteor', 'junk', 'anomaly']) expect(repoFile('assets', 'audio', 'sfx', `pop-${kind}.ogg`), kind).toBe(false);
+  });
+
+  it('audio.melody: веса шага > 0, ступени регистра S выше L, арпеджио ≥ 2 нот, nota-усиление ≤ 0 дБ', () => {
+    const { melody, legendArp } = config.audio;
+    expect(melody.stepWeights.length).toBe(2);
+    for (const w of melody.stepWeights) expect(w).toBeGreaterThan(0);
+    expect(melody.registerSteps.S).toBeGreaterThan(melody.registerSteps.M);
+    expect(melody.registerSteps.L).toBeLessThan(melody.registerSteps.M);
+    expect(melody.gainDb).toBeLessThanOrEqual(0);
+    expect(Number.isInteger(legendArp.notes) && legendArp.notes >= 2).toBe(true);
+  });
+
+  it('music.json: у каждого трека key разбирается, ноты тапа в наборе C4…C6, tuneCents в пределах ±2 полутонов', () => {
+    for (const track of musicFile.tracks) {
+      const notes = pentatonicNotes(parseKey(track.key));
+      expect(notes.length, track.id).toBeGreaterThanOrEqual(10);
+      for (const midi of notes) expect(SOUND_SLOTS, track.id).toContain(noteSlot(midi));
+      expect(Math.abs(track.tuneCents ?? 0) / 100, track.id).toBeLessThanOrEqual(MAX_SHIFT_SEMITONES);
+    }
+    expect(musicFile.tracks.find((t) => t.id === 'space-echo')?.tuneCents).toBe(-41);
   });
 });
 
@@ -286,7 +309,7 @@ describe('music.json', () => {
   });
 
   it('в бандл идут только поля игры: адресов source и author нет', () => {
-    for (const tr of tracks) expect(Object.keys(tr).every((k) => ['id', 'name', 'mood', 'previewStartSec'].includes(k)), tr.id).toBe(true);
+    for (const tr of tracks) expect(Object.keys(tr).every((k) => ['id', 'name', 'mood', 'previewStartSec', 'key', 'tuneCents'].includes(k)), tr.id).toBe(true);
     expect(JSON.stringify(musicFile)).not.toMatch(/https?:/);
   });
 });
