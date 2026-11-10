@@ -8,7 +8,7 @@ import { hexToInt } from '../model/color';
 export interface IconPaint {
   /** Цвет (hex) для tint: type-* и lock красятся умножением. */
   readonly tint?: string;
-  /** Залить силуэт цветом целиком (supernova в покое, ★★ золотом). */
+  /** Залить силуэт цветом целиком («?» кнопки «Новый вид», ★★ золотом). */
   readonly fill?: string;
 }
 
