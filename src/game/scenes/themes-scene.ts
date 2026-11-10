@@ -7,19 +7,20 @@ import type { GameEvent } from '../../core/events';
 import type { Reward } from '../../core/game-core';
 import type { Config, MusicTrack, Theme } from '../../data/types';
 import { getLanguage, t } from '../../i18n';
-import type { AdsPort, AudioPort } from '../../services/ports';
+import type { AdResult, AdsPort, AudioPort } from '../../services/ports';
 import { THEMES_LAYOUT, type Box } from '../layout';
 import { itemView, type ItemView } from '../model/shop-model';
 import { closeScreen } from '../screen-flow';
 import type { GameSession } from '../session';
 import { PREVIEW_STUB_MS, SCREEN_COLOR, UI_COLOR } from '../style';
 import { ContentKit } from '../view/content-kit';
-import { iconCheck, iconDustGem, iconLock, iconMusicNote, iconRewardedBadge } from '../view/hud-widgets';
 import { drawButton, drawRow } from '../view/screen-art';
 import { ScreenChrome } from '../view/screen-chrome';
 import { ScrollArea } from '../view/scroll-area';
 import { ensureThemeTile } from '../view/theme-art';
-import { ensureBodyTexture } from '../textures/body-placeholder';
+import { bodyKey as bodyTextureKey } from '../model/texture-plan';
+import { rewardedToastKey } from '../model/rewarded-model';
+import { outcomeOf } from '../rewarded-flow';
 import { attachViewport, type ViewRect } from '../view/viewport';
 import { SceneKey } from './keys';
 
@@ -128,9 +129,16 @@ export class ThemesScene extends Phaser.Scene {
     if (this.busy) return;
     this.busy = true;
     try {
-      const result = await this.deps.ads.showRewarded();
+      let result: AdResult;
+      try {
+        result = await this.deps.ads.showRewarded();
+      } catch {
+        result = 'error';
+      }
       this.deps.session.armGuard();
       if (result === 'watched') this.deps.session.run((core) => core.grantRewarded(reward));
+      const toastKey = rewardedToastKey(outcomeOf(result));
+      if (toastKey) this.deps.session.toast(toastKey);
     } finally {
       this.busy = false;
     }
@@ -150,7 +158,7 @@ export class ThemesScene extends Phaser.Scene {
 
   private rewardedButton(kit: ContentKit, box: Box, caption: string | null): { objects: Phaser.GameObjects.GameObject[]; setVisible: (v: boolean) => void } {
     const bg = kit.image(`rw:${box.width}x${box.height}`, box.width, box.height, (g) => drawButton(g, box.width, box.height, false), box.x, box.y);
-    const badge = kit.image('rw-badge', 28, 28, (g) => iconRewardedBadge(g, 14, 14, 24), box.x + (caption ? 14 : (box.width - 28) / 2), box.y + (box.height - 28) / 2);
+    const badge = kit.icon('rewarded-badge', box.x + (caption ? 28 : box.width / 2), box.y + box.height / 2, 28);
     const label = caption ? kit.text(caption, { x: box.x + 14 + 28 + 8, y: box.y + box.height / 2, fontSize: 20, color: UI_COLOR.text, originX: 0, align: 'left', wrapWidth: box.width - 14 - 28 - 8 - 10 }) : null;
     const objects: Phaser.GameObjects.GameObject[] = label ? [bg, badge, label.object] : [bg, badge];
     return { objects, setVisible: (v) => objects.forEach((o) => (o as Phaser.GameObjects.Image).setVisible(v)) };
@@ -172,12 +180,12 @@ export class ThemesScene extends Phaser.Scene {
       const bodyKey = this.bodyKey();
       const body = kit.add(this.add.image(x + tile.width / 2, y + tile.bodyCy, bodyKey).setDisplaySize(tile.bodyPx, tile.bodyPx));
       const dim = kit.image('tile-dim', tile.width, tile.height - tile.footerHeight, (g) => g.fillStyle(0x05060f, 0.45).fillRoundedRect(0, 0, tile.width, tile.height - tile.footerHeight, tile.radius), x, y);
-      const lock = kit.image('lock', 44, 44, (g) => iconLock(g, 22, 22, 44, UI_COLOR.text), x + tile.width / 2 - 22, y + tile.lockY);
+      const lock = kit.icon('lock', x + tile.width / 2, y + tile.lockY + 22, 44);
       const sel = kit.image('tile-sel', tile.width, tile.height, (g) => g.lineStyle(4, 0x7ee8ff, 1).strokeRoundedRect(2, 2, tile.width - 4, tile.height - 4, tile.radius - 2), x, y);
       kit.text(t(`theme.${theme.id}`), { x: x + tile.width / 2, y: y + tile.height - tile.footerHeight + 28, fontSize: 30, color: UI_COLOR.text });
       const status = kit.text('', { x: x + tile.width / 2 + 14, y: y + tile.height - 28, fontSize: 24, color: UI_COLOR.dust });
-      const gem = kit.image('gem', 28, 28, (g) => iconDustGem(g, 14, 14, 28), x, y);
-      const check = kit.image('check', 28, 28, (g) => iconCheck(g, 14, 14, 28, UI_COLOR.success), x, y);
+      const gem = kit.icon('dust-gem', x, y, 28);
+      const check = kit.icon('check', x, y, 28);
       const rwBox: Box = { x: x + tile.rewarded.margin, y: y + tile.rewarded.y, width: tile.width - 2 * tile.rewarded.margin, height: tile.rewarded.height };
       const rw = this.rewardedButton(kit, rwBox, t('ui.rewarded.unlockTheme'));
 
@@ -198,9 +206,9 @@ export class ThemesScene extends Phaser.Scene {
         status.setColor(view.state === 'current' ? UI_COLOR.success : view.state === 'owned' ? UI_COLOR.textMuted : UI_COLOR.dust, kit.contentView);
         const width = status.width + (showPrice || view.state === 'current' ? 28 + 8 : 0);
         const left = x + tile.width / 2 - width / 2;
-        const iconX = left - 4;
-        gem.setPosition(iconX, y + tile.height - 28 - 14 - 4);
-        check.setPosition(iconX, y + tile.height - 28 - 14 - 4);
+        const iconX = left + 14;
+        gem.setPosition(iconX, y + tile.height - 28);
+        check.setPosition(iconX, y + tile.height - 28);
         status.moveTo(left + (showPrice || view.state === 'current' ? 36 : 0) + status.width / 2, y + tile.height - 28, kit.contentView);
         const a = closed && !view.canAfford ? 0.5 : 1;
         status.object.setAlpha(a);
@@ -222,7 +230,7 @@ export class ThemesScene extends Phaser.Scene {
     const id = this.deps.config.onboarding.firstBodySpeciesId;
     const species = this.core.catalog.byId(id);
     if (!species) throw new Error(`Нет вида ${id}`);
-    return ensureBodyTexture(this.textures, species, 0, this.deps.config.flight.satellites);
+    return bodyTextureKey(species.id, 0);
   }
 
   private themeView(id: string): ItemView {
@@ -252,7 +260,7 @@ export class ThemesScene extends Phaser.Scene {
       const cx = x + 20 + R.circle / 2;
       const cy = y + R.height / 2;
       kit.image('tcircle', R.circle, R.circle, (g) => g.fillStyle(0x232a5e, 1).fillCircle(R.circle / 2, R.circle / 2, R.circle / 2), cx - R.circle / 2, cy - R.circle / 2);
-      const note = kit.image('note', 40, 40, (g) => iconMusicNote(g, 20, 20, 40, UI_COLOR.accent), cx - 20, cy - 20);
+      const note = kit.icon('music-note', cx, cy, 40, { tint: UI_COLOR.accent });
       const arc = kit.add(this.add.graphics());
       const nameX = x + 20 + R.circle + 16;
       kit.text(track.name[lang], { x: nameX, y: y + 44, fontSize: R.nameSize, color: SCREEN_COLOR.trackName, originX: 0, wrapWidth: R.nameWrap, align: 'left' });
@@ -263,7 +271,7 @@ export class ThemesScene extends Phaser.Scene {
       const accent = kit.image('btn:accent116', R.button.width, R.button.height, (g) => drawButton(g, R.button.width, R.button.height, true), bx, by);
       const surface = kit.image('btn:surface116', R.button.width, R.button.height, (g) => drawButton(g, R.button.width, R.button.height, false), bx, by);
       const label = kit.text('', { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: 24, color: UI_COLOR.textOnAccent });
-      const gem = kit.image('gem', 28, 28, (g) => iconDustGem(g, 14, 14, 28), bx + 14, by + (R.button.height - 28) / 2);
+      const gem = kit.icon('dust-gem', bx + 28, by + R.button.height / 2, 28);
       const playing = kit.text(t('ui.playing'), { x: bx + R.button.width / 2 + 12, y: by + R.button.height / 2, fontSize: 24, color: UI_COLOR.accent });
       const bars = Array.from({ length: EQ_BARS }, (_, k) => kit.add(this.add.rectangle(bx + 10 + k * 10, by + R.button.height / 2 + 14, 6, 10, 0x7ee8ff).setOrigin(0.5, 1)));
       const rwBox: Box = { x: bx - 8 - R.rewardedButton.width, y: by, width: R.rewardedButton.width, height: R.rewardedButton.height };

@@ -19,7 +19,8 @@ import { JUMP_OVERLAY, UI_COLOR, UI_SURFACE } from '../style';
 import { Baked } from '../view/baked';
 import { addZoneButton } from '../view/button-zone';
 import { CrispText } from '../view/crisp-text';
-import { emblemPlaceholder, iconClose, iconRewardedBadge, surfaceCircle } from '../view/hud-widgets';
+import { surfaceCircle } from '../view/hud-widgets';
+import { addEmblem, addIcon } from '../view/icons';
 import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
 import { SceneKey } from './keys';
 
@@ -73,6 +74,8 @@ export class JumpScene extends Phaser.Scene {
     this.art = new Baked(this, card, (g) => this.drawArt(g), this.view);
     this.group.add(this.art.image);
 
+    const sector = this.deps.config.sectors.find((s) => s.id === this.model.target);
+    this.group.add(addEmblem(this, sector?.emblem ?? '', L.card.cx, L.emblem.cy, L.emblem.size));
     this.text(t('ui.jump.title', { n: this.model.target }), L.card.cx, L.title.cy, L.title.fontSize, UI_COLOR.text);
     this.text(t(`sector.${this.model.target}`), L.card.cx, L.name.cy, L.name.fontSize, UI_COLOR.textMuted);
     if (this.model.showNoOthers) this.text(t('ui.jump.noOthers'), L.card.cx, L.noOthers.cy, L.noOthers.fontSize, UI_COLOR.textMuted);
@@ -81,6 +84,9 @@ export class JumpScene extends Phaser.Scene {
     this.rareText = this.text(t('ui.rewarded.rareFind'), L.rare.cx + L.rare.badgePx / 2 + 4, L.rare.cy, L.rare.fontSize, UI_COLOR.accent);
     this.rareText.object.setVisible(this.model.showRareFind);
 
+    this.group.add(addIcon(this, 'close', L.close.cx, L.close.cy, L.close.iconPx));
+    this.rareBadge = addIcon(this, 'rewarded-badge', L.rare.cx, L.rare.cy, L.rare.badgePx).setVisible(this.model.showRareFind);
+    this.group.add(this.rareBadge);
     const deps = { press: this.press, nowMs: () => session.nowMs(), onFire: (id: JumpButton) => this.onButton(id) };
     addZoneButton(this, deps, 'go', centered(L.go.cx, L.go.cy, L.go.width, L.go.height));
     this.rareZone = addZoneButton(this, deps, 'rare', centered(L.rare.cx, L.rare.cy, L.rare.width, L.rare.height));
@@ -125,8 +131,6 @@ export class JumpScene extends Phaser.Scene {
     const c = L.card;
     g.fillStyle(hexToInt(CARD_FILL), 1).fillRoundedRect(c.cx - c.width / 2, c.cy - c.height / 2, c.width, c.height, c.radius);
     g.lineStyle(UI_SURFACE.strokePx, 0xffffff, UI_SURFACE.strokeAlpha).strokeRoundedRect(c.cx - c.width / 2, c.cy - c.height / 2, c.width, c.height, c.radius);
-    const sector = this.deps.config.sectors.find((s) => s.id === this.model.target);
-    emblemPlaceholder(g, c.cx, L.emblem.cy, L.emblem.size, sector?.nebula?.colors[0] ?? UI_COLOR.accent);
     const go = L.go;
     g.fillStyle(hexToInt(UI_COLOR.accent), 1).fillRoundedRect(go.cx - go.width / 2, go.cy - go.height / 2, go.width, go.height, go.height / 2);
     g.lineStyle(UI_SURFACE.strokePx, 0xffffff, UI_SURFACE.strokeAlpha).strokeRoundedRect(go.cx - go.width / 2, go.cy - go.height / 2, go.width, go.height, go.height / 2);
@@ -134,17 +138,18 @@ export class JumpScene extends Phaser.Scene {
       const r = L.rare;
       g.lineStyle(r.strokePx, hexToInt(UI_COLOR.accent), 1).strokeRoundedRect(r.cx - r.width / 2 + r.strokePx / 2, r.cy - r.height / 2 + r.strokePx / 2, r.width - r.strokePx, r.height - r.strokePx, r.height / 2);
       const textW = this.rareText ? this.rareText.width : 0;
-      iconRewardedBadge(g, r.cx - textW / 2 - r.badgePx / 2 - 4, r.cy, r.badgePx);
+      this.rareBadge.setPosition(r.cx - textW / 2 - r.badgePx / 2 - 4, r.cy);
     }
     surfaceCircle(g, L.close.cx, L.close.cy, L.close.size / 2);
-    iconClose(g, L.close.cx, L.close.cy, L.close.iconPx + 8);
   }
 
   private rareVisible = false;
+  private rareBadge!: Phaser.GameObjects.Image;
 
   private setRareVisible(visible: boolean): void {
     this.rareVisible = visible;
     this.rareText.object.setVisible(visible);
+    this.rareBadge.setVisible(visible);
     if (this.rareZone.input) this.rareZone.input.enabled = visible;
     this.art.redraw();
   }

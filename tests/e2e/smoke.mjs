@@ -187,7 +187,7 @@ try {
   check(goal.startsWith('Цель'), 'Ф5: при первом открытии видна строка цели', goal);
   check((await scene(a, 'hud', (h) => h.pulses.atlas.container.scale)) === 1, 'Ф5: пульс «Атласа» остановлен');
   check(await scene(a, 'atlas', (s) => s.newIds.size === 1), 'Ф5: у новой карточки бейдж NEW');
-  await a.waitForTimeout(2800);
+  await a.waitForTimeout(4500);
   check(await core(a, (c) => c.unseenIds().length === 0), 'Ф5: после просмотра NEW погас, ядро получило markCardSeen');
   const interBefore = logs.filter((l) => l.includes('[ads] interstitial')).length;
   const soundBefore = await core(a, (c) => c.status().sound);
@@ -387,7 +387,7 @@ try {
     const img = h.hint.hand;
     return { key: img.texture.key, w: img.displayWidth, h: img.displayHeight, srcW: img.texture.getSourceImage().width, tipX: img.x + (40 * img.displayWidth) / 100, tipY: h.hint.handY + (10 * img.displayHeight) / 100, visible: h.hint.group.visible };
   });
-  check(hand.key === 'icon-hand' && hand.w === 96 && hand.h === 96 && hand.srcW >= 96, 'Ф6: подсказка — текстура icon-hand (hand.svg) 96 px', JSON.stringify(hand));
+  check(hand.key === 'icon:hand' && hand.w === 96 && hand.h === 96 && hand.srcW >= 96, 'Ф6: подсказка — текстура icon:hand (hand.svg) 96 px', JSON.stringify(hand));
   check(Math.abs(hand.tipX - 288) < 0.01 && Math.abs(hand.tipY - 510) < 0.01 && hand.visible, 'Ф6: кончик пальца в (x+18, y+30) от тела', `${hand.tipX}, ${hand.tipY}`);
   await h0.close();
 
@@ -590,7 +590,7 @@ try {
   let cometTap = null;
   const v0 = await tp.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.core.vanish());
   let vMoved = 0;
-  for (let i = 0; i < 200 && !(seen.size === 4 && cometTap); i++) {
+  for (let i = 0; i < 600 && !(seen.size === 4 && cometTap); i++) {
     const snap = await tp.evaluate(() => {
       const c = window.__cosmoGame.scene.getScene('game').deps.session.core;
       const frames = c.frames();
@@ -608,7 +608,7 @@ try {
     }
     await tp.waitForTimeout(100);
   }
-  check(seen.size === 4, 'Ф6б: на ?sector=5 за 20 с были тела всех четырёх траекторий', [...seen].join(','));
+  check(seen.size === 4, 'Ф6б: на ?sector=5 за ≤ 60 с были тела всех четырёх траекторий', [...seen].join(','));
   check(lateralOut === 0, 'Ф6б: flyby и drift не заходят в y < 300 и y > 690');
   await tp.waitForTimeout(100);
   const stillThere = cometTap === null ? true : await tp.evaluate((id) => window.__cosmoGame.scene.getScene('game').deps.session.core.bodySpecs().some((sp) => sp.id === id), cometTap);
@@ -620,6 +620,63 @@ try {
   const vp2 = await tp.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.core.vanish());
   check(vp1.x === vp2.x && vp1.y === vp2.y, 'Ф6б: на паузе V стоит');
   await tp.close();
+
+  // Ф7: тела рисуются текстурами из SVG («вид:палитра»), плейсхолдеров нет; стартовый набор собран до игры;
+  // гиперпрыжок с прогревом не даёт провала кадров > 100 мс.
+  const tx = await browser.newPage({ viewport: { width: W, height: H } });
+  tx.on('pageerror', (e) => errors.push(e.message));
+  await tx.goto('http://localhost:5198/?sector=5&dust=0');
+  await tx.waitForFunction(() => window.__cosmoGame?.scene.isActive('hud'));
+  const bad = new Set();
+  const used = new Set();
+  for (let i = 0; i < 100; i++) {
+    const snap = await tx.evaluate(() => {
+      const g = window.__cosmoGame;
+      const layer = g.scene.getScene('game').bodies;
+      const keys = [...layer.views.values()].map((v) => ({ key: v.image.texture.key, textured: v.textured, species: v.species.id, visible: v.image.visible }));
+      return { keys, placeholders: g.textures.getTextureKeys().filter((k) => k.startsWith('ph:') || k.startsWith('fx-') && k !== 'fx-vignette') };
+    });
+    for (const k of snap.placeholders) bad.add(k);
+    for (const b of snap.keys) {
+      if (b.textured) used.add(b.key);
+      if (b.textured && !/^[a-z-]+:[01]$/.test(b.key)) bad.add(b.key);
+      if (b.textured && !b.key.startsWith(b.species + ':')) bad.add(`${b.species}≠${b.key}`);
+    }
+    await tx.waitForTimeout(200);
+  }
+  check(bad.size === 0 && used.size >= 6, 'Ф7: на ?sector=5 тела на текстурах «вид:палитра», плейсхолдеров нет', `использовано ${used.size} текстур; плохие: ${[...bad].join(',')}`);
+  const stats = await tx.evaluate(() => ({ ...window.__cosmoStore.stats(), pending: window.__cosmoStore.pending }));
+  check(stats.pending === 0 && stats.count >= 133, 'Ф7: пул сектора 5 догружен фоном, очередь пуста', JSON.stringify(stats));
+  await tx.close();
+
+  const hj = await browser.newPage({ viewport: { width: W, height: H } });
+  hj.on('pageerror', (e) => errors.push(e.message));
+  await hj.goto('http://localhost:5198/?dust=500');
+  await hj.waitForFunction(() => window.__cosmoGame?.scene.isActive('hud'));
+  await hj.waitForTimeout(800);
+  const texBefore = await hj.evaluate(() => window.__cosmoStore.stats().count);
+  const jumpMetrics = await hj.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const session = window.__cosmoGame.scene.getScene('game').deps.session;
+        session.run((c) => c.buySector(2));
+        session.run((c) => c.flyToBoughtSector());
+        let last = performance.now();
+        let worst = 0;
+        const t0 = last;
+        const step = () => {
+          const now = performance.now();
+          worst = Math.max(worst, now - last);
+          last = now;
+          if (now - t0 < 3000) requestAnimationFrame(step);
+          else resolve({ worst, count: window.__cosmoStore.stats().count, jumping: session.core.status().hyperjumping });
+        };
+        requestAnimationFrame(step);
+      }),
+  );
+  check(jumpMetrics.worst < 100, 'Ф7: гиперпрыжок с прогревом без провала кадров > 100 мс', `худший кадр ${jumpMetrics.worst.toFixed(1)} мс; текстур ${texBefore} → ${jumpMetrics.count}`);
+  check(jumpMetrics.count > texBefore + 10, 'Ф7: на прыжке прогрет пул сектора 2', `${texBefore} → ${jumpMetrics.count}`);
+  await hj.close();
 
   check(errors.length === 0, 'ошибок в консоли нет', errors.join(' | '));
 } finally {

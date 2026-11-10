@@ -32,25 +32,17 @@ export function fontSpec(sizePx: number): string {
   return `${FONT_WEIGHT} ${sizePx}px ${FONT_FAMILY}`;
 }
 
-/** Язык форм тел (STYLE): свечение двумя кругами, тень-серп, дуга-блик, пятно-блик. */
+/** Тела (STYLE «Язык форм», «Радиус диска», «Правила для кода»): сам рисунок — SVG, здесь только числа для кода. */
 export const BODY_LOOK = {
-  glowOuter: { radius: 1.6, alpha: 0.12 },
-  glowInner: { radius: 1.3, alpha: 0.2 },
-  shadeAlpha: 0.3,
-  rimAlpha: 0.5,
-  rimWidth: 2,
-  spotAlpha: 0.3,
   /** Радиус диска в единицах бокса 100: правило 20–30 (STYLE, «Радиус диска»). */
   discRadius: { min: 20, max: 30 },
   /** Исключения STYLE «Радиус диска (исключения)». Головы комет 13–19 берутся из hit_r вида. */
   discRadiusById: { 'star-blue': 10, 'star-pulsar': 8, blackhole: 15, 'planet-ring': 20 } as Readonly<Record<string, number>>,
   cometHead: { min: 13, max: 19 },
-  /** Кольца «Кольцевой планеты» — до 42 ед. */
-  ringOuter: 42,
   /** Направление хвоста в текстуре: вверх-влево (spec, «Тело и параметры»). */
   tailTextureDeg: 225,
   /** Спутник moon (STYLE, «Правила для кода»): орбита 38–46 ед., период 4–6 с; размер — допущение. */
-  moon: { orbit: { min: 38, max: 46 }, periodSec: { min: 4, max: 6 }, radius: 7, color: '#C9CED8' },
+  moon: { orbit: { min: 38, max: 46 }, periodSec: { min: 4, max: 6 }, radius: 7 },
   /** Пролёт за край после BodyExpired: тело летит дальше по той же формуле и гаснет. Допущение (Ф4). */
   exitFadeMs: 500,
 } as const;

@@ -8,10 +8,13 @@ import type { HyperjumpFrame } from './model/hyperjump-timeline';
 import { InputGuard } from './model/input-guard';
 
 export type EventsListener = (events: readonly GameEvent[]) => void;
+/** Ключ тоста вида (ui.toast.*), который показывает HUD; экраны поверх игры сами тосты не рисуют. */
+export type ToastListener = (key: 'ui.toast.adFailed') => void;
 
 export class GameSession {
   readonly guard: InputGuard;
   private readonly listeners = new Set<EventsListener>();
+  private toastListener: ToastListener | null = null;
   /**
    * Кадр гиперпрыжка для HUD (белая вспышка и надпись рисуются в сцене HUD: её камера не зумится).
    * Пишет сцена игры каждый кадр, null — прыжка нет. Это вид, а не состояние игры: в ядро не попадает.
@@ -37,6 +40,18 @@ export class GameSession {
     const events = command(this.core);
     if (events.length > 0) for (const listener of [...this.listeners]) listener(events);
     return events;
+  }
+
+  /** HUD регистрирует показ тостов; возвращает отписку. */
+  onToast(listener: ToastListener): () => void {
+    this.toastListener = listener;
+    return () => {
+      if (this.toastListener === listener) this.toastListener = null;
+    };
+  }
+
+  toast(key: 'ui.toast.adFailed'): void {
+    this.toastListener?.(key);
   }
 
   nowMs(): number {

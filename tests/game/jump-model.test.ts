@@ -6,7 +6,6 @@ import { hyperjumpFrame, hyperjumpPhase, nebulaStartMs, type HyperjumpParams } f
 import { jumpOverlayView } from '../../src/game/model/jump-overlay-model';
 import { formatTimer, rewardedView } from '../../src/game/model/rewarded-model';
 import { sectorRowView } from '../../src/game/model/shop-model';
-import { handRasterPx } from '../../src/game/textures/hand-texture';
 import { outcomeOf } from '../../src/game/rewarded-flow';
 import { makeCore, saveJson } from '../core/helpers';
 
@@ -204,14 +203,5 @@ describe('исходы рекламы', () => {
     expect(outcomeOf('closed')).toBe('closed');
     expect(outcomeOf('error')).toBe('failed');
     expect(outcomeOf('unavailable')).toBe('failed');
-  });
-});
-
-describe('текстура руки-подсказки', () => {
-  it('растр 96 × масштаб холста, не меньше 96', () => {
-    expect(handRasterPx(1)).toBe(96);
-    expect(handRasterPx(0.5)).toBe(96);
-    expect(handRasterPx(2)).toBe(192);
-    expect(handRasterPx(1.37)).toBe(132);
   });
 });

@@ -18,7 +18,8 @@ import type { GameSession } from '../session';
 import { CARD_SEEN_DWELL_MS, GO_PULSE, UI_COLOR } from '../style';
 import { AtlasCard } from '../view/atlas-card';
 import { ContentKit } from '../view/content-kit';
-import { iconDustGem, iconKind, iconLock, emblemPlaceholder } from '../view/hud-widgets';
+import { addIcon, kindIconName, paintImage } from '../view/icons';
+import type { TextureStore } from '../textures/texture-store';
 import { drawButton, drawRow } from '../view/screen-art';
 import { ScreenChrome } from '../view/screen-chrome';
 import { ScrollArea } from '../view/scroll-area';
@@ -30,12 +31,15 @@ export interface AtlasSceneDeps {
   readonly session: GameSession;
   readonly config: Config;
   readonly ads: AdsPort;
+  readonly store: TextureStore;
 }
 
 interface ChipWidget {
   readonly id: FilterId;
   readonly box: Box;
   readonly baked: ReturnType<ScreenChrome['bake']>;
+  /** Иконка типа (type-*), у «Все» нет. */
+  readonly icon: Phaser.GameObjects.Image | null;
   readonly text: CrispText;
 }
 
@@ -133,6 +137,7 @@ export class AtlasScene extends Phaser.Scene {
     const moved = area.update(delta);
     if (this.tab === 0) {
       if (moved) this.syncCards();
+      for (const card of this.active.values()) if (card.isWaiting) card.sync();
       this.trackSeen(delta);
     }
   }
@@ -154,7 +159,9 @@ export class AtlasScene extends Phaser.Scene {
         const baked = this.chrome.bake(box, () => undefined);
         const text = this.chrome.text('', { x: box.x + box.width / 2, y: box.y + box.height / 2, fontSize: A.chips.fontSize, color: UI_COLOR.text, originX: id === 'all' ? 0.5 : 0 });
         this.chrome.button(`chip:${id}`, box);
-        this.chips.push({ id, box, baked, text });
+        const icon = id === 'all' ? null : addIcon(this, kindIconName(id), box.x + A.chips.iconX + A.chips.iconPx / 2, box.y + box.height / 2, A.chips.iconPx);
+        if (icon) this.chrome.fixed.add(icon);
+        this.chips.push({ id, box, baked, text, icon });
       });
     });
   }
@@ -173,10 +180,9 @@ export class AtlasScene extends Phaser.Scene {
     const kit = this.sectorsKit;
     const R = A.sectorRow;
     const sector = this.deps.config.sectors.find((s) => s.id === row.id);
-    const color = sector?.nebula?.colors[0] ?? UI_COLOR.accent;
     const bg = kit.image('row', R.width, R.height, (g) => drawRow(g, R.width, R.height, R.radius, UI_COLOR.surface, false), x, y);
     const bgHere = kit.image('row:here', R.width, R.height, (g) => drawRow(g, R.width, R.height, R.radius, UI_COLOR.surface, true), x, y);
-    const emblem = kit.image(`emblem:${row.id}`, R.emblem.size, R.emblem.size, (g) => emblemPlaceholder(g, R.emblem.size / 2, R.emblem.size / 2, R.emblem.size, color), x + R.emblem.x, y + (R.height - R.emblem.size) / 2);
+    const emblem = kit.emblem(sector?.emblem ?? '', x + R.emblem.x + R.emblem.size / 2, y + R.height / 2, R.emblem.size);
     const name = kit.text(t(`sector.${row.id}`), { x: x + R.text.x, y: y + R.text.nameY, fontSize: R.text.nameSize, color: UI_COLOR.text, originX: 0 });
     const species = kit.text('', { x: x + R.text.x, y: y + R.text.speciesY, fontSize: R.text.smallSize, color: UI_COLOR.textMuted, originX: 0 });
     const progress = kit.text('', { x: x + R.text.x, y: y + R.text.progressY, fontSize: R.text.smallSize, color: UI_COLOR.accent, originX: 0 });
@@ -184,9 +190,9 @@ export class AtlasScene extends Phaser.Scene {
     const by = y + (R.height - R.button.height) / 2;
     const buttonBox: Box = { x: bx, y: by, width: R.button.width, height: R.button.height };
     const button = kit.image('btn:accent', R.button.width, R.button.height, (g) => drawButton(g, R.button.width, R.button.height, true), bx, by);
-    const gem = kit.image('gem', R.gemPx, R.gemPx, (g) => iconDustGem(g, R.gemPx / 2, R.gemPx / 2, R.gemPx), bx + 20, by + (R.button.height - R.gemPx) / 2);
+    const gem = kit.icon('dust-gem', bx + 20 + R.gemPx / 2, by + R.button.height / 2, R.gemPx);
     const price = kit.text('', { x: bx + 28 + R.gemPx + 6 + 36, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.textOnAccent });
-    const lock = kit.image('lock', 40, 40, (g) => iconLock(g, 20, 20, 40, UI_COLOR.textMuted), bx + R.button.width / 2 - 20, by + R.button.height / 2 - 20);
+    const lock = kit.icon('lock', bx + R.button.width / 2, by + R.button.height / 2, 40, { tint: UI_COLOR.textMuted });
     const label = kit.text('', { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.textMuted });
     // «Поехали!» (вариант B): акцентная кнопка с пульсом 1→1.06 за 0.9 с; пульсирует подложка, подпись на месте
     const goBg = kit.image('btn:accent', R.button.width, R.button.height, (g) => drawButton(g, R.button.width, R.button.height, true), bx, by);
@@ -261,12 +267,12 @@ export class AtlasScene extends Phaser.Scene {
       chip.baked.redraw((g) => {
         g.fillStyle(active ? 0x7ee8ff : 0x161b3f, active ? 1 : 0.85).fillRoundedRect(box.x, box.y, box.width, box.height, box.height / 2);
         g.lineStyle(3, 0xffffff, 0.25).strokeRoundedRect(box.x, box.y, box.width, box.height, box.height / 2);
-        if (chip.id !== 'all') iconKind(g, chip.id, box.x + c.iconX + c.iconPx / 2, box.y + box.height / 2, c.iconPx, active ? UI_COLOR.textOnAccent : UI_COLOR.text);
         if (v.hasNew) {
           g.fillStyle(0x0b1026, 1).fillCircle(box.x + box.width - 10, box.y + 10, c.dotSize / 2 + 3);
           g.fillStyle(0xff5a5a, 1).fillCircle(box.x + box.width - 10, box.y + 10, c.dotSize / 2);
         }
       });
+      if (chip.icon) paintImage(chip.icon, { tint: active ? UI_COLOR.textOnAccent : UI_COLOR.text });
       const counter = t('ui.sector.progress', { n: v.opened, k: v.total });
       chip.text.setContent(chip.id === 'all' ? `${t('ui.atlas.filter.all')} ${counter}` : counter, this.chrome.view);
       chip.text.setColor(active ? UI_COLOR.textOnAccent : UI_COLOR.text, this.chrome.view);
@@ -299,10 +305,10 @@ export class AtlasScene extends Phaser.Scene {
       if (!view || !species) continue;
       let item = this.active.get(index);
       if (!item) {
-        item = this.pool.pop() ?? new AtlasCard(this.cardsKit, this);
+        item = this.pool.pop() ?? new AtlasCard(this.cardsKit, this.deps.store);
         this.active.set(index, item);
       }
-      item.bind(view, species, cellPos(index, gridSpec), this.newIds.has(view.id), this.deps.config.flight.satellites);
+      item.bind(view, species, cellPos(index, gridSpec), this.newIds.has(view.id));
     }
     const h = A.cardsArea.height;
     for (const [index, card] of this.active) {
@@ -369,6 +375,7 @@ export class AtlasScene extends Phaser.Scene {
     this.sectorsScroll.setActive(!cards);
     for (const chip of this.chips) chip.baked.image.setVisible(cards);
     for (const chip of this.chips) chip.text.object.setVisible(cards);
+    for (const chip of this.chips) chip.icon?.setVisible(cards);
     for (const chip of this.chips) {
       const zone = this.children.getByName(`chip:${chip.id}`) as Phaser.GameObjects.Zone | null;
       if (zone?.input) zone.input.enabled = cards;

@@ -10,7 +10,8 @@ import { SCREEN_COLOR, UI_COLOR } from '../style';
 import { Baked } from './baked';
 import { addZoneButton } from './button-zone';
 import { CrispText, type CrispTextSpec } from './crisp-text';
-import { iconClose, surfaceCircle, surfaceRoundRect } from './hud-widgets';
+import { surfaceCircle, surfaceRoundRect } from './hud-widgets';
+import { addIcon } from './icons';
 import { visibleWorld, type ViewRect } from './viewport';
 
 export interface ChromeDeps {
@@ -55,8 +56,8 @@ export class ScreenChrome {
     const closeBox = centered(L.close.cx, L.close.cy, L.close.size, L.close.size);
     this.bake(closeBox, (g) => {
       surfaceCircle(g, L.close.cx, L.close.cy, L.close.size / 2);
-      iconClose(g, L.close.cx, L.close.cy, L.close.iconPx + 8);
     });
+    this.fixed.add(addIcon(scene, 'close', L.close.cx, L.close.cy, L.close.iconPx).setDepth(1));
     this.button('close', closeBox, true);
 
     for (let i = 0; i < 2; i++) {

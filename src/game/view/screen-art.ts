@@ -5,7 +5,6 @@ import type { Tier } from '../../data/types';
 import { ATLAS_LAYOUT } from '../layout';
 import { hexToInt } from '../model/color';
 import { CARD_STROKE_PX, SCREEN_COLOR, UI_COLOR, UI_SURFACE } from '../style';
-import { iconStarRare } from './hud-widgets';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -39,10 +38,10 @@ function dashedRoundRect(g: G, x: number, y: number, w: number, h: number, r: nu
   }
 }
 
-/** Рамка карточки: поверхность, обводка по тиру, метка ★ / ★★ справа сверху. */
+/** Рамка карточки: поверхность и обводка по тиру; метки ★ / ★★ — спрайты star-rare (atlas-card.ts). */
 export function drawCardFrame(g: G, tier: Tier, opened: boolean): void {
   const { cellWidth: w, cellHeight: h } = ATLAS_LAYOUT.grid;
-  const { radius, tierMark, tierGap } = ATLAS_LAYOUT.card;
+  const { radius, tierGap } = ATLAS_LAYOUT.card;
   const fill = opened ? UI_COLOR.surface : SCREEN_COLOR.cardClosed;
   g.fillStyle(hexToInt(fill), opened ? UI_SURFACE.alpha : 1).fillRoundedRect(0, 0, w, h, radius);
   const sw = CARD_STROKE_PX;
@@ -54,7 +53,6 @@ export function drawCardFrame(g: G, tier: Tier, opened: boolean): void {
   if (tier === 'rare') {
     if (opened) g.lineStyle(sw, rare, 1).strokeRoundedRect(sw / 2, sw / 2, w - sw, h - sw, radius);
     else dashedRoundRect(g, sw / 2, sw / 2, w - sw, h - sw, radius, rare, sw);
-    iconStarRare(g, w - tierMark.right - tierMark.size / 2, tierMark.top + tierMark.size / 2, tierMark.size, UI_COLOR.rare);
     return;
   }
   // ★★: внешняя обводка золотом, зазор, внутренняя розовая
@@ -62,9 +60,6 @@ export function drawCardFrame(g: G, tier: Tier, opened: boolean): void {
   g.lineStyle(sw, gold, 1).strokeRoundedRect(sw / 2, sw / 2, w - sw, h - sw, radius);
   const inset = sw + tierGap;
   g.lineStyle(sw, rare, 1).strokeRoundedRect(inset + sw / 2, inset + sw / 2, w - 2 * inset - sw, h - 2 * inset - sw, Math.max(4, radius - inset));
-  const size = tierMark.size - 4;
-  iconStarRare(g, w - tierMark.right - size * 1.4 - 2, tierMark.top + 4 + size / 2, size, UI_COLOR.dust);
-  iconStarRare(g, w - tierMark.right - size / 2 - 2, tierMark.top + 4 + size / 2, size, UI_COLOR.dust);
 }
 
 export function drawPill(g: G, width: number, height: number, fill: string, alpha = 1): void {

@@ -18,6 +18,8 @@ export const ZONE = {
 export const BOOT_LAYOUT = {
   tagline: { x: ZONE.centerX, y: 440, fontSize: FONT_SIZE.M, wrapWidth: 440, lineSpacing: 8 },
   loading: { x: ZONE.centerX, y: 560, fontSize: FONT_SIZE.S },
+  /** Полоса прогресса под строкой загрузки: размеры как у полоски «до прыжка». */
+  bar: { cx: ZONE.centerX, cy: 606, width: 340, height: 14, radius: 7, trackAlpha: 0.15, minFill: 14 },
 } as const;
 
 /** Минимальный размер кнопки (STYLE, «UI»: кнопка не меньше 64). */
@@ -36,8 +38,8 @@ export const centered = (cx: number, cy: number, w: number, h: number): Box => (
 /** HUD (STYLE, «UI»). Центры, размеры; коробки — для проверки пересечений и зон нажатия. */
 export const HUD_LAYOUT = {
   dust: { cx: ZONE.centerX, cy: 56, width: 190, height: 56, gemPx: 36, gap: 10, fontSize: FONT_SIZE.M },
-  pause: { cx: 62, cy: 56, size: 64, iconPx: 30 },
-  sound: { cx: 478, cy: 56, size: 64, iconPx: 30 },
+  pause: { cx: 62, cy: 56, size: 64, iconPx: 44 },
+  sound: { cx: 478, cy: 56, size: 64, iconPx: 44 },
   jumpBar: { cx: ZONE.centerX, cy: 124, width: 340, height: 14, radius: 7, trackAlpha: 0.15, hitHeight: 40 },
   sectorChip: { x: 24, y: 146, width: 152, height: 36, emblemPx: 24, checkPx: 20, padding: 10, fontSize: FONT_SIZE.S },
   /** «×2»: x 340..516, y 162..218 (STYLE, «UI»). */
@@ -65,7 +67,7 @@ export const JUMP_LAYOUT = {
   go: { cx: ZONE.centerX, cy: 548, width: 360, height: 88, fontSize: FONT_SIZE.M },
   rare: { cx: ZONE.centerX, cy: 648, width: 360, height: 72, fontSize: 26, badgePx: 28, strokePx: 3 },
   /** «×»: показ 48, зона 88×88, отступ 16 от угла карточки (центр зоны внутри карточки). */
-  close: { cx: 446, cy: 254, size: 48, zone: 88, iconPx: 30 },
+  close: { cx: 446, cy: 254, size: 48, zone: 88, iconPx: 34 },
 } as const;
 
 /** Пауза (STYLE, «UI»): затемнение + «Продолжить» и «Звук» 360×80. Вертикальные позиции — допущение (Ф4). */
@@ -121,7 +123,7 @@ export const SCREEN_LAYOUT = {
   /** «N/M» рядом с заголовком атласа. */
   counter: { gap: 16, fontSize: FONT_SIZE.M },
   goal: { x: 32, y: 96, fontSize: FONT_SIZE.S },
-  close: { cx: 478, cy: 56, size: 64, iconPx: 30 },
+  close: { cx: 478, cy: 56, size: 64, iconPx: 44 },
   tabs: { y: 116, width: 240, height: 56, lefts: [24, 276] as readonly number[] },
 } as const;
 

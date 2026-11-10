@@ -8,14 +8,16 @@ import { ZONE } from '../layout';
 import { hyperjumpFrame, nebulaStartMs, type HyperjumpFrame } from '../model/hyperjump-timeline';
 import type { PerfStats } from '../perf-stats';
 import type { GameSession } from '../session';
-import { createCodeTextures } from '../textures/code-textures';
+import { warmupRequests } from '../model/texture-plan';
+import { PRIORITY, type TextureStore } from '../textures/texture-store';
+import { ensureVignette } from '../textures/vignette-texture';
+import { discRadius } from '../model/disc-radius';
 import { ThemeBackground } from '../view/background';
 import { BodyLayer } from '../view/body-layer';
 import { FxLayer } from '../view/fx-layer';
 import { SpaceBackdrop } from '../view/space-backdrop';
 import { attachViewport, type ViewRect } from '../view/viewport';
 import { NEBULA_FADE_MS } from '../style';
-import { discRadius } from '../textures/body-placeholder';
 import { SceneKey } from './keys';
 
 const BOX_UNITS = 100;
@@ -32,6 +34,10 @@ export interface GameSceneDeps {
   /** Под указателем есть объект HUD: тап по телу не проходит (кнопка приоритетнее тела). */
   readonly hudHit: (pointer: Phaser.Input.Pointer) => boolean;
   readonly stats: PerfStats;
+  readonly store: TextureStore;
+  readonly species: readonly Species[];
+  /** Первый играбельный кадр после загрузки: сюда подключается game_ready платформы (Ф9). */
+  readonly onReady: () => void;
   /** Только dev (?bench=1): хук кадра, держит пул частиц полным (src/dev/bench.ts). */
   readonly devFrame?: (fx: FxLayer) => void;
 }
@@ -42,6 +48,7 @@ export class GameScene extends Phaser.Scene {
   private fx!: FxLayer;
   private backdrop!: SpaceBackdrop;
   private view: ViewRect | null = null;
+  private readySent = false;
   /** Гиперпрыжок идёт: время считает эта сцена по dt кадра (как ядро), пока игра не на паузе. */
   private hyper: { elapsedMs: number; to: number; nebulaStarted: boolean } | null = null;
 
@@ -51,12 +58,12 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     const { session, config, themes, theme, random } = this.deps;
-    createCodeTextures(this.textures);
+    ensureVignette(this.textures);
     this.background = new ThemeBackground(this, theme);
     const background = this.background;
     this.backdrop = new SpaceBackdrop(this, { config, themes, theme, random });
     this.backdrop.setSector(session.core.status().sector);
-    this.bodies = new BodyLayer(this, { flight: config.flight, speciesById: (id) => this.speciesOf(id) });
+    this.bodies = new BodyLayer(this, { flight: config.flight, speciesById: (id) => this.speciesOf(id), store: this.deps.store });
     this.fx = new FxLayer(this, config.particles, random, config.flight.vanishPoint);
     this.hyper = null;
     attachViewport(this, (view) => {
@@ -73,6 +80,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    if (!this.readySent) {
+      this.readySent = true;
+      this.deps.onReady();
+      // игрок с сейвом выше сектора 1: пул его максимума догружается фоном, ≤2 за кадр (Допущение Ф7)
+      this.warmUp(this.deps.session.core.status().maxSector, PRIORITY.background);
+    }
     const dt = Math.min(Math.max(0, delta), MAX_FRAME_MS);
     const { session, stats } = this.deps;
     session.run((core) => core.tick(dt));
@@ -117,7 +130,11 @@ export class GameScene extends Phaser.Scene {
         case 'JumpStarted':
           // одинаково для via 'bar' и 'purchase': тела снимаются, гиперпрыжок начинается с нуля
           this.bodies.clear(e.clearedIds);
+          this.warmUp(Math.max(e.to, this.deps.session.core.status().maxSector), PRIORITY.warmup);
           this.hyper = { elapsedMs: 0, to: e.to, nebulaStarted: false };
+          break;
+        case 'SectorBought':
+          this.warmUp(e.sector, PRIORITY.warmup);
           break;
         case 'ThemeChanged':
           this.changeTheme(e.id);
@@ -166,6 +183,12 @@ export class GameScene extends Phaser.Scene {
     if (!theme) return;
     this.background.crossfadeTo(theme, themes.crossfadeMs);
     this.backdrop.setTheme(theme, themes.crossfadeMs);
+  }
+
+  /** Прогрев пары «вид + палитра» пула сектора (spec: не больше 4 за кадр — pump хранилища). */
+  private warmUp(sector: number, priority: number): void {
+    const { store, species } = this.deps;
+    store.requestAll(warmupRequests(species, sector, (key) => store.has(key)), priority);
   }
 
   private speciesOf(id: string): Species {

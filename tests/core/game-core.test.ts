@@ -156,6 +156,10 @@ describe('экономика в ядре', () => {
     expect(pops.every((p) => p.bySupernova)).toBe(true);
     expect(has(during, 'BodySpawned')).toBe(false);
     expect(has(during, 'SupernovaWaveEnded')).toBe(true);
+    // тела, лопнутые волной, заряд не набирают
+    expect(has(during, 'ChargeChanged')).toBe(false);
+    expect(has(during, 'ChargeFull')).toBe(false);
+    expect(core.status().charge).toBe(0);
   });
 });
 

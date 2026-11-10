@@ -4,7 +4,7 @@
 import './styles.css';
 import Phaser from 'phaser';
 import { GameCore } from './core/game-core';
-import { config, defaultTheme, gameData, musicFile, themesFile } from './data';
+import { config, defaultTheme, gameData, musicFile, species, themesFile } from './data';
 import { benchFillParticles } from './dev/bench';
 import { benchConfig, devSaveForSector } from './dev/dev-save';
 import { installFrameTimer } from './dev/frame-timer';
@@ -20,6 +20,8 @@ import { JumpScene } from './game/scenes/jump-scene';
 import { PauseScene } from './game/scenes/pause-scene';
 import { ThemesScene } from './game/scenes/themes-scene';
 import { GameSession } from './game/session';
+import { ASSET_NAMES } from './game/textures/svg-sources';
+import { TextureStore } from './game/textures/texture-store';
 import { cssZoom, initialCanvasSize, keepCanvasFitted } from './game/view/screen-fit';
 import { getLanguage, setLanguage } from './i18n';
 import { PerformanceClock } from './services/clock/perf-clock';
@@ -31,6 +33,9 @@ import { StubAds } from './services/stub/ads-stub';
 import { SilentAudio } from './services/stub/audio-stub';
 
 const GAME_PARENT_ID = 'game';
+
+/** Регистраций текстур за кадр на загрузке: быстрее бюджета игры, но так, чтобы полоса прогресса двигалась. */
+const BOOT_TEXTURES_PER_FRAME = 8;
 
 /** Где bench рождает всплески: зона конечных точек тел. */
 const benchArea = (c: typeof config): { x: number; y: number; width: number; height: number } => {
@@ -74,11 +79,19 @@ async function main(): Promise<void> {
   const stats = createPerfStats();
   const random = (): number => rng.next();
 
+  let game: Phaser.Game | null = null;
+  const store = new TextureStore(() => {
+    if (!game) throw new Error('Менеджер текстур доступен только после создания игры');
+    return game.textures;
+  });
+  const texturesPerFrame = config.jump.texturesPerFrame;
+  const gameBudget = { perFrame: texturesPerFrame, background: Math.max(1, Math.floor(texturesPerFrame / 2)) };
+  store.setBudget(gameBudget.perFrame, gameBudget.background);
   const ads = new StubAds(dev?.adsOk ?? false);
   const hud = new HudScene({ session, config, audio, ads, stats, showFps: dev?.fps ?? false });
   const gameTheme = themesFile.themes.find((th) => th.id === core.status().theme) ?? theme;
   const scenes: Phaser.Scene[] = [
-    new BootScene({ theme, holdBoot: dev?.holdBoot ?? false }),
+    new BootScene({ theme, holdBoot: dev?.holdBoot ?? false, store, species, assetNames: ASSET_NAMES, bootPerFrame: BOOT_TEXTURES_PER_FRAME, gameBudget }),
     new GameScene({
       session,
       config,
@@ -87,17 +100,20 @@ async function main(): Promise<void> {
       random,
       hudHit: (p) => hud.hitsPointer(p),
       stats,
+      store,
+      species,
+      onReady: () => platform.gameReady(),
       ...(bench ? { devFrame: (fx) => benchFillParticles(fx, benchArea(config), random) } : {}),
     }),
     hud,
     new PauseScene({ session }),
-    new AtlasScene({ session, config, ads }),
+    new AtlasScene({ session, config, ads, store }),
     new ThemesScene({ session, config, themes: themesFile.themes, tracks: musicFile.tracks, ads, audio }),
     new JumpScene({ session, config, ads }),
   ];
 
   const maxDpr = dev?.maxDpr ?? MAX_DEVICE_PIXEL_RATIO;
-  const game = new Phaser.Game(
+  game = new Phaser.Game(
     createGameConfig({
       parent: GAME_PARENT_ID,
       canvasSize: initialCanvasSize(parent, window, maxDpr),
@@ -106,10 +122,19 @@ async function main(): Promise<void> {
       scenes,
     }),
   );
-  game.events.once(Phaser.Core.Events.READY, () => keepCanvasFitted(game, parent, window, maxDpr));
+  const phaser = game;
+  // таймер кадра ставится первым: в замер шага входит и сборка текстур store.tick()
+  if (dev?.fps) installFrameTimer(phaser, window as Parameters<typeof installFrameTimer>[1], stats);
+  phaser.events.on(Phaser.Core.Events.PRE_STEP, () => {
+    store.tick();
+    const { count, bytes } = store.stats();
+    stats.textures = count;
+    stats.textureBytes = bytes;
+  });
+  phaser.events.once(Phaser.Core.Events.READY, () => keepCanvasFitted(phaser, parent, window, maxDpr));
   // dev: доступ к игре для e2e-проверок (tests/e2e/smoke.mjs); в продакшн-сборку не попадает
-  if (dev) (window as unknown as { __cosmoGame?: Phaser.Game }).__cosmoGame = game;
-  if (dev?.fps) installFrameTimer(game, window as Parameters<typeof installFrameTimer>[1], stats);
+  if (dev) (window as unknown as { __cosmoGame?: Phaser.Game; __cosmoStore?: TextureStore }).__cosmoGame = phaser;
+  if (dev) (window as unknown as { __cosmoStore?: TextureStore }).__cosmoStore = store;
 }
 
 void main();

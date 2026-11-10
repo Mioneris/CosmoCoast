@@ -8,7 +8,8 @@ import { hexToInt, mixColor } from '../model/color';
 import { Fade } from '../model/fade';
 import { StarField } from '../model/star-field';
 import { HYPERJUMP } from '../style';
-import { TEX } from '../textures/code-textures';
+import { TEX } from '../model/texture-plan';
+import { ensureVignette } from '../textures/vignette-texture';
 import type { ViewRect } from './viewport';
 
 /** Туманность: пятно внизу слева и вверху справа зоны (STYLE), размер пятна — допущение (Ф4). */
@@ -21,9 +22,10 @@ const NEBULA_SIZE_PX = 560;
 const NEBULA_DRIFT_RADIUS_PX = 30;
 /** Звезда возрождается у V с z из [0, RESPAWN_Z]. */
 const RESPAWN_Z = 0.12;
-const STAR_TEXTURE_PX = { dot: 16, sparkle: 128 } as const;
-/** Текстура штриха (TEX.streak) 16×64: хвост сверху (прозрачный), голова снизу. */
-const STREAK_TEXTURE_PX = { width: 16, height: 64 } as const;
+/** star-dot.svg: ядро r 22 из 100, диаметр ядра = 0,44 стороны; star-spark.svg: лучи на всю сторону. */
+const STAR_DOT_CORE_SHARE = 0.44;
+/** Размер фоновой звезды: диаметр ядра точки или сторона блика → масштаб спрайта. */
+const starScale = (img: Phaser.GameObjects.Image, sparkle: boolean, size: number): number => size / (sparkle ? img.width : img.width * STAR_DOT_CORE_SHARE);
 const HYPER_DARK = 0x05060f;
 
 /** Что гиперпрыжок требует от фона в этом кадре (подмножество HyperjumpFrame). */
@@ -70,6 +72,7 @@ export class SpaceBackdrop {
     private readonly deps: BackdropDeps,
   ) {
     const { config, themes, theme } = deps;
+    ensureVignette(scene.textures);
     const { vanishPoint } = config.flight;
     this.vanish = vanishPoint;
     this.tintFrom = this.tintTo = { glow: hexToInt(theme.glow), particles: hexToInt(theme.particles) };
@@ -108,12 +111,12 @@ export class SpaceBackdrop {
       const size = typeof sizes === 'number' ? sizes : (sizes[0] ?? 12) + ((sizes[1] ?? 16) - (sizes[0] ?? 12)) * deps.random();
       const sparkle = typeof sizes !== 'number';
       const img = scene.add
-        .image(star.x, star.y, sparkle ? TEX.sparkle4 : TEX.dot)
+        .image(star.x, star.y, sparkle ? TEX.starSpark : TEX.starDot)
         .setTint(tint)
         .setAlpha(layer?.alpha ?? 1)
         .setDepth(DEPTH.stars + star.layer);
       // точки: размер — диаметр круга (текстура 16 с кругом 14); блик — 4 луча на всю текстуру
-      img.setScale(sparkle ? size / STAR_TEXTURE_PX.sparkle : size / (STAR_TEXTURE_PX.dot - 2));
+      img.setScale(starScale(img, sparkle, size));
       this.stars.push(img);
       this.starSize.push(size);
       this.starSparkle.push(sparkle);
@@ -164,10 +167,10 @@ export class SpaceBackdrop {
       const sparkle = this.starSparkle[i] ?? false;
       const size = this.starSize[i] ?? 2;
       img
-        .setTexture(sparkle ? TEX.sparkle4 : TEX.dot)
+        .setTexture(sparkle ? TEX.starSpark : TEX.starDot)
         .setOrigin(0.5, 0.5)
         .setRotation(0)
-        .setScale(sparkle ? size / STAR_TEXTURE_PX.sparkle : size / (STAR_TEXTURE_PX.dot - 2));
+        .setScale(starScale(img, sparkle, size));
     });
   }
 
@@ -262,7 +265,7 @@ export class SpaceBackdrop {
       const size = this.starSize[i] ?? 2;
       const length = Math.max(size, HYPERJUMP.streakBasePx) * this.streakLength;
       img.setRotation(Math.atan2(s.dirY, s.dirX) - Math.PI / 2);
-      img.setScale(Math.max(2, size * 0.6) / STREAK_TEXTURE_PX.width, length / STREAK_TEXTURE_PX.height);
+      img.setScale(Math.max(2, size * 0.6) / img.width, length / img.height);
     });
   }
 }

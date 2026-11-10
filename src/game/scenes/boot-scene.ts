@@ -1,36 +1,58 @@
 // Загрузочный экран: ждёт шрифт, показывает посылку игры и строку загрузки (docs/spec.md, «Цель и прогресс»),
-// затем запускает HUD и сцену игры. Грузится одна текстура — перчатка hand.svg; JSON вшит в бандл, остальные SVG — Ф7.
+// затем запускает HUD и сцену игры. Под строкой загрузки — реальный прогресс: доля собранных стартовых
+// текстур из SVG (model/texture-plan.ts: сектор 1, FX, фон, иконки, эмблемы). JSON вшит в бандл.
 import Phaser from 'phaser';
-import type { Theme } from '../../data/types';
+import type { Species, Theme } from '../../data/types';
 import { t } from '../../i18n';
 import { BOOT_LAYOUT, DEPTH } from '../layout';
 import { FONT_SIZE, UI_COLOR, fontSpec } from '../style';
-import { loadHandTexture } from '../textures/hand-texture';
+import { barFillWidth, bootProgress } from '../model/boot-progress';
+import { startRequests, type AssetNames } from '../model/texture-plan';
+import { PRIORITY, type TextureStore } from '../textures/texture-store';
+import { hexToInt } from '../model/color';
 import { ThemeBackground } from '../view/background';
 import { CrispText } from '../view/crisp-text';
-import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
+import { attachViewport, type ViewRect } from '../view/viewport';
 import { SceneKey } from './keys';
 
 export interface BootSceneDeps {
   readonly theme: Theme;
   /** Только dev (?hold=1): не уходить с загрузочного экрана. */
   readonly holdBoot: boolean;
+  readonly store: TextureStore;
+  readonly species: readonly Species[];
+  readonly assetNames: AssetNames;
+  /** Регистраций текстур за кадр на загрузке (дальше store возвращается к бюджету игры). */
+  readonly bootPerFrame: number;
+  readonly gameBudget: { readonly perFrame: number; readonly background: number };
 }
+
+const BAR_ACCENT = '#7EE8FF';
 
 export class BootScene extends Phaser.Scene {
   private texts: CrispText[] = [];
   private view: ViewRect | null = null;
+  private keys: string[] = [];
+  private bar!: Phaser.GameObjects.Graphics;
+  private shownProgress = -1;
+  private fontReady = false;
+  private started = false;
 
   constructor(private readonly deps: BootSceneDeps) {
     super(SceneKey.Boot);
   }
 
-  preload(): void {
-    loadHandTexture(this, visibleWorld(this.scale.gameSize.width, this.scale.gameSize.height).scale);
-  }
-
   create(): void {
     this.texts = [];
+    this.fontReady = false;
+    this.started = false;
+    this.shownProgress = -1;
+    // стартовый набор ставится в очередь сразу, параллельно ожиданию шрифта
+    const requests = startRequests(this.deps.species, this.deps.assetNames);
+    this.keys = requests.map((r) => r.key);
+    this.deps.store.setBudget(this.deps.bootPerFrame);
+    this.deps.store.requestAll(requests, PRIORITY.visible);
+    this.bar = this.add.graphics().setDepth(DEPTH.ui);
     const background = new ThemeBackground(this, this.deps.theme);
     attachViewport(this, (view) => {
       this.view = view;
@@ -43,12 +65,31 @@ export class BootScene extends Phaser.Scene {
     void waitForFont(tagline + loading).then(() => {
       if (!this.sys.isActive() || !this.view) return;
       this.showTexts(tagline, loading, this.view);
-      if (this.deps.holdBoot) return;
-      // HUD запускается первым: он подписывается на события ядра до первого tick сцены игры
-      // (иначе HintShown(tapHint) первого кадра пройдёт мимо). Поверх игры он по порядку сцен в конфиге.
-      this.scene.launch(SceneKey.Hud);
-      this.scene.start(SceneKey.Game);
+      this.fontReady = true;
     });
+  }
+
+  override update(): void {
+    const progress = bootProgress(this.keys, (key) => this.deps.store.ready(key));
+    if (progress !== this.shownProgress) this.drawBar(progress);
+    if (progress < 1 || !this.fontReady || this.started || this.deps.holdBoot) return;
+    this.started = true;
+    this.deps.store.setBudget(this.deps.gameBudget.perFrame, this.deps.gameBudget.background);
+    // HUD запускается первым: он подписывается на события ядра до первого tick сцены игры
+    // (иначе HintShown(tapHint) первого кадра пройдёт мимо). Поверх игры он по порядку сцен в конфиге.
+    this.scene.launch(SceneKey.Hud);
+    this.scene.start(SceneKey.Game);
+  }
+
+  private drawBar(progress: number): void {
+    this.shownProgress = progress;
+    const b = BOOT_LAYOUT.bar;
+    const left = b.cx - b.width / 2;
+    const top = b.cy - b.height / 2;
+    this.bar.clear();
+    this.bar.fillStyle(0xffffff, b.trackAlpha).fillRoundedRect(left, top, b.width, b.height, b.radius);
+    const fill = barFillWidth(progress, b.width, b.minFill);
+    if (fill > 0) this.bar.fillStyle(hexToInt(BAR_ACCENT), 1).fillRoundedRect(left, top, fill, b.height, b.radius);
   }
 
   private showTexts(tagline: string, loading: string, view: ViewRect): void {

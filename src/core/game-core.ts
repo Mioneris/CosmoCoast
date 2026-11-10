@@ -626,12 +626,15 @@ export class GameCore {
     ev.push({ type: 'DustChanged', dust: p.dust, delta: dust + bonus });
     if (isNewCard) this.onNewCard(species, bonus, ev);
 
-    const charged = addCharge(p.charge, charge, config.supernova.chargeThreshold);
-    if (charged.charge !== p.charge) {
-      p.charge = charged.charge;
-      ev.push({ type: 'ChargeChanged', charge: p.charge });
+    // тела, лопнутые волной сверхновой, заряд не набирают (spec «Сверхновая»): волна не заряжает следующую
+    if (!bySupernova) {
+      const charged = addCharge(p.charge, charge, config.supernova.chargeThreshold);
+      if (charged.charge !== p.charge) {
+        p.charge = charged.charge;
+        ev.push({ type: 'ChargeChanged', charge: p.charge });
+      }
+      if (charged.becameFull) ev.push({ type: 'ChargeFull' });
     }
-    if (charged.becameFull) ev.push({ type: 'ChargeFull' });
 
     const step = addJumpProgress(p.jumpProgress, config.jump.progressTarget);
     if (step.progress !== p.jumpProgress) {

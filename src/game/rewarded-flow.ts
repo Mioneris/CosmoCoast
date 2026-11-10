@@ -4,6 +4,7 @@
 import type Phaser from 'phaser';
 import type { Reward } from '../core/game-core';
 import type { AdResult, AdsPort } from '../services/ports';
+import { rewardedToastKey } from './model/rewarded-model';
 import { SceneKey } from './scenes/keys';
 import type { GameSession } from './session';
 
@@ -31,11 +32,18 @@ export async function watchRewarded(from: Phaser.Scene, deps: RewardedDeps, rewa
   try {
     const outcome = outcomeOf(await deps.ads.showRewarded());
     if (outcome === 'granted') deps.session.run((core) => core.grantRewarded(reward));
-    return outcome;
+    return notify(deps, outcome);
   } catch {
-    return 'failed';
+    return notify(deps, 'failed');
   } finally {
     deps.session.armGuard();
     if (pausedByUs && plugin.isPaused(SceneKey.Game)) plugin.resume(SceneKey.Game);
   }
+}
+
+/** Тост по исходу (ничего не отнимается): «Реклама не загрузилась» при error/unavailable. */
+function notify(deps: RewardedDeps, outcome: RewardedOutcome): RewardedOutcome {
+  const key = rewardedToastKey(outcome);
+  if (key) deps.session.toast(key);
+  return outcome;
 }

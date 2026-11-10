@@ -5,6 +5,8 @@
 export interface PlatformPort {
   /** Код языка платформы (platform.language), читается один раз после инициализации. */
   language(): string;
+  /** Первый играбельный кадр после загрузки (SDK `game_ready`); вызывается ровно один раз. Ф9 — Bridge. */
+  gameReady(): void;
 }
 
 /** Хранилище сейва (docs/architecture.md, «Порты»): одна JSON-запись; null — новый игрок. */

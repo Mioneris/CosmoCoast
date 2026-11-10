@@ -5,4 +5,8 @@ export class StubPlatform implements PlatformPort {
   language(): string {
     return 'en';
   }
+
+  gameReady(): void {
+    // Bridge подключается в Ф9
+  }
 }

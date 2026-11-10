@@ -9,8 +9,8 @@ import type { Config, Species } from '../../data/types';
 import { DEPTH } from '../layout';
 import { hexToInt } from '../model/color';
 import { BODY_LOOK, FX } from '../style';
-import { TEX } from '../textures/code-textures';
-import { ensureBodyTexture } from '../textures/body-placeholder';
+import { MOON_DISC_UNITS, TEX, bodyRequest } from '../model/texture-plan';
+import { PRIORITY, type TextureStore } from '../textures/texture-store';
 
 const BOX_UNITS = 100;
 const DEG = Math.PI / 180;
@@ -29,6 +29,9 @@ interface BodyView {
   readonly species: Species;
   readonly image: Phaser.GameObjects.Image;
   readonly moons: Moon[];
+  readonly textureKey: string;
+  /** Текстура вида ещё не собрана (ленивая сборка): тело скрыто, пока store её не отдаст. */
+  textured: boolean;
   ageMs: number;
   /** Время после BodyExpired; null — тело ещё в ядре. */
   exitMs: number | null;
@@ -37,6 +40,7 @@ interface BodyView {
 export interface BodyLayerDeps {
   readonly flight: Config['flight'];
   readonly speciesById: (id: string) => Species;
+  readonly store: TextureStore;
 }
 
 export class BodyLayer {
@@ -53,20 +57,21 @@ export class BodyLayer {
 
   spawn(spec: BodySpec): void {
     const species = this.deps.speciesById(spec.speciesId);
-    const key = ensureBodyTexture(this.scene.textures, species, spec.paletteIndex, this.deps.flight.satellites);
-    const image = this.scene.add.image(spec.end.x, spec.end.y, key);
+    const request = bodyRequest(species, spec.paletteIndex);
+    const textured = this.deps.store.request(request, PRIORITY.visible);
+    const image = this.scene.add.image(spec.end.x, spec.end.y, textured ? request.key : '__DEFAULT').setVisible(textured);
     image.setOrigin((species.hx ?? BOX_UNITS / 2) / BOX_UNITS, (species.hy ?? BOX_UNITS / 2) / BOX_UNITS);
     const { moon } = BODY_LOOK;
     const moons = spec.satellites.map((phase, i, all) => {
       const k = all.length > 1 ? i / (all.length - 1) : 0.5;
       return {
-        image: this.scene.add.image(0, 0, TEX.moon).setTint(hexToInt(moon.color)),
+        image: this.scene.add.image(0, 0, TEX.moon),
         orbit: moon.orbit.min + (moon.orbit.max - moon.orbit.min) * k,
         periodMs: (moon.periodSec.min + (moon.periodSec.max - moon.periodSec.min) * phase) * 1000,
         phase,
       };
     });
-    this.views.set(spec.id, { spec, species, image, moons, ageMs: 0, exitMs: null });
+    this.views.set(spec.id, { spec, species, image, moons, textureKey: request.key, textured, ageMs: 0, exitMs: null });
   }
 
   /** Тело лопнуто: scale ×1.25 и fade за 90 мс, затем удаление. Возвращает цвет тела для FX. */
@@ -106,6 +111,15 @@ export class BodyLayer {
     for (const [id, view] of this.views) {
       view.ageMs += dtMs;
       if (view.exitMs !== null) view.exitMs += dtMs;
+      if (!view.textured) {
+        if (!this.deps.store.ready(view.textureKey)) {
+          // тело ещё не нарисовано: полёт идёт в ядре, на экране его пока нет
+          if (!byId.has(id) && view.exitMs === null) this.destroy(id);
+          continue;
+        }
+        view.textured = true;
+        view.image.setTexture(view.textureKey).setVisible(true);
+      }
       const frame = view.exitMs === null ? byId.get(id) : this.exitFrame(view);
       if (!frame || (view.exitMs !== null && view.exitMs >= BODY_LOOK.exitFadeMs)) {
         this.destroy(id);
@@ -130,12 +144,14 @@ export class BodyLayer {
       image.setRotation(spec.rotationDegPerSec * DEG * (view.ageMs / 1000));
     }
     const unit = frame.boxSidePx / BOX_UNITS;
+    // спрайт луны больше диска: в moon.svg диск занимает MOON_DISC_UNITS из 100
+    const moonSide = (BODY_LOOK.moon.radius * 2 * unit * BOX_UNITS) / (MOON_DISC_UNITS * 2);
     for (const m of view.moons) {
       const a = (view.ageMs / m.periodMs + m.phase) * Math.PI * 2;
       const behind = Math.sin(a) < 0;
       m.image
         .setPosition(frame.x + Math.cos(a) * m.orbit * unit, frame.y + Math.sin(a) * m.orbit * unit * 0.35)
-        .setDisplaySize(BODY_LOOK.moon.radius * 2 * unit, BODY_LOOK.moon.radius * 2 * unit)
+        .setDisplaySize(moonSide, moonSide)
         .setAlpha(frame.alpha * fade)
         .setDepth(depth + (behind ? -0.5 : 0.5));
     }

@@ -10,7 +10,8 @@ import { hexToInt, mixColor } from '../model/color';
 import { fxRecipe, particleCount, type FxRecipe, type RingColor } from '../model/fx-recipes';
 import { ParticleBudget, splitGranted, type ParticleLimits } from '../model/particle-budget';
 import { FX } from '../style';
-import { TEX } from '../textures/code-textures';
+import { TEX } from '../model/texture-plan';
+import { ensureVignette } from '../textures/vignette-texture';
 import type { ViewRect } from './viewport';
 
 type ParticleKind = 'spark' | 'streak' | 'chunk' | 'dust';
@@ -33,7 +34,7 @@ interface Particle {
 }
 
 interface Ring {
-  readonly g: Phaser.GameObjects.Graphics;
+  readonly img: Phaser.GameObjects.Image;
   readonly x: number;
   readonly y: number;
   readonly radius: number;
@@ -57,6 +58,8 @@ const DEG = Math.PI / 180;
 
 /** Нижняя граница базы кольца: у совсем мелких тел волна всё равно читается. */
 const RING_MIN_RADIUS_PX = 16;
+/** Доля стороны ring-shock.svg, занятая кругом (r 45 из 50): радиус кольца = сторона × 0,9 / 2. */
+const RING_SPRITE_RATIO = 0.9;
 
 export interface PopFx {
   readonly kind: Kind;
@@ -90,6 +93,7 @@ export class FxLayer {
     private readonly vanish: Point,
   ) {
     this.budget = new ParticleBudget(limits);
+    ensureVignette(scene.textures);
     this.vignette = scene.add.image(0, 0, TEX.vignette).setOrigin(0, 0).setDepth(DEPTH.vignette).setVisible(false);
   }
 
@@ -222,7 +226,7 @@ export class FxLayer {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.img.setPosition(p.x, p.y);
-      if (p.kind === 'spark') p.img.setScale((p.size / 32) * (1 - t));
+      if (p.kind === 'spark') p.img.setScale((p.size / p.img.width) * (1 - t));
       else if (p.kind === 'chunk') p.img.setRotation(p.img.rotation + p.spin * dt).setAlpha(1 - easeInQuad(t));
       else p.img.setAlpha(1 - t);
     }
@@ -240,20 +244,21 @@ export class FxLayer {
 
   private flash(fx: PopFx): void {
     const img = this.scene.add.image(fx.x, fx.y, TEX.glow).setDepth(DEPTH.fx + 1).setTint(WHITE).setBlendMode(Phaser.BlendModes.ADD);
-    const base = Math.max(fx.boxSidePx, 48) / 128;
+    const base = Math.max(fx.boxSidePx, 48) / img.width;
     this.sprites.push({ img, lifeMs: FX.flash.ms, scaleFrom: 0, scaleTo: FX.flash.scaleTo * base, alphaFrom: 1, spinRad: 0, ageMs: 0 });
   }
 
   private addSparkle(fx: PopFx): void {
     const img = this.scene.add.image(fx.x, fx.y, TEX.sparkle4).setDepth(DEPTH.fx + 1).setTint(mixColor(fx.color, WHITE, 0.5));
-    const s = FX.sparkle.sizePx / 128;
+    const s = FX.sparkle.sizePx / img.width;
     this.sprites.push({ img, lifeMs: FX.sparkle.ms, scaleFrom: s, scaleTo: s * 1.2, alphaFrom: 1, spinRad: FX.sparkle.spinDeg * DEG, ageMs: 0 });
   }
 
   private addRing(fx: PopFx, color: RingColor, delayMs: number): void {
     const tint = color === 'rare' ? hexToInt(FX.rare.color) : color === 'legend' ? hexToInt(FX.legend.color) : mixColor(fx.color, WHITE, 0.3);
-    const g = this.scene.add.graphics().setDepth(DEPTH.fx + 2);
-    this.rings.push({ g, x: fx.x, y: fx.y, radius: Math.max(fx.discRadiusPx, RING_MIN_RADIUS_PX), color: tint, ageMs: 0, delayMs });
+    // кольцо ring-shock: обводка 6 из 100, круг радиуса 45 — спрайт крупнее радиуса кольца на RING_SPRITE_RATIO
+    const img = this.scene.add.image(fx.x, fx.y, TEX.ringShock).setDepth(DEPTH.fx + 2).setTint(tint).setVisible(false);
+    this.rings.push({ img, x: fx.x, y: fx.y, radius: Math.max(fx.discRadiusPx, RING_MIN_RADIUS_PX), color: tint, ageMs: 0, delayMs });
   }
 
   private updateRings(dtMs: number): void {
@@ -267,16 +272,15 @@ export class FxLayer {
       }
       ring.ageMs += dtMs;
       const t = Math.min(1, ring.ageMs / r.ms);
-      ring.g.clear();
       if (t >= 1) {
-        ring.g.destroy();
+        ring.img.destroy();
         this.rings.splice(i, 1);
         continue;
       }
       const k = easeOutCubic(t);
       const scale = r.scaleFrom + (r.scaleTo - r.scaleFrom) * k;
-      const stroke = r.strokeFrom + (r.strokeTo - r.strokeFrom) * t;
-      ring.g.lineStyle(stroke, ring.color, r.alphaFrom * (1 - t)).strokeCircle(ring.x, ring.y, ring.radius * scale);
+      const side = (ring.radius * scale * 2) / RING_SPRITE_RATIO;
+      ring.img.setVisible(true).setDisplaySize(side, side).setAlpha(r.alphaFrom * (1 - t));
     }
   }
 

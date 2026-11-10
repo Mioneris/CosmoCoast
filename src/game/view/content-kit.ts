@@ -3,6 +3,7 @@
 // сдвигается на кратное пикселю холста (ScrollArea), поэтому текст остаётся резким.
 import type Phaser from 'phaser';
 import { CrispText, type CrispTextSpec } from './crisp-text';
+import { addEmblem, addIcon, type IconPaint } from './icons';
 import { UiTextures, type DrawFn } from './ui-textures';
 import type { ViewRect } from './viewport';
 
@@ -35,6 +36,24 @@ export class ContentKit {
 
   image(name: string, width: number, height: number, draw: DrawFn, x = 0, y = 0): Phaser.GameObjects.Image {
     const img = this.textures.image(name, width, height, draw, x, y);
+    this.layer.add(img);
+    return img;
+  }
+
+  /** Спрайт по ключу текстуры (центр в начале координат), в слое содержимого. */
+  sprite(textureKey: string): Phaser.GameObjects.Image {
+    return this.add(this.scene.add.image(0, 0, textureKey).setOrigin(0.5, 0.5));
+  }
+
+  /** Иконка SVG по центру (cx, cy) в координатах контента. */
+  icon(name: string, cx: number, cy: number, size: number, paint: IconPaint = {}): Phaser.GameObjects.Image {
+    const img = addIcon(this.scene, name, cx, cy, size, paint);
+    this.layer.add(img);
+    return img;
+  }
+
+  emblem(emblem: string, cx: number, cy: number, size: number): Phaser.GameObjects.Image {
+    const img = addEmblem(this.scene, emblem, cx, cy, size);
     this.layer.add(img);
     return img;
   }

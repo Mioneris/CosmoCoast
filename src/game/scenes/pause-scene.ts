@@ -9,7 +9,8 @@ import { hexToInt } from '../model/color';
 import type { GameSession } from '../session';
 import { PAUSE_DIM, UI_COLOR } from '../style';
 import { CrispText } from '../view/crisp-text';
-import { iconPlay, iconSound, surfaceRoundRect } from '../view/hud-widgets';
+import { surfaceRoundRect } from '../view/hud-widgets';
+import { addIcon, paintImage, setIcon } from '../view/icons';
 import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
 import { SceneKey } from './keys';
 
@@ -21,7 +22,7 @@ export interface PauseSceneDeps {
 
 export class PauseScene extends Phaser.Scene {
   private press!: ButtonPress<PauseButton>;
-  private soundIcon!: Phaser.GameObjects.Graphics;
+  private soundIcon!: Phaser.GameObjects.Image;
 
   constructor(private readonly deps: PauseSceneDeps) {
     super(SceneKey.Pause);
@@ -46,8 +47,8 @@ export class PauseScene extends Phaser.Scene {
     const g = this.add.graphics();
     for (const b of [L.resume, L.sound]) surfaceRoundRect(g, b.cx - b.width / 2, b.cy - b.height / 2, b.width, b.height, b.height / 2);
     const iconX = (b: { cx: number; width: number }): number => b.cx - b.width / 2 + 52;
-    iconPlay(g, iconX(L.resume), L.resume.cy, 34, UI_COLOR.accent);
-    this.soundIcon = this.add.graphics();
+    paintImage(addIcon(this, 'play', iconX(L.resume), L.resume.cy, 40), { tint: UI_COLOR.accent });
+    this.soundIcon = addIcon(this, 'sound-on', iconX(L.sound), L.sound.cy, 48);
     text(t('ui.pause.resume'), L.resume.cx + 16, L.resume.cy, L.resume.fontSize);
     text(t('ui.pause.sound'), L.sound.cx + 16, L.sound.cy, L.sound.fontSize);
     this.drawSound();
@@ -81,9 +82,7 @@ export class PauseScene extends Phaser.Scene {
   }
 
   private drawSound(): void {
-    const L = PAUSE_LAYOUT.sound;
-    this.soundIcon.clear();
-    iconSound(this.soundIcon, L.cx - L.width / 2 + 52, L.cy, 40, this.deps.session.core.status().sound);
+    setIcon(this.soundIcon, this.deps.session.core.status().sound ? 'sound-on' : 'sound-off');
   }
 
   private resumeGame(): void {

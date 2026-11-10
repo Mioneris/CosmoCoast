@@ -34,3 +34,11 @@ export function rewardedView(status: RewardedStatus, rewardedAvailable: boolean)
     doubleTimer: formatTimer(status.doubleDust.remainingMs),
   };
 }
+
+/** Исход rewarded для игрока (rewarded-flow.ts): «error» и «unavailable» → failed. */
+export type RewardedOutcomeKind = 'granted' | 'closed' | 'failed';
+
+/** Тост по исходу: сбой рекламы — «не загрузилась», отказ игрока — молча (spec: ничего не теряется). */
+export function rewardedToastKey(outcome: RewardedOutcomeKind): 'ui.toast.adFailed' | null {
+  return outcome === 'failed' ? 'ui.toast.adFailed' : null;
+}

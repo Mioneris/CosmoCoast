@@ -20,23 +20,11 @@ import { ToastQueue } from '../model/toast-queue';
 import type { PerfStats } from '../perf-stats';
 import type { GameSession } from '../session';
 import { CHARGE_RING, HAND_HINT, HYPERJUMP, TOAST, UI_COLOR, UI_SURFACE } from '../style';
-import { HAND_TEXTURE } from '../textures/hand-texture';
+import { iconKey } from '../model/texture-plan';
+import { addEmblem, addIcon, paintImage, setEmblem, setIcon } from '../view/icons';
 import { Baked } from '../view/baked';
 import { CrispText } from '../view/crisp-text';
-import {
-  dot,
-  emblemPlaceholder,
-  iconAtlas,
-  iconCheck,
-  iconDustGem,
-  iconPause,
-  iconRewardedBadge,
-  iconSound,
-  iconSupernova,
-  iconThemes,
-  surfaceCircle,
-  surfaceRoundRect,
-} from '../view/hud-widgets';
+import { dot, surfaceCircle, surfaceRoundRect } from '../view/hud-widgets';
 import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
 import { watchRewarded } from '../rewarded-flow';
 import { canOpenScreen, openScreen, type Coverable } from '../screen-flow';
@@ -100,7 +88,12 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private statsMs = 0;
 
   private dustText!: CrispText;
-  private soundButton!: Baked;
+  private soundIcon!: Phaser.GameObjects.Image;
+  private chipEmblem!: Phaser.GameObjects.Image;
+  private chipCheck!: Phaser.GameObjects.Image;
+  private supernovaIcon!: Phaser.GameObjects.Image;
+  private supernovaBadge!: Phaser.GameObjects.Image;
+  private doubleBadge!: Phaser.GameObjects.Image;
   private bar!: Baked;
   private chip!: Baked;
   private chipText!: CrispText;
@@ -166,6 +159,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
     });
     const unsubscribe = session.subscribe((events) => this.onEvents(events));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
+    const offToast = session.onToast((key) => this.toasts.push({ text: t(key), color: UI_COLOR.text }));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offToast);
     this.input.on(Phaser.Input.Events.POINTER_UP, (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length === 0) this.press.cancel();
     });
@@ -195,20 +190,25 @@ export class HudScene extends Phaser.Scene implements Coverable {
     return b;
   }
 
+  /** Иконка SVG поверх нарисованной подложки HUD. */
+  private icon(name: string, cx: number, cy: number, size: number): Phaser.GameObjects.Image {
+    return addIcon(this, name, cx, cy, size).setDepth(DEPTH.ui + 2);
+  }
+
   private buildTop(): void {
     const { dust, pause, sound } = HUD_LAYOUT;
     const gem = dustGemCenter();
     this.bake({ x: 0, y: dust.cy - dust.height / 2, width: ZONE.width, height: dust.height }, (g) => {
       surfaceRoundRect(g, dust.cx - dust.width / 2, dust.cy - dust.height / 2, dust.width, dust.height, dust.height / 2);
-      iconDustGem(g, gem.x, gem.y, dust.gemPx);
       surfaceCircle(g, pause.cx, pause.cy, pause.size / 2);
-      iconPause(g, pause.cx, pause.cy, pause.iconPx);
       surfaceCircle(g, sound.cx, sound.cy, sound.size / 2);
     });
+    this.icon('dust-gem', gem.x, gem.y, dust.gemPx);
+    this.icon('pause', pause.cx, pause.cy, pause.iconPx);
     const textLeft = gem.x + dust.gemPx / 2 + dust.gap;
     const textRight = dust.cx + dust.width / 2 - dust.height / 2;
     this.dustText = this.text('', { x: (textLeft + textRight) / 2, y: dust.cy, fontSize: dust.fontSize, color: UI_COLOR.text });
-    this.soundButton = this.bake(centered(sound.cx, sound.cy, sound.size, sound.size), () => undefined, DEPTH.ui + 1);
+    this.soundIcon = this.icon('sound-on', sound.cx, sound.cy, sound.iconPx);
   }
 
   private buildBar(): void {
@@ -225,7 +225,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.chip = this.bake({ x: c.x, y: c.y, width: c.width, height: c.height }, () => undefined);
     const textX = c.x + c.padding + c.emblemPx + c.padding / 2;
     this.chipText = this.text('', { x: textX, y: c.y + c.height / 2, fontSize: c.fontSize, color: UI_COLOR.text, originX: 0 });
-    group.container.add([this.chip.image, this.chipText.object]);
+    this.chipEmblem = addEmblem(this, this.deps.config.sectors[0]?.emblem ?? '', c.x + c.padding + c.emblemPx / 2, c.y + c.height / 2, c.emblemPx).setDepth(DEPTH.ui);
+    this.chipCheck = addIcon(this, 'check', c.x + c.width - c.padding - c.checkPx / 2, c.y + c.height / 2, c.checkPx).setDepth(DEPTH.ui);
+    group.container.add([this.chip.image, this.chipEmblem, this.chipCheck, this.chipText.object]);
     this.pulses.sectorChip = group;
   }
 
@@ -236,22 +238,26 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.pulses.atlas = this.atlasGroup;
     this.atlas = this.bake(centered(atlas.cx, atlas.cy, atlas.size + d.size, atlas.size + d.size), () => undefined);
     this.atlasText = this.text('', { x: atlas.cx, y: atlas.cy + 34, fontSize: atlas.fontSize, color: UI_COLOR.text });
-    this.atlasGroup.container.add([this.atlas.image, this.atlasText.object]);
+    const atlasIcon = addIcon(this, 'atlas', atlas.cx, atlas.cy - 14, atlas.iconPx);
+    this.atlasGroup.container.add([this.atlas.image, atlasIcon, this.atlasText.object]);
 
     this.supernovaGroup = new PulseGroup(this, supernova.cx, supernova.cy, 0);
     this.supernova = this.bake(centered(supernova.cx, supernova.cy, supernova.size, supernova.size), () => undefined);
-    this.supernovaGroup.container.add(this.supernova.image);
+    this.supernovaIcon = addIcon(this, 'supernova', supernova.cx, supernova.cy, supernova.iconPx);
+    this.supernovaBadge = addIcon(this, 'rewarded-badge', supernova.cx + supernova.size / 2 - 17, supernova.cy + supernova.size / 2 - 17, 28);
+    this.supernovaGroup.container.add([this.supernova.image, this.supernovaIcon, this.supernovaBadge]);
 
     this.bake(centered(themes.cx, themes.cy, themes.size, themes.size), (g) => {
       surfaceRoundRect(g, themes.cx - themes.size / 2, themes.cy - themes.size / 2, themes.size, themes.size, themes.radius);
-      iconThemes(g, themes.cx, themes.cy, themes.iconPx);
     });
+    this.icon('themes', themes.cx, themes.cy, themes.iconPx);
   }
 
   /** «×2»: таблетка 176×56 под звуком; значок rewarded и «Реклама ×2», при активном эффекте — «×2 m:ss». */
   private buildDouble(): void {
     const d = HUD_LAYOUT.double;
     this.double = this.bake(centered(d.cx, d.cy, d.width, d.height), () => undefined);
+    this.doubleBadge = addIcon(this, 'rewarded-badge', d.cx - d.width / 2 + d.padding + d.badgePx / 2, d.cy, d.badgePx).setDepth(DEPTH.ui);
     this.doubleText = this.text('', { x: d.cx, y: d.cy, fontSize: d.fontSize, color: UI_COLOR.text });
   }
 
@@ -281,7 +287,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const k = size / 100;
     const handX = tipX - h.handTipX * k;
     const handY = tipY - h.handTipY * k;
-    const hand = this.add.image(handX, handY, HAND_TEXTURE).setOrigin(0, 0).setDisplaySize(size, size).setDepth(DEPTH.hint);
+    const hand = this.add.image(handX, handY, iconKey('hand')).setOrigin(0, 0).setDisplaySize(size, size).setDepth(DEPTH.hint);
     const label = this.text(t('ui.hint.tap'), { x: at.x, y: at.y + h.wordDy, fontSize: h.fontSize, color: UI_COLOR.text });
     const w = label.width + h.wordPaddingX * 2;
     const pill = this.bake(centered(at.x, at.y + h.wordDy, w, h.wordHeight), (g) => {
@@ -442,7 +448,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const h = this.hud;
     const L = HUD_LAYOUT;
     this.dustText.setContent(t('ui.price', { n: h.dust }), view);
-    this.soundButton.redraw((g) => iconSound(g, L.sound.cx, L.sound.cy, L.sound.iconPx, h.sound));
+    setIcon(this.soundIcon, h.sound ? 'sound-on' : 'sound-off');
 
     const b = L.jumpBar;
     this.bar.redraw((g) => {
@@ -455,9 +461,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const sector = this.deps.config.sectors.find((s) => s.id === h.chip.sector);
     this.chip.redraw((g) => {
       surfaceRoundRect(g, c.x, c.y, c.width, c.height, c.height / 2);
-      emblemPlaceholder(g, c.x + c.padding + c.emblemPx / 2, c.y + c.height / 2, c.emblemPx, sector?.nebula?.colors[0] ?? UI_COLOR.accent);
-      if (h.chip.complete) iconCheck(g, c.x + c.width - c.padding - c.checkPx / 2, c.y + c.height / 2, c.checkPx, UI_COLOR.success);
     });
+    if (sector) setEmblem(this.chipEmblem, sector.emblem);
+    this.chipCheck.setVisible(h.chip.complete);
     this.chipText.setContent(t('ui.hud.sectorChip', { n: h.chip.n, k: h.chip.k }), view);
     this.chipText.setColor(h.chip.complete ? UI_COLOR.success : UI_COLOR.text, view);
 
@@ -468,7 +474,6 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.setZoneEnabled('jumpBar', h.jumpFull);
     this.atlas.redraw((g) => {
       surfaceRoundRect(g, a.cx - a.size / 2, a.cy - a.size / 2, a.size, a.size, a.radius);
-      iconAtlas(g, a.cx, a.cy - 14, a.iconPx);
       if (h.atlas.dot) dot(g, a.cx + a.size / 2 - 8, a.cy - a.size / 2 + 8, L.dot.size, L.dot.strokePx);
     });
     this.atlasText.setContent(t('ui.hud.atlasCount', { n: h.atlas.n, m: h.atlas.m }), view);
@@ -486,15 +491,14 @@ export class HudScene extends Phaser.Scene implements Coverable {
         g.lineStyle(s.ringPx, hexToInt(h.charge.full ? UI_COLOR.dust : UI_COLOR.accent), 1);
         g.beginPath().arc(s.cx, s.cy, r, start, start + Math.PI * 2 * h.charge.ratio).strokePath();
       }
-      iconSupernova(g, s.cx, s.cy, s.iconPx, h.charge.full ? UI_COLOR.dust : UI_COLOR.accent);
       if (h.rewarded.supernovaReady) {
         // значок rewarded в правом нижнем углу, за кольцом заряда: подложка, чтобы золото не слилось с кольцом
-        const bx = s.cx + s.size / 2 - 17;
-        const by = s.cy + s.size / 2 - 17;
-        g.fillStyle(hexToInt(UI_COLOR.shade), 1).fillCircle(bx, by, 19);
-        iconRewardedBadge(g, bx, by, 28);
+        g.fillStyle(hexToInt(UI_COLOR.shade), 1).fillCircle(s.cx + s.size / 2 - 17, s.cy + s.size / 2 - 17, 19);
       }
     });
+    // звезда supernova.svg золотая (готова); в покое — залита акцентом, как кольцо заряда
+    paintImage(this.supernovaIcon, h.charge.full ? {} : { fill: UI_COLOR.accent });
+    this.supernovaBadge.setVisible(h.rewarded.supernovaReady);
     this.renderDouble();
   }
 
@@ -503,14 +507,14 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const d = HUD_LAYOUT.double;
     const visible = h.doubleOffer || h.doubleActive;
     this.double.image.setVisible(visible);
+    this.doubleBadge.setVisible(h.doubleOffer);
     this.doubleText.object.setVisible(visible);
     this.setZoneEnabled('double', h.doubleOffer);
     if (!visible) return;
     const left = d.cx - d.width / 2;
     this.double.redraw((g) => {
       surfaceRoundRect(g, left, d.cy - d.height / 2, d.width, d.height, d.height / 2);
-      if (h.doubleOffer) iconRewardedBadge(g, left + d.padding + d.badgePx / 2, d.cy, d.badgePx);
-      else g.lineStyle(UI_SURFACE.strokePx, hexToInt(UI_COLOR.dust), 1).strokeRoundedRect(left, d.cy - d.height / 2, d.width, d.height, d.height / 2);
+      if (!h.doubleOffer) g.lineStyle(UI_SURFACE.strokePx, hexToInt(UI_COLOR.dust), 1).strokeRoundedRect(left, d.cy - d.height / 2, d.width, d.height, d.height / 2);
     });
     if (h.doubleOffer) {
       const textLeft = left + d.padding + d.badgePx + 8;
@@ -524,10 +528,10 @@ export class HudScene extends Phaser.Scene implements Coverable {
     }
   }
 
-  /** «×2 m:ss»: множитель из конфига через ключ «×{n}», время — игровое (ядро). */
+  /** «×2 m:ss» — ключ ui.hud.doubleActive, время игровое (ядро). */
   private setDoubleActiveText(): void {
     const { doubleDust } = this.deps.session.core.status();
-    this.doubleText.setContent(`${t('ui.atlas.count', { n: this.deps.config.doubleDust.multiplier })} ${formatTimer(doubleDust.remainingMs)}`, this.view);
+    this.doubleText.setContent(t('ui.hud.doubleActive', { time: formatTimer(doubleDust.remainingMs) }), this.view);
   }
 
   /** Таймер ×2 перечитывается 5 раз в секунду; ядро считает время только при tick сцены игры. */
@@ -598,7 +602,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.statsMs = 0;
     const { stats } = this.deps;
     const fps = Math.round(this.game.loop.actualFps);
-    const line = [`fps ${fps}`, `bodies ${stats.bodies}`, `particles ${stats.particles}/${stats.particlesMax}`].join(' · ');
+    const line = [`fps ${fps}`, `bodies ${stats.bodies}`, `particles ${stats.particles}/${stats.particlesMax}`, `tex ${stats.textures} (${(stats.textureBytes / 1048576).toFixed(1)} MB)`].join(' · ');
     this.devText.setContent(line, this.view);
   }
 
