@@ -12,7 +12,7 @@ import { THEMES_LAYOUT, type Box } from '../layout';
 import { itemView, type ItemView } from '../model/shop-model';
 import { closeScreen } from '../screen-flow';
 import type { GameSession } from '../session';
-import { PREVIEW_STUB_MS, SCREEN_COLOR, UI_COLOR } from '../style';
+import { SCREEN_COLOR, UI_COLOR } from '../style';
 import { ContentKit } from '../view/content-kit';
 import { drawButton, drawRow } from '../view/screen-art';
 import { ScreenChrome } from '../view/screen-chrome';
@@ -50,7 +50,6 @@ interface ItemWidget {
 const T = THEMES_LAYOUT;
 const EQ_BARS = 3;
 const EQ_PERIOD_MS = 700;
-/** Превью в заглушке гаснет само через audio.musicPreviewMs. */
 
 export class ThemesScene extends Phaser.Scene {
   private chrome!: ScreenChrome;
@@ -64,7 +63,6 @@ export class ThemesScene extends Phaser.Scene {
   private closing = false;
   private busy = false;
   private previewId: string | null = null;
-  private previewMs = 0;
 
   constructor(private readonly deps: ThemesSceneDeps) {
     super(SceneKey.Themes);
@@ -107,12 +105,11 @@ export class ThemesScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    this.chrome.update(delta);
     (this.tab === 0 ? this.themesScroll : this.tracksScroll).update(delta);
     if (this.tab === 1) for (const w of this.trackWidgets) w.tick?.(delta);
-    if (this.previewId !== null) {
-      this.previewMs += delta;
-      if (this.previewMs >= this.deps.config.audio.musicPreviewMs) this.stopPreview();
-    }
+    // превью гаснет само (audio.musicPreviewMs считает адаптер звука) или из-за ошибки сети
+    if (this.previewId !== null && this.deps.audio.previewStatus().trackId !== this.previewId) this.previewId = null;
   }
 
   // ---------- общее ----------
@@ -149,6 +146,7 @@ export class ThemesScene extends Phaser.Scene {
       for (const hit of w.hits()) {
         const b = hit.box;
         if (x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) {
+          this.deps.session.uiTap();
           hit.run();
           return;
         }
@@ -301,7 +299,7 @@ export class ThemesScene extends Phaser.Scene {
         playing.object.setVisible(cur);
         for (const b of bars) b.setVisible(cur);
         rw.setVisible(closed && view.showRewarded);
-        note.setVisible(!(this.previewId === track.id && this.previewMs < PREVIEW_STUB_MS));
+        note.setVisible(!this.previewLoading(track.id));
       };
       const tick = (dt: number): void => {
         if (view.state === 'current') {
@@ -309,7 +307,7 @@ export class ThemesScene extends Phaser.Scene {
           bars.forEach((b, k) => b.setSize(6, 8 + 20 * Math.abs(Math.sin((Math.PI * (eqMs + k * 230)) / EQ_PERIOD_MS))));
         }
         arc.clear();
-        const loading = this.previewId === track.id && this.previewMs < PREVIEW_STUB_MS;
+        const loading = this.previewLoading(track.id);
         note.setVisible(!loading);
         if (loading) {
           spinMs += dt;
@@ -352,9 +350,14 @@ export class ThemesScene extends Phaser.Scene {
     }
   }
 
+  /** Файл превью ещё буферизуется: на строке вместо ноты вращается дуга (по реальной готовности). */
+  private previewLoading(id: string): boolean {
+    const status = this.deps.audio.previewStatus();
+    return status.trackId === id && status.state === 'loading';
+  }
+
   private startPreview(id: string): void {
     this.previewId = id;
-    this.previewMs = 0;
     this.deps.audio.previewMusic(id);
   }
 

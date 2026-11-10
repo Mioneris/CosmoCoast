@@ -1,11 +1,13 @@
 import { defineConfig } from 'vite';
+import { musicFieldsPlugin } from './tools/vite/music-fields.ts';
 
-// Сборка Ф2: в dist только index.html, JS и шрифт.
-// JSON данных вшивается в бандл через import; assets/ (текстуры — Ф7, звук — Ф8) в сборку не входит,
-// поэтому publicDir выключен и assetsInlineLimit = 0 (шрифт лежит отдельным файлом, а не data:-URL).
+// Сборка: в dist — index.html, JS, CSS, шрифт и аудио (Ф8: assets/audio/** файлами через import.meta.glob '?url').
+// JSON данных вшивается в бандл через import (music.json — только поля игры, tools/vite/music-fields.ts);
+// publicDir выключен, assetsInlineLimit = 0 (шрифт и звук лежат отдельными файлами, а не data:-URL).
 export default defineConfig({
   base: './',
   publicDir: false,
+  plugins: [musicFieldsPlugin()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

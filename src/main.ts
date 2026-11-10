@@ -1,6 +1,7 @@
 // Composition root: собирает адаптеры, GameCore и сцены, запускает Phaser.
-// Ф4: Rng на Math.random, Clock на performance.now, сейв в памяти (MemoryStorage; Bridge storage — Ф9),
-// реклама и звук — заглушки портов (Ф6–Ф9). Dev-параметры читаются только под import.meta.env.DEV.
+// Rng на Math.random, Clock на performance.now, сейв в памяти (MemoryStorage; Bridge storage — Ф9),
+// реклама и платформа — заглушки портов (Ф9), звук — адаптер services/audio (Ф8): эффекты, музыка и единый
+// контроллер громкости. Dev-параметры читаются только под import.meta.env.DEV.
 import './styles.css';
 import Phaser from 'phaser';
 import { GameCore } from './core/game-core';
@@ -8,7 +9,9 @@ import { config, defaultTheme, gameData, musicFile, species, themesFile } from '
 import { benchFillParticles } from './dev/bench';
 import { benchConfig, devSaveForSector } from './dev/dev-save';
 import { installFrameTimer } from './dev/frame-timer';
-import { readDevParams } from './dev/params';
+import { CALM_FAST, readDevParams } from './dev/params';
+import { AudioDirector } from './game/audio-map/audio-director';
+import { CalmDeck, CalmModel } from './game/model/calm-model';
 import { createGameConfig } from './game/game-config';
 import { createPerfStats } from './game/perf-stats';
 import { MAX_DEVICE_PIXEL_RATIO } from './game/render-scale';
@@ -23,14 +26,16 @@ import { GameSession } from './game/session';
 import { ASSET_NAMES } from './game/textures/svg-sources';
 import { TextureStore } from './game/textures/texture-store';
 import { cssZoom, initialCanvasSize, keepCanvasFitted } from './game/view/screen-fit';
-import { getLanguage, setLanguage } from './i18n';
+import { getLanguage, setLanguage, t } from './i18n';
+import { AudioPausedAds } from './services/ads/audio-paused-ads';
+import { MUSIC_URLS, SFX_URLS } from './services/audio/audio-files';
+import { GameAudio } from './services/audio/game-audio';
 import { PerformanceClock } from './services/clock/perf-clock';
 import { MemoryStorage } from './services/local/memory-storage';
-import type { AudioPort, PlatformPort } from './services/ports';
+import type { PlatformPort } from './services/ports';
 import { StubPlatform } from './services/platform/stub';
 import { MathRng } from './services/random/math-rng';
 import { StubAds } from './services/stub/ads-stub';
-import { SilentAudio } from './services/stub/audio-stub';
 
 const GAME_PARENT_ID = 'game';
 
@@ -49,8 +54,10 @@ function blockContextMenu(): void {
 }
 
 async function main(): Promise<void> {
-  const platform: PlatformPort = new StubPlatform();
   const dev = import.meta.env.DEV ? readDevParams(window.location.search, config.sectors.length) : null;
+  // ?mute=1: платформа «выключила звук» ещё до первого звука (в Ф9 — platform.isAudioEnabled Bridge)
+  const stubPlatform = new StubPlatform(!(dev?.mute ?? false));
+  const platform: PlatformPort = stubPlatform;
 
   setLanguage(dev?.lang ?? platform.language());
   document.documentElement.lang = getLanguage();
@@ -73,11 +80,25 @@ async function main(): Promise<void> {
     rng,
     save: await storage.load(),
   });
-  const session = new GameSession(core, new PerformanceClock(), config.input.guardMs);
-  const audio: AudioPort = new SilentAudio();
-  audio.setMuted(!core.status().sound);
-  const stats = createPerfStats();
   const random = (): number => rng.next();
+  const calmTiming = dev?.calmFast ? { ...config.calm, ...CALM_FAST } : config.calm;
+  const session = new GameSession(core, new PerformanceClock(), config.input.guardMs, new CalmModel(calmTiming, new CalmDeck(calmTiming.count, random)));
+  const stats = createPerfStats();
+
+  // Звук: один адаптер и один контроллер громкости; причины тишины приходят сюда же
+  // (игрок — режиссёр по SoundChanged, платформа — порт, пауза — экран паузы, реклама — обёртка, вкладка — ниже).
+  const audio = new GameAudio({ config: config.audio, tracks: musicFile.tracks, sfxUrls: SFX_URLS, musicUrls: MUSIC_URLS });
+  const director = new AudioDirector({ audio, config, nowMs: () => session.nowMs() });
+  audio.setMuted(!core.status().sound);
+  audio.setPlatformAudio(platform.isAudioEnabled());
+  platform.onAudioStateChanged((enabled) => audio.setPlatformAudio(enabled));
+  platform.onPauseStateChanged((paused) => (paused ? audio.pauseAll('platform') : audio.resumeAll('platform')));
+  const syncHidden = (): void => (document.hidden ? audio.pauseAll('hidden') : audio.resumeAll('hidden'));
+  document.addEventListener('visibilitychange', syncHidden);
+  syncHidden();
+  session.subscribe((events) => director.handle(events));
+  session.onUiTap(() => director.uiTap());
+  session.onHyperjumpStart(() => director.hyperjumpStarted());
 
   let game: Phaser.Game | null = null;
   const store = new TextureStore(() => {
@@ -87,11 +108,11 @@ async function main(): Promise<void> {
   const texturesPerFrame = config.jump.texturesPerFrame;
   const gameBudget = { perFrame: texturesPerFrame, background: Math.max(1, Math.floor(texturesPerFrame / 2)) };
   store.setBudget(gameBudget.perFrame, gameBudget.background);
-  const ads = new StubAds(dev?.adsOk ?? false);
-  const hud = new HudScene({ session, config, audio, ads, stats, showFps: dev?.fps ?? false });
+  const ads = new AudioPausedAds(new StubAds(dev?.adsOk ?? false), audio);
+  const hud = new HudScene({ session, config, ads, stats, showFps: dev?.fps ?? false });
   const gameTheme = themesFile.themes.find((th) => th.id === core.status().theme) ?? theme;
   const scenes: Phaser.Scene[] = [
-    new BootScene({ theme, holdBoot: dev?.holdBoot ?? false, store, species, assetNames: ASSET_NAMES, bootPerFrame: BOOT_TEXTURES_PER_FRAME, gameBudget }),
+    new BootScene({ theme, holdBoot: dev?.holdBoot ?? false, store, species, assetNames: ASSET_NAMES, bootPerFrame: BOOT_TEXTURES_PER_FRAME, gameBudget, calm: { text: () => t(`calm.${session.calm.moment(false)}`), fadeMs: calmTiming.fadeMs } }),
     new GameScene({
       session,
       config,
@@ -102,11 +123,15 @@ async function main(): Promise<void> {
       stats,
       store,
       species,
-      onReady: () => platform.gameReady(),
+      onReady: () => {
+        platform.gameReady();
+        // музыка грузится стримом после первого играбельного кадра и в стартовую загрузку не входит (spec)
+        director.start(core.status());
+      },
       ...(bench ? { devFrame: (fx) => benchFillParticles(fx, benchArea(config), random) } : {}),
     }),
     hud,
-    new PauseScene({ session }),
+    new PauseScene({ session, audio, calm: calmTiming }),
     new AtlasScene({ session, config, ads, store }),
     new ThemesScene({ session, config, themes: themesFile.themes, tracks: musicFile.tracks, ads, audio }),
     new JumpScene({ session, config, ads }),
@@ -125,16 +150,22 @@ async function main(): Promise<void> {
   const phaser = game;
   // таймер кадра ставится первым: в замер шага входит и сборка текстур store.tick()
   if (dev?.fps) installFrameTimer(phaser, window as Parameters<typeof installFrameTimer>[1], stats);
-  phaser.events.on(Phaser.Core.Events.PRE_STEP, () => {
+  phaser.events.on(Phaser.Core.Events.PRE_STEP, (_time: number, delta: number) => {
+    audio.tick(delta);
     store.tick();
     const { count, bytes } = store.stats();
     stats.textures = count;
     stats.textureBytes = bytes;
   });
-  phaser.events.once(Phaser.Core.Events.READY, () => keepCanvasFitted(phaser, parent, window, maxDpr));
+  phaser.events.once(Phaser.Core.Events.READY, () => {
+    keepCanvasFitted(phaser, parent, window, maxDpr);
+    // аудио-контекст стартует по первому pointerdown (автоплей браузера); эффекты грузятся фоном
+    audio.attach(phaser.sound, window, (mime) => document.createElement('audio').canPlayType(mime));
+  });
   // dev: доступ к игре для e2e-проверок (tests/e2e/smoke.mjs); в продакшн-сборку не попадает
   if (dev) (window as unknown as { __cosmoGame?: Phaser.Game; __cosmoStore?: TextureStore }).__cosmoGame = phaser;
   if (dev) (window as unknown as { __cosmoStore?: TextureStore }).__cosmoStore = store;
+  if (dev) (window as unknown as { __cosmoAudio?: unknown }).__cosmoAudio = { debug: () => audio.debug(), platform: stubPlatform };
 }
 
 void main();

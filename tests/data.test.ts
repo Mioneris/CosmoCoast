@@ -1,5 +1,5 @@
 // Проверка данных вместо рантайм-валидатора (docs/architecture.md, «Данные и проверки»).
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { config, musicFile, species, themesFile } from '../src/data';
@@ -257,10 +257,17 @@ describe('music.json', () => {
     }
   });
 
-  it('файл каждого трека лежит в assets/audio/music/', () => {
-    for (const tr of tracks) {
-      expect(tr.file.startsWith('assets/audio/music/'), tr.id).toBe(true);
+  it('файл каждого трека лежит в assets/audio/music/<id>.mp3 (полный music.json читается с диска)', () => {
+    const raw = JSON.parse(readFileSync(resolve(import.meta.dirname, '../music.json'), 'utf8')) as { tracks: { id: string; file: string }[] };
+    expect(raw.tracks.map((tr) => tr.id)).toEqual(tracks.map((tr) => tr.id));
+    for (const tr of raw.tracks) {
+      expect(tr.file, tr.id).toBe(`assets/audio/music/${tr.id}.mp3`);
       expect(repoFile(tr.file), tr.id).toBe(true);
     }
+  });
+
+  it('в бандл идут только поля игры: адресов source и author нет', () => {
+    for (const tr of tracks) expect(Object.keys(tr).every((k) => ['id', 'name', 'mood', 'previewStartSec'].includes(k)), tr.id).toBe(true);
+    expect(JSON.stringify(musicFile)).not.toMatch(/https?:/);
   });
 });

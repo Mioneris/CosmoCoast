@@ -7,7 +7,7 @@ import { DEPTH, ZONE } from '../layout';
 import { hexToInt, mixColor } from '../model/color';
 import { Fade } from '../model/fade';
 import { StarField } from '../model/star-field';
-import { HYPERJUMP } from '../style';
+import { HYPERJUMP, GLOW_LAYERS } from '../style';
 import { TEX } from '../model/texture-plan';
 import { ensureVignette } from '../textures/vignette-texture';
 import type { ViewRect } from './viewport';
@@ -56,7 +56,8 @@ export class SpaceBackdrop {
   /** Текущая V: пятно glow и звёзды идут за ней, туманность смещается на nebulaShare её сдвига. */
   private vanish: Point;
   private readonly glowSpot: Phaser.GameObjects.Image;
-  private readonly hyperGlow: Phaser.GameObjects.Image;
+  /** Свечение гиперпрыжка у V: GLOW_LAYERS спрайтов ADD. */
+  private readonly hyperGlow: Phaser.GameObjects.Image[];
   private readonly hyperVignette: Phaser.GameObjects.Image;
   /** Размер каждой звезды (диаметр / сторона блика) и тип — чтобы вернуть вид после штрихов. */
   private readonly starSize: number[] = [];
@@ -84,12 +85,14 @@ export class SpaceBackdrop {
       .setDisplaySize(themes.glowSpot.radius * 2, themes.glowSpot.radius * 2)
       .setDepth(DEPTH.glowSpot);
 
-    this.hyperGlow = scene.add
-      .image(vanishPoint.x, vanishPoint.y, TEX.glow)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDisplaySize(HYPERJUMP.glowSizePx, HYPERJUMP.glowSizePx)
-      .setDepth(DEPTH.stars + 3)
-      .setVisible(false);
+    this.hyperGlow = Array.from({ length: GLOW_LAYERS }, () =>
+      scene.add
+        .image(vanishPoint.x, vanishPoint.y, TEX.glow)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDisplaySize(HYPERJUMP.glowSizePx, HYPERJUMP.glowSizePx)
+        .setDepth(DEPTH.stars + 3)
+        .setVisible(false),
+    );
     this.hyperVignette = scene.add.image(0, 0, TEX.vignette).setOrigin(0, 0).setTint(HYPER_DARK).setDepth(DEPTH.vignette - 1).setVisible(false);
 
     const layers = config.backgroundStars;
@@ -128,7 +131,7 @@ export class SpaceBackdrop {
     this.vanish = v;
     this.field.setVanish(v);
     this.glowSpot.setPosition(v.x, v.y);
-    this.hyperGlow.setPosition(v.x, v.y);
+    for (const glow of this.hyperGlow) glow.setPosition(v.x, v.y);
   }
 
   fit(view: ViewRect): void {
@@ -145,13 +148,13 @@ export class SpaceBackdrop {
   setHyperjump(frame: BackdropHyperjump | null): void {
     if (!frame) {
       if (this.streaking) this.endStreaks();
-      this.hyperGlow.setVisible(false);
+      for (const glow of this.hyperGlow) glow.setVisible(false);
       this.hyperVignette.setVisible(false);
       return;
     }
     if (!this.streaking) this.beginStreaks();
     this.streakLength = frame.streakLength;
-    this.hyperGlow.setAlpha(frame.glowAlpha).setVisible(frame.glowAlpha > 0);
+    for (const glow of this.hyperGlow) glow.setAlpha(frame.glowAlpha).setVisible(frame.glowAlpha > 0);
     this.hyperVignette.setAlpha(frame.vignetteAlpha).setVisible(frame.vignetteAlpha > 0);
     this.syncStars();
   }

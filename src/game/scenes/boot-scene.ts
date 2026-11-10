@@ -5,12 +5,13 @@ import Phaser from 'phaser';
 import type { Species, Theme } from '../../data/types';
 import { t } from '../../i18n';
 import { BOOT_LAYOUT, DEPTH } from '../layout';
-import { FONT_SIZE, UI_COLOR, fontSpec } from '../style';
+import { CALM, FONT_SIZE, UI_COLOR, fontSpec } from '../style';
 import { barFillWidth, bootProgress } from '../model/boot-progress';
 import { startRequests, type AssetNames } from '../model/texture-plan';
 import { PRIORITY, type TextureStore } from '../textures/texture-store';
 import { hexToInt } from '../model/color';
 import { ThemeBackground } from '../view/background';
+import { CalmLine } from '../view/calm-line';
 import { CrispText } from '../view/crisp-text';
 import { attachViewport, type ViewRect } from '../view/viewport';
 import { SceneKey } from './keys';
@@ -25,6 +26,8 @@ export interface BootSceneDeps {
   /** Регистраций текстур за кадр на загрузке (дальше store возвращается к бюджету игры). */
   readonly bootPerFrame: number;
   readonly gameBudget: { readonly perFrame: number; readonly background: number };
+  /** Спокойная фраза под посылкой (момент остановки): текст и время появления calm.fadeMs. */
+  readonly calm: { readonly text: () => string; readonly fadeMs: number };
 }
 
 const BAR_ACCENT = '#7EE8FF';
@@ -37,6 +40,7 @@ export class BootScene extends Phaser.Scene {
   private shownProgress = -1;
   private fontReady = false;
   private started = false;
+  private calmLine: CalmLine | null = null;
 
   constructor(private readonly deps: BootSceneDeps) {
     super(SceneKey.Boot);
@@ -47,6 +51,7 @@ export class BootScene extends Phaser.Scene {
     this.fontReady = false;
     this.started = false;
     this.shownProgress = -1;
+    this.calmLine = null;
     // стартовый набор ставится в очередь сразу, параллельно ожиданию шрифта
     const requests = startRequests(this.deps.species, this.deps.assetNames);
     this.keys = requests.map((r) => r.key);
@@ -58,18 +63,23 @@ export class BootScene extends Phaser.Scene {
       this.view = view;
       background.fit(view);
       for (const text of this.texts) text.layout(view);
+      this.calmLine?.layout(view);
     });
 
     const tagline = t('ui.boot.tagline');
     const loading = t('ui.boot.loading');
-    void waitForFont(tagline + loading).then(() => {
+    const calm = this.deps.calm.text();
+    void waitForFont(tagline + loading + calm).then(() => {
       if (!this.sys.isActive() || !this.view) return;
       this.showTexts(tagline, loading, this.view);
+      this.calmLine = new CalmLine(this, { x: BOOT_LAYOUT.tagline.x, y: CALM.boot.y, fontSize: CALM.boot.fontSize, alpha: CALM.boot.alpha }, this.view, DEPTH.ui);
+      this.calmLine.show(calm, Number.POSITIVE_INFINITY);
       this.fontReady = true;
     });
   }
 
-  override update(): void {
+  override update(_time: number, delta: number): void {
+    this.calmLine?.update(delta, this.deps.calm.fadeMs);
     const progress = bootProgress(this.keys, (key) => this.deps.store.ready(key));
     if (progress !== this.shownProgress) this.drawBar(progress);
     if (progress < 1 || !this.fontReady || this.started || this.deps.holdBoot) return;

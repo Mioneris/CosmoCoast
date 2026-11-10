@@ -189,6 +189,15 @@ export interface Config {
   readonly save: { readonly schemaVersion: number; readonly autosaveSec: number };
   readonly analytics: { readonly performanceSampleSec: number };
   readonly sim: { readonly tapShare: number; readonly seeds: number; readonly minutes: number };
+  readonly calm: {
+    readonly count: number;
+    readonly idleSec: number;
+    readonly whisperEverySec: number;
+    readonly minGapSec: number;
+    readonly showSec: number;
+    readonly fadeMs: number;
+    readonly notBeforeFirstCard: boolean;
+  };
   readonly balanceTargets: {
     readonly firstTenMinutes: { readonly minutes: number; readonly minCards: number; readonly minSector: number };
   };
@@ -222,14 +231,14 @@ export interface ThemesFile {
 
 export type LocalizedText = Readonly<Record<Lang, string>>;
 
+/**
+ * Трек каталога в бандле: только поля игры (сборка отрезает source, author, file, lite —
+ * tools/vite/music-fields.ts). Файл трека: assets/audio/music/<id>.mp3.
+ */
 export interface MusicTrack {
   readonly id: string;
-  readonly file: string;
   readonly name: LocalizedText;
   readonly mood: LocalizedText;
-  readonly author: string;
-  readonly source: string;
-  readonly lite: boolean;
   readonly previewStartSec?: number;
 }
 

@@ -9,7 +9,7 @@ import { easeInQuad, easeOutCubic } from '../model/anim';
 import { hexToInt, mixColor } from '../model/color';
 import { fxRecipe, particleCount, type FxRecipe, type RingColor } from '../model/fx-recipes';
 import { ParticleBudget, splitGranted, type ParticleLimits } from '../model/particle-budget';
-import { FX } from '../style';
+import { FX, GLOW_LAYERS } from '../style';
 import { TEX } from '../model/texture-plan';
 import { ensureVignette } from '../textures/vignette-texture';
 import type { ViewRect } from './viewport';
@@ -243,9 +243,12 @@ export class FxLayer {
   // ---------- спрайты: вспышка, кольца, блик ----------
 
   private flash(fx: PopFx): void {
-    const img = this.scene.add.image(fx.x, fx.y, TEX.glow).setDepth(DEPTH.fx + 1).setTint(WHITE).setBlendMode(Phaser.BlendModes.ADD);
-    const base = Math.max(fx.boxSidePx, 48) / img.width;
-    this.sprites.push({ img, lifeMs: FX.flash.ms, scaleFrom: 0, scaleTo: FX.flash.scaleTo * base, alphaFrom: 1, spinRad: 0, ageMs: 0 });
+    // glow.svg в центре даёт α ≈ .5: белая вспышка кладётся двумя спрайтами ADD (STYLE «Иконки UI», решено по Ф7)
+    for (let i = 0; i < GLOW_LAYERS; i++) {
+      const img = this.scene.add.image(fx.x, fx.y, TEX.glow).setDepth(DEPTH.fx + 1).setTint(WHITE).setBlendMode(Phaser.BlendModes.ADD);
+      const base = Math.max(fx.boxSidePx, 48) / img.width;
+      this.sprites.push({ img, lifeMs: FX.flash.ms, scaleFrom: 0, scaleTo: FX.flash.scaleTo * base, alphaFrom: 1, spinRad: 0, ageMs: 0 });
+    }
   }
 
   private addSparkle(fx: PopFx): void {

@@ -5,16 +5,21 @@ import type { Clock } from '../core/ports';
 import type { GameCore } from '../core/game-core';
 import type { GameEvent } from '../core/events';
 import type { HyperjumpFrame } from './model/hyperjump-timeline';
+import { ButtonPress } from './model/button-press';
+import type { CalmModel } from './model/calm-model';
 import { InputGuard } from './model/input-guard';
 
 export type EventsListener = (events: readonly GameEvent[]) => void;
-/** Ключ тоста вида (ui.toast.*), который показывает HUD; экраны поверх игры сами тосты не рисуют. */
-export type ToastListener = (key: 'ui.toast.adFailed') => void;
+/** Ключ тоста (ui.toast.*) без параметров: его показывает верхний открытый слой тостов — HUD или экран поверх игры. */
+export type ToastKey = 'ui.toast.adFailed';
+export type ToastListener = (key: ToastKey) => void;
 
 export class GameSession {
   readonly guard: InputGuard;
   private readonly listeners = new Set<EventsListener>();
-  private toastListener: ToastListener | null = null;
+  private readonly toastListeners: ToastListener[] = [];
+  private uiTapListener: (() => void) | null = null;
+  private hyperjumpListener: (() => void) | null = null;
   /**
    * Кадр гиперпрыжка для HUD (белая вспышка и надпись рисуются в сцене HUD: её камера не зумится).
    * Пишет сцена игры каждый кадр, null — прыжка нет. Это вид, а не состояние игры: в ядро не попадает.
@@ -25,6 +30,8 @@ export class GameSession {
     readonly core: GameCore,
     readonly clock: Clock,
     guardMs: number,
+    /** Спокойные фразы: одна колода на загрузку, полёт, паузу и прибытие. */
+    readonly calm: CalmModel,
   ) {
     this.guard = new InputGuard(guardMs);
   }
@@ -42,16 +49,43 @@ export class GameSession {
     return events;
   }
 
-  /** HUD регистрирует показ тостов; возвращает отписку. */
+  /**
+   * Слой тостов регистрируется при открытии (HUD — на старте, экран поверх игры — пока открыт);
+   * тост получает последний зарегистрированный: HUD под экраном скрыт. Возвращает отписку.
+   */
   onToast(listener: ToastListener): () => void {
-    this.toastListener = listener;
+    this.toastListeners.push(listener);
     return () => {
-      if (this.toastListener === listener) this.toastListener = null;
+      const i = this.toastListeners.lastIndexOf(listener);
+      if (i >= 0) this.toastListeners.splice(i, 1);
     };
   }
 
-  toast(key: 'ui.toast.adFailed'): void {
-    this.toastListener?.(key);
+  toast(key: ToastKey): void {
+    this.toastListeners.at(-1)?.(key);
+  }
+
+  /** Звук тапа по кнопке: слушатель — звуковой режиссёр (audio-map). */
+  onUiTap(listener: () => void): void {
+    this.uiTapListener = listener;
+  }
+
+  uiTap(): void {
+    this.uiTapListener?.();
+  }
+
+  /** Анимация гиперпрыжка началась: слушатель — звуковой режиссёр (звук идёт вместе с анимацией, после рекламы). */
+  onHyperjumpStart(listener: () => void): void {
+    this.hyperjumpListener = listener;
+  }
+
+  hyperjumpStart(): void {
+    this.hyperjumpListener?.();
+  }
+
+  /** Модель нажатия для кнопок сцены: общий InputGuard и общий звук тапа. */
+  buttonPress<Id extends string>(): ButtonPress<Id> {
+    return new ButtonPress<Id>(this.guard, () => this.uiTap());
   }
 
   nowMs(): number {

@@ -90,8 +90,6 @@ export const SCREEN_COLOR = {
 } as const;
 
 export const CARD_STROKE_PX = 3;
-/** Дуга загрузки превью трека (заглушка Ф5, STYLE «Вкладка «Музыка»»): 300 мс. */
-export const PREVIEW_STUB_MS = 300;
 /** Кроссфейд смены темы и туманности сектора, мс (themes.json → crossfadeMs; для туманности — STYLE «Гиперпрыжок»). */
 export const NEBULA_FADE_MS = 400;
 
@@ -115,6 +113,26 @@ export const HYPERJUMP = {
   glowSizePx: 720,
   labelFontSize: 44,
   labelY: 400,
+} as const;
+
+/** Вспышка glow (лопание, гиперпрыжок): спрайт кладётся дважды в ADD — у glow.svg центр α ≈ .5 (STYLE «Иконки UI»). */
+export const GLOW_LAYERS = 2;
+
+/**
+ * Спокойная фраза (STYLE, «Спокойная фраза»): в полёте y=738, под надписью прибытия +56 px, на паузе y=680,
+ * на загрузке под посылкой (размер 20, α .6). Времена — config.calm.
+ */
+export const CALM = {
+  color: '#E8F0FF',
+  alpha: 0.7,
+  fontSize: 22,
+  wrapWidth: 480,
+  lineSpacing: 4,
+  risePx: 8,
+  flightY: 738,
+  arrivalDy: 56,
+  pauseY: 680,
+  boot: { y: 506, fontSize: 20, alpha: 0.6 },
 } as const;
 
 /** Оверлей прыжка (STYLE, «UI → Оверлей прыжка»). */

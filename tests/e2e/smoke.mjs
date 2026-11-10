@@ -1,8 +1,10 @@
 // E2E-проверка ввода и подсказок Ф4, экранов Ф5 (атлас, «Темы», музыка) и Ф6 (оверлей прыжка, гиперпрыжок,
 // покупка сектора по варианту B, сверхновая, ×2, «Редкая находка», перчатка-подсказка) и Ф6б (траектории по типам, блуждающая V) в браузере (dev-сервер Vite + Chromium из Playwright).
+// Ф8: звук (контекст после первого тапа, причины тишины, 10 переключений трека, превью), спокойная фраза, тосты на экранах, двойная вспышка.
 // Разовая проверка для отчёта, в npm run check не входит. Запуск: node tests/e2e/smoke.mjs
 // Игра доступна как window.__cosmoGame только в dev-сборке. Печатает ✓/✗ по пунктам, код выхода 1 при ✗.
 /* global process */
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 
@@ -99,7 +101,7 @@ try {
   check(s.status.cards === 1 && s.status.flags.tapHint === true, 'тап после guardMs лопает тело; tapHint ставится при первом лопании');
   const hud = await page.evaluate(() => {
     const h = window.__cosmoGame.scene.getScene('hud');
-    return { atlas: h.atlasGroup.container.visible, atlasText: h.atlasText.object.text, toast: h.toastText.object.visible, toastText: h.toastText.object.text, hint: h.hint.group.visible };
+    return { atlas: h.atlasGroup.container.visible, atlasText: h.atlasText.object.text, toast: h.toasts.text.object.visible, toastText: h.toasts.text.object.text, hint: h.hint.group.visible };
   });
   check(hud.atlas && hud.atlasText === '1/50', 'кнопка «Атлас» появилась с «1/50»', hud.atlasText);
   check(hud.toast && hud.toastText.startsWith('Открытие'), 'тост «Открытие: …»', hud.toastText);
@@ -318,7 +320,7 @@ try {
   check((await core(b, (c) => c.status().track)) === 'calm-ambient', 'Ф5: тап по строке купленного трека выбирает его');
   await b.mouse.click(200, 560); // тап по строке закрытого трека (не по кнопке): превью-заглушка
   await b.waitForTimeout(200);
-  check(logs.some((l) => l.includes('[audio] preview')), 'Ф5: превью — заглушка пишет в консоль');
+  check((await b.evaluate(() => window.__cosmoAudio.debug().preview.trackId)) !== null, 'Ф5/Ф8: тап по строке закрытого трека запускает превью');
   const soundB = await core(b, (c) => c.status().sound);
   await b.mouse.click(478, 56);
   await b.waitForTimeout(600);
@@ -677,6 +679,188 @@ try {
   check(jumpMetrics.worst < 100, 'Ф7: гиперпрыжок с прогревом без провала кадров > 100 мс', `худший кадр ${jumpMetrics.worst.toFixed(1)} мс; текстур ${texBefore} → ${jumpMetrics.count}`);
   check(jumpMetrics.count > texBefore + 10, 'Ф7: на прыжке прогрет пул сектора 2', `${texBefore} → ${jumpMetrics.count}`);
   await hj.close();
+
+
+  // ================= Ф8: звук, музыка, фразы =================
+  {
+  const audioOf = (pg) => pg.evaluate(() => window.__cosmoAudio.debug());
+  const calmRu = Object.entries(JSON.parse(readFileSync(new URL('../../locales/ru.json', import.meta.url), 'utf8')))
+    .filter(([k]) => k.startsWith('calm.'))
+    .map(([, v]) => v);
+
+  // --- фраза: после calm.idleSec (5 с) без тапов, не раньше ---
+  const cp = await open('dust=1');
+  const calmOf = () => scene(cp, 'hud', (h) => ({ visible: h.calmLine.text.object.visible, text: h.calmLine.text.object.text, alpha: h.calmLine.text.object.alpha, y: h.calmLine.spec.y }));
+  await cp.waitForTimeout(2000);
+  check(!(await calmOf()).visible, 'Ф8: через ~2,5 с без тапов фразы ещё нет');
+  await cp.waitForTimeout(4200);
+  const calm = await calmOf();
+  check(calm.visible && calmRu.includes(calm.text) && calm.y === 738, 'Ф8: спокойная фраза появляется после 5 с без тапов (y=738)', JSON.stringify(calm));
+  check(calm.alpha <= 0.7 + 1e-6, 'Ф8: фраза полупрозрачная (α ≤ .7)', String(calm.alpha));
+  await cp.waitForTimeout(6000);
+  check(!(await calmOf()).visible, 'Ф8: фраза уходит сама (calm.showSec) и не повторяется сразу (minGapSec)');
+  await cp.close();
+
+  // --- контекст, эффекты, музыка, причины тишины ---
+  const au = await open('dust=50000');
+  let dbg = await audioOf(au);
+  check(dbg.elements === 2 && (await au.evaluate(() => document.querySelectorAll('audio').length)) === 0, 'Ф8: музыка — две постоянные деки, в DOM аудиоэлементов нет', JSON.stringify({ elements: dbg.elements }));
+  await au.mouse.click(270, 300);
+  await au.waitForFunction(() => window.__cosmoAudio.debug().context === 'running', null, { timeout: 5000 }).catch(() => undefined);
+  await au.waitForFunction(() => window.__cosmoAudio.debug().sfxLoaded === 14, null, { timeout: 8000 }).catch(() => undefined);
+  dbg = await audioOf(au);
+  check(dbg.context === 'running', 'Ф8: после первого тапа аудиоконтекст running', dbg.context);
+  check(dbg.sfxLoaded === 14 && dbg.format === 'ogg', 'Ф8: 14 слотов эффектов загружены и декодированы (OGG в Chromium)', `${dbg.sfxLoaded}, ${dbg.format}`);
+  await au.waitForFunction(() => window.__cosmoAudio.debug().decks.some((d) => d.track === 'calm-ambient' && !d.paused && d.level > 0.5 && d.timeSec > 0), null, { timeout: 15000 }).catch(() => undefined);
+  dbg = await audioOf(au);
+  const playing = dbg.decks.find((d) => d.track === 'calm-ambient');
+  check(dbg.current === 'calm-ambient' && playing && !playing.paused && playing.timeSec > 0, 'Ф8: музыка из сейва играет стримом после первого тапа', JSON.stringify(dbg.decks));
+  // лопание: звук и двойная вспышка glow
+  const playedBefore = dbg.played;
+  const glow = await au.evaluate(() => {
+    const g = window.__cosmoGame.scene.getScene('game');
+    const s = g.deps.session;
+    for (let i = 0; i < 400 && s.core.frames().length === 0; i++) s.run((c) => c.tick(50));
+    const f = s.core.frames()[0];
+    s.run((c) => c.tap(f.x, f.y));
+    return g.fx.sprites.filter((sp) => sp.img.texture.key === 'fx:glow' && sp.img.blendMode === 1).length;
+  });
+  check(glow === 2, 'Ф8: вспышка лопания — два спрайта glow в ADD', String(glow));
+  await au.waitForTimeout(200);
+  dbg = await audioOf(au);
+  check(dbg.played > playedBefore, 'Ф8: лопание тела играет слот эффекта', `${playedBefore} → ${dbg.played}`);
+  check(dbg.voices <= 6, 'Ф8: голосов не больше audio.maxVoices', String(dbg.voices));
+
+  // пауза глушит всё и возвращает
+  await au.waitForTimeout(400);
+  await au.mouse.click(62, 56);
+  await au.waitForTimeout(300);
+  dbg = await audioOf(au);
+  const pauseCalm = await scene(au, 'pause', (p) => ({ visible: p.calmLine.text.object.visible, text: p.calmLine.text.object.text }));
+  check(dbg.silent && dbg.causes.includes('pause') && dbg.decks.every((d) => d.paused) && dbg.voices === 0, 'Ф8: на паузе звук заглушён (причина pause, музыка стоит, голосов нет)', JSON.stringify(dbg.causes));
+  check(pauseCalm.visible && calmRu.includes(pauseCalm.text), 'Ф8: на паузе — спокойная фраза под кнопками', pauseCalm.text);
+  await au.mouse.click(270, 480);
+  await au.waitForTimeout(500);
+  dbg = await audioOf(au);
+  check(!dbg.silent && dbg.decks.some((d) => d.track && !d.paused), 'Ф8: после «Продолжить» звук вернулся', JSON.stringify(dbg.causes));
+
+  // скрытая вкладка
+  const setHidden = (pg, hidden) =>
+    pg.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+      Object.defineProperty(document, 'visibilityState', { value: h ? 'hidden' : 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  await setHidden(au, true);
+  await au.waitForTimeout(200);
+  dbg = await audioOf(au);
+  check(dbg.silent && dbg.causes.includes('hidden') && dbg.decks.every((d) => d.paused), 'Ф8: при скрытой вкладке звук заглушён (причина hidden)', JSON.stringify(dbg.causes));
+  await setHidden(au, false);
+  await au.waitForTimeout(400);
+  dbg = await audioOf(au);
+  check(!dbg.causes.includes('hidden'), 'Ф8: вкладка вернулась — причина hidden снята', JSON.stringify(dbg.causes));
+  if (await au.evaluate(() => window.__cosmoGame.scene.isActive('pause'))) {
+    check(dbg.silent && dbg.causes.includes('pause'), 'Ф8: после возврата вкладки открыта пауза — тишина держится до «Продолжить»');
+    await au.mouse.click(270, 480);
+    await au.waitForTimeout(500);
+  }
+  // кнопка звука — причина player; платформа и реклама — свои причины, звук только когда причин нет
+  await au.mouse.click(478, 56);
+  await au.waitForTimeout(150);
+  dbg = await audioOf(au);
+  check(dbg.silent && dbg.causes.join() === 'player', 'Ф8: кнопка звука глушит (причина player)', JSON.stringify(dbg.causes));
+  await au.evaluate(() => window.__cosmoAudio.platform.emitPauseState(true));
+  await au.mouse.click(478, 56);
+  await au.waitForTimeout(150);
+  dbg = await audioOf(au);
+  check(dbg.silent && dbg.causes.join() === 'platform', 'Ф8: кнопка звука снимает только свою причину (пауза платформы держит тишину)', JSON.stringify(dbg.causes));
+  await au.evaluate(() => window.__cosmoAudio.platform.emitPauseState(false));
+  await au.waitForTimeout(300);
+  dbg = await audioOf(au);
+  check(!dbg.silent && dbg.causes.length === 0, 'Ф8: причин нет — звук есть', JSON.stringify(dbg.causes));
+
+  // 10 переключений трека: элементы не копятся, остаётся одна звучащая дека
+  await au.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.run((c) => c.buyTrack('space-echo')));
+  for (let i = 0; i < 10; i++) {
+    await au.evaluate((id) => window.__cosmoGame.scene.getScene('game').deps.session.run((c) => c.selectTrack(id)), i % 2 === 0 ? 'calm-ambient' : 'space-echo');
+    await au.waitForTimeout(250);
+  }
+  await au.waitForFunction(() => window.__cosmoAudio.debug().decks.filter((d) => d.track !== null).length === 1 && window.__cosmoAudio.debug().decks.some((d) => d.level === 1), null, { timeout: 10000 }).catch(() => undefined);
+  dbg = await audioOf(au);
+  const live = dbg.decks.filter((d) => d.track !== null);
+  check(dbg.elements === 2 && (await au.evaluate(() => document.querySelectorAll('audio').length)) === 0, 'Ф8: 10 переключений трека не увеличили число аудиоэлементов', String(dbg.elements));
+  check(live.length === 1 && live[0].track === 'space-echo' && !live[0].paused && live[0].level === 1, 'Ф8: после переключений звучит один трек — последний, вторая дека освобождена', JSON.stringify(dbg.decks));
+
+  // превью на вкладке «Музыка»: дуга по готовности, повторный тап — стоп и возврат; тост внутри «Тем»
+  await au.mouse.click(440, 850);
+  await au.waitForTimeout(600);
+  await au.mouse.click(396, 144);
+  await au.waitForTimeout(400);
+  await au.mouse.click(200, 560); // строка закрытого трека (не кнопка)
+  dbg = await audioOf(au);
+  check(dbg.preview.trackId !== null, 'Ф8: тап по строке закрытого трека — превью', JSON.stringify(dbg.preview));
+  await au.waitForFunction(() => window.__cosmoAudio.debug().preview.state === 'playing', null, { timeout: 15000 }).catch(() => undefined);
+  await au.waitForTimeout(2000);
+  dbg = await audioOf(au);
+  const pv = dbg.decks.find((d) => d.track === dbg.preview.trackId);
+  check(dbg.preview.state === 'playing' && pv && !pv.paused && pv.level === 1, 'Ф8: превью играет по реальной готовности файла', JSON.stringify(dbg.decks));
+  check(dbg.decks.some((d) => d.track === 'space-echo' && d.paused && d.level === 0), 'Ф8: текущий трек на время превью стоит на своей деке', JSON.stringify(dbg.decks));
+  await au.mouse.click(200, 560);
+  await au.waitForTimeout(2200);
+  dbg = await audioOf(au);
+  check(dbg.preview.state === 'idle' && dbg.decks.filter((d) => d.track !== null).map((d) => d.track).join() === 'space-echo', 'Ф8: повторный тап останавливает превью, возврат к текущему треку', JSON.stringify(dbg.decks));
+  await au.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.toast('ui.toast.adFailed'));
+  await au.waitForTimeout(400);
+  const themesToast = await scene(au, 'themes', (s) => ({ visible: s.chrome.toasts.text.object.visible, text: s.chrome.toasts.text.object.text, hud: window.__cosmoGame.scene.getScene('hud').toasts.text.object.visible }));
+  check(themesToast.visible && themesToast.text === 'Реклама не загрузилась' && !themesToast.hud, 'Ф8: тост показывается внутри экрана «Темы», а не в скрытом HUD', JSON.stringify(themesToast));
+  await au.close();
+
+  // --- ?mute=1: платформа выключила звук до первого звука ---
+  const mu = await open('mute=1&dust=1');
+  await mu.mouse.click(270, 300);
+  await mu.waitForTimeout(1500);
+  dbg = await audioOf(mu);
+  check(dbg.silent && dbg.causes.join() === 'platformAudio' && dbg.decks.every((d) => d.paused) && dbg.played === 0, 'Ф8: ?mute=1 — тишина с причиной «платформа», музыка и эффекты не играют', JSON.stringify(dbg.causes));
+  await mu.evaluate(() => window.__cosmoAudio.platform.emitAudioState(true));
+  await mu.waitForTimeout(600);
+  dbg = await audioOf(mu);
+  check(!dbg.silent, 'Ф8: платформа включила звук — причина снята');
+  await mu.close();
+
+  // --- тост внутри оверлея прыжка и гиперпрыжок: звук, двойное свечение, фраза под надписью прибытия ---
+  const jp = await open('bar=59&dust=1');
+  await jp.mouse.click(270, 300);
+  await jp.waitForFunction(() => window.__cosmoAudio.debug().sfxLoaded === 14, null, { timeout: 8000 }).catch(() => undefined);
+  await popOne(jp);
+  await jp.waitForTimeout(500);
+  await jp.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.toast('ui.toast.adFailed'));
+  await jp.waitForTimeout(400);
+  const jumpToast = await scene(jp, 'jump', (s) => ({ visible: s.toasts.text.object.visible, text: s.toasts.text.object.text }));
+  check(jumpToast.visible && jumpToast.text === 'Реклама не загрузилась', 'Ф8: тост показывается внутри оверлея прыжка', JSON.stringify(jumpToast));
+  const playedJump = (await audioOf(jp)).played;
+  await jp.mouse.click(270, 548); // «Поехали!»
+  await jp.waitForTimeout(700);
+  const hyper = await jp.evaluate(() => {
+    const g = window.__cosmoGame.scene.getScene('game');
+    const h = window.__cosmoGame.scene.getScene('hud');
+    return { glows: g.backdrop.hyperGlow.filter((i) => i.visible && i.blendMode === 1).length, jumping: g.deps.session.core.status().hyperjumping, calm: h.arrivalCalm.object.text };
+  });
+  check(hyper.jumping && hyper.glows === 2, 'Ф8: свечение гиперпрыжка — два спрайта glow в ADD', JSON.stringify(hyper));
+  check(calmRu.includes(hyper.calm), 'Ф8: под надписью прибытия — спокойная фраза', hyper.calm);
+  check((await audioOf(jp)).played > playedJump, 'Ф8: гиперпрыжок играет слот hyperjump');
+  await jp.waitForTimeout(1700);
+  check((await audioOf(jp)).voices === 0, 'Ф8: кусок hyperjump (1,5 с) остановлен, голос освобождён');
+  await jp.close();
+
+  // --- загрузочный экран: фраза под посылкой ---
+  const bt = await browser.newPage({ viewport: { width: W, height: H } });
+  bt.on('pageerror', (e) => errors.push(e.message));
+  await bt.goto('http://localhost:5198/?lang=ru&hold=1');
+  await bt.waitForFunction(() => window.__cosmoGame?.scene.getScene('boot')?.calmLine?.text.object.visible, null, { timeout: 8000 }).catch(() => undefined);
+  const bootCalm = await bt.evaluate(() => window.__cosmoGame.scene.getScene('boot').calmLine?.text.object.text ?? '');
+  check(calmRu.includes(bootCalm), 'Ф8: на загрузочном экране — спокойная фраза под посылкой', bootCalm);
+  await bt.close();
+  }
 
   check(errors.length === 0, 'ошибок в консоли нет', errors.join(' | '));
 } finally {

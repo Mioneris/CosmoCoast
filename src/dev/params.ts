@@ -9,7 +9,9 @@
 //   ?dust=N      — стартовая пыль N (сейв с одной карточкой, подсказки обучения погашены);
 //   ?bar=N       — стартовая полоска «до прыжка» N тел (60 = полная; 59 — прыжок после первого лопания);
 //   ?charge=N    — стартовый заряд сверхновой (100 = полный);
-//   ?bench=1     — замер fps: 7 тел всегда и полный пул частиц (tests/perf/fps.mjs).
+//   ?bench=1     — замер fps: 7 тел всегда и полный пул частиц (tests/perf/fps.mjs);
+//   ?mute=1      — платформа «выключила звук» на старте (причина тишины «платформа», VolumeController);
+//   ?calm=fast   — спокойные фразы чаще: пауза в тапах 1 с, шёпот 15 с, промежуток 5 с.
 import type { Lang } from '../data/types';
 import { toLang } from '../i18n';
 
@@ -24,6 +26,8 @@ export interface DevParams {
   readonly dust: number | null;
   readonly bar: number | null;
   readonly charge: number | null;
+  readonly mute: boolean;
+  readonly calmFast: boolean;
 }
 
 const DUST_MAX = 1_000_000;
@@ -57,5 +61,10 @@ export function readDevParams(search: string, sectorCount = 5): DevParams {
     dust: dust !== null && Number.isInteger(dust) ? dust : null,
     bar: bar !== null && Number.isInteger(bar) ? bar : null,
     charge: charge !== null && Number.isInteger(charge) ? charge : null,
+    mute: flag(params, 'mute'),
+    calmFast: params.get('calm') === 'fast',
   };
 }
+
+/** ?calm=fast: времена спокойных фраз для проверки глазами (остальные числа — из config.calm). */
+export const CALM_FAST = { idleSec: 1, whisperEverySec: 15, minGapSec: 5 } as const;

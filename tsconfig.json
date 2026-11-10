@@ -17,7 +17,8 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "allowJs": false
+    "allowJs": false,
+    "allowImportingTsExtensions": true
   },
   "include": ["src", "tests", "vite.config.ts"],
   "exclude": ["node_modules", "dist", "out", "tests/fixtures"]

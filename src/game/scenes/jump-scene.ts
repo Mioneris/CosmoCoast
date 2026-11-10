@@ -10,7 +10,7 @@ import { t } from '../../i18n';
 import type { AdsPort } from '../../services/ports';
 import { JUMP_LAYOUT, centered } from '../layout';
 import { easeOutCubic } from '../model/anim';
-import { ButtonPress } from '../model/button-press';
+import type { ButtonPress } from '../model/button-press';
 import { hexToInt } from '../model/color';
 import { jumpOverlayView, type JumpOverlayView, type JumpReadyInfo } from '../model/jump-overlay-model';
 import { watchRewarded } from '../rewarded-flow';
@@ -19,6 +19,7 @@ import { JUMP_OVERLAY, UI_COLOR, UI_SURFACE } from '../style';
 import { Baked } from '../view/baked';
 import { addZoneButton } from '../view/button-zone';
 import { CrispText } from '../view/crisp-text';
+import { ToastLayer } from '../view/toast-layer';
 import { surfaceCircle } from '../view/hud-widgets';
 import { addEmblem, addIcon } from '../view/icons';
 import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
@@ -33,6 +34,8 @@ export interface JumpSceneDeps {
 }
 
 const CARD_FILL = '#1B1F4A';
+/** Тост поверх карточки оверлея. */
+const TOAST_DEPTH = 100;
 const L = JUMP_LAYOUT;
 
 export class JumpScene extends Phaser.Scene {
@@ -47,6 +50,8 @@ export class JumpScene extends Phaser.Scene {
   private readonly texts: CrispText[] = [];
   private busy = false;
   private ageMs = 0;
+  /** Тосты оверлея (ui.toast.adFailed при сбое «Редкой находки»): поверх затемнения, в стиле HUD-тоста. */
+  private toasts!: ToastLayer;
 
   constructor(private readonly deps: JumpSceneDeps) {
     super(SceneKey.Jump);
@@ -61,7 +66,7 @@ export class JumpScene extends Phaser.Scene {
     this.busy = false;
     this.ageMs = 0;
     this.texts.length = 0;
-    this.press = new ButtonPress<JumpButton>(session.guard);
+    this.press = session.buttonPress<JumpButton>();
     this.model = jumpOverlayView(this.info, ads.isRewardedAvailable());
     this.view = visibleWorld(this.scale.gameSize.width, this.scale.gameSize.height);
     // оверлей только что появился: палец, лопнувший последнее тело, не нажмёт «Поехали!» (Допущение, Ф6)
@@ -96,20 +101,24 @@ export class JumpScene extends Phaser.Scene {
       if (over.every((o) => o.name !== 'go' && o.name !== 'rare' && o.name !== 'close')) this.press.cancel();
     });
 
+    this.toasts = new ToastLayer(this, this.view, TOAST_DEPTH);
     attachViewport(this, (v) => {
       this.view = v;
       dim.setPosition(v.x, v.y).setSize(v.width, v.height);
       dim.input?.hitArea.setTo(0, 0, v.width, v.height);
       this.art.bake(v);
       for (const text of this.texts) text.layout(v);
+      this.toasts.layout(v);
     });
     const unsubscribe = session.subscribe((events) => this.onEvents(events));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, session.onToast((key) => this.toasts.push({ text: t(key), color: UI_COLOR.text })));
     this.applyAppear();
   }
 
   override update(_time: number, delta: number): void {
     this.ageMs += delta;
+    this.toasts.update(delta);
     this.applyAppear();
   }
 

@@ -1,14 +1,13 @@
-// Заглушка звука до Ф8: звука нет. Превью музыки только пишет в консоль (экран «Темы», Ф5).
-import type { AudioPort } from '../ports';
+// Немой звук: тесты, sim и браузер без Web Audio. В игре — адаптер services/audio/game-audio.ts (Ф8).
+import type { AudioPort, PreviewStatus } from '../ports';
 
 export class SilentAudio implements AudioPort {
   play(): void {}
   setMusic(): void {}
-  previewMusic(trackId: string): void {
-    console.info(`[audio] preview ${trackId} (stub)`);
-  }
-  stopPreview(): void {
-    console.info('[audio] preview stop (stub)');
+  previewMusic(): void {}
+  stopPreview(): void {}
+  previewStatus(): PreviewStatus {
+    return { trackId: null, state: 'idle' };
   }
   setMuted(): void {}
   setPlatformAudio(): void {}

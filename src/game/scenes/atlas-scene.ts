@@ -128,6 +128,7 @@ export class AtlasScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    this.chrome.update(delta);
     this.goMs += delta;
     if (this.tab === 1) {
       const k = pulseScale(this.goMs, Number.POSITIVE_INFINITY, GO_PULSE.periodMs, GO_PULSE.amplitude);
@@ -399,7 +400,10 @@ export class AtlasScene extends Phaser.Scene {
       const row = this.deps.session.core.sectorRows().find((r) => r.id === item.id);
       const action = row ? sectorRowView(row).action : null;
       if (action === 'buy') this.deps.session.run((core) => core.buySector(item.id));
-      else if (action === 'go') this.flyToBought();
+      else if (action === 'go') {
+        this.deps.session.uiTap();
+        this.flyToBought();
+      }
     }
   }
 

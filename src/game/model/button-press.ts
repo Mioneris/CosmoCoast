@@ -5,7 +5,11 @@ import type { InputGuard } from './input-guard';
 export class ButtonPress<Id extends string> {
   private pressed: Id | null = null;
 
-  constructor(private readonly guard: InputGuard) {}
+  constructor(
+    private readonly guard: InputGuard,
+    /** Кнопка сработала: общий звук тапа (ui-tap) — одна точка на все кнопки. */
+    private readonly onFire: () => void = () => undefined,
+  ) {}
 
   down(id: Id, nowMs: number): void {
     this.pressed = this.guard.isBlocked(nowMs) ? null : id;
@@ -21,6 +25,7 @@ export class ButtonPress<Id extends string> {
     const pressed = this.pressed;
     this.pressed = null;
     if (pressed === null || pressed !== id || this.guard.isBlocked(nowMs)) return null;
+    this.onFire();
     return pressed;
   }
 

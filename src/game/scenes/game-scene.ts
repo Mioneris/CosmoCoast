@@ -50,7 +50,7 @@ export class GameScene extends Phaser.Scene {
   private view: ViewRect | null = null;
   private readySent = false;
   /** Гиперпрыжок идёт: время считает эта сцена по dt кадра (как ядро), пока игра не на паузе. */
-  private hyper: { elapsedMs: number; to: number; nebulaStarted: boolean } | null = null;
+  private hyper: { elapsedMs: number; to: number; nebulaStarted: boolean; announced: boolean } | null = null;
 
   constructor(private readonly deps: GameSceneDeps) {
     super(SceneKey.Game);
@@ -107,6 +107,8 @@ export class GameScene extends Phaser.Scene {
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
     const { session, hudHit } = this.deps;
+    // любое касание в полёте сбрасывает «паузу в тапах» спокойных фраз
+    session.calm.noteTap();
     if (session.inputBlocked() || hudHit(pointer)) return;
     const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     session.run((core) => core.tap(p.x, p.y));
@@ -131,7 +133,7 @@ export class GameScene extends Phaser.Scene {
           // одинаково для via 'bar' и 'purchase': тела снимаются, гиперпрыжок начинается с нуля
           this.bodies.clear(e.clearedIds);
           this.warmUp(Math.max(e.to, this.deps.session.core.status().maxSector), PRIORITY.warmup);
-          this.hyper = { elapsedMs: 0, to: e.to, nebulaStarted: false };
+          this.hyper = { elapsedMs: 0, to: e.to, nebulaStarted: false, announced: false };
           break;
         case 'SectorBought':
           this.warmUp(e.sector, PRIORITY.warmup);
@@ -155,6 +157,11 @@ export class GameScene extends Phaser.Scene {
     if (!hyper) {
       session.hyperjumpFrame = null;
       return null;
+    }
+    if (!hyper.announced) {
+      // первый кадр анимации: звук гиперпрыжка стартует здесь, а не на команде (между ними — реклама)
+      hyper.announced = true;
+      session.hyperjumpStart();
     }
     hyper.elapsedMs += dtMs;
     const totalMs = config.jump.hyperjumpSec * 1000;

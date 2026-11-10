@@ -3,7 +3,7 @@
 // который не рисует камера скролл-области. Кнопки — зоны с ButtonPress (по отпусканию на той же кнопке).
 import Phaser from 'phaser';
 import { DEPTH, SCREEN_LAYOUT, centered, type Box } from '../layout';
-import { ButtonPress } from '../model/button-press';
+import type { ButtonPress } from '../model/button-press';
 import { hexToInt } from '../model/color';
 import type { GameSession } from '../session';
 import { SCREEN_COLOR, UI_COLOR } from '../style';
@@ -12,7 +12,12 @@ import { addZoneButton } from './button-zone';
 import { CrispText, type CrispTextSpec } from './crisp-text';
 import { surfaceCircle, surfaceRoundRect } from './hud-widgets';
 import { addIcon } from './icons';
+import { t } from '../../i18n';
+import { ToastLayer } from './toast-layer';
 import { visibleWorld, type ViewRect } from './viewport';
+
+/** Тост лежит поверх всего неподвижного слоя экрана. */
+const TOAST_DEPTH = 50;
 
 export interface ChromeDeps {
   readonly session: GameSession;
@@ -35,6 +40,8 @@ export class ScreenChrome {
   readonly counter: CrispText;
   readonly goal: CrispText;
   private readonly title: CrispText;
+  /** Тосты экрана: HUD под экраном скрыт, поэтому ui.toast.* показывает сам экран (тот же стиль). */
+  private readonly toasts: ToastLayer;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -42,7 +49,7 @@ export class ScreenChrome {
   ) {
     this.view = visibleWorld(scene.scale.gameSize.width, scene.scale.gameSize.height);
     this.fixed = scene.add.layer().setDepth(DEPTH.ui);
-    this.press = new ButtonPress<string>(deps.session.guard);
+    this.press = deps.session.buttonPress<string>();
 
     // затемнение ловит все тапы: сквозь экран ни тело, ни HUD не нажимаются
     this.dim = scene.add.rectangle(0, 0, 1, 1, hexToInt(SCREEN_COLOR.dim.color), SCREEN_COLOR.dim.alpha).setOrigin(0, 0).setInteractive();
@@ -72,6 +79,16 @@ export class ScreenChrome {
     scene.input.on(Phaser.Input.Events.POINTER_UP, (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length === 0) this.press.cancel();
     });
+
+    this.toasts = new ToastLayer(scene, this.view, TOAST_DEPTH);
+    this.fixed.add(this.toasts.objects);
+    const offToast = deps.session.onToast((key) => this.toasts.push({ text: t(key), color: UI_COLOR.text }));
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, offToast);
+  }
+
+  /** Кадр экрана: очередь тостов. */
+  update(dtMs: number): void {
+    this.toasts.update(dtMs);
   }
 
   tabBox(i: number): Box {
@@ -135,6 +152,7 @@ export class ScreenChrome {
     this.dim.setPosition(view.x, view.y).setSize(view.width, view.height);
     this.dim.input?.hitArea.setTo(0, 0, view.width, view.height);
     for (const b of this.bakes) b.bake(view);
-    for (const t of this.texts) t.layout(view);
+    for (const text of this.texts) text.layout(view);
+    this.toasts.layout(view);
   }
 }

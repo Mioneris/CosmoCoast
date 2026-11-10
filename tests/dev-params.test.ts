@@ -28,6 +28,12 @@ describe('dev-параметры адреса', () => {
     expect(core.status()).toMatchObject({ jumpProgress: 59, charge: 100, chargeFull: true });
   });
 
+  it('?mute=1 — старт без звука платформы, ?calm=fast — частые фразы', () => {
+    expect(readDevParams('?mute=1')).toMatchObject({ mute: true, calmFast: false });
+    expect(readDevParams('?calm=fast&mute=0')).toMatchObject({ mute: false, calmFast: true });
+    expect(readDevParams('')).toMatchObject({ mute: false, calmFast: false });
+  });
+
   it('?lang подменяет язык только на поддерживаемый', () => {
     expect(readDevParams('?lang=ru').lang).toBe('ru');
     expect(readDevParams('?dev=1&lang=en').lang).toBe('en');

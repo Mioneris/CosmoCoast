@@ -8,21 +8,22 @@ import Phaser from 'phaser';
 import type { GameEvent } from '../../core/events';
 import type { Config } from '../../data/types';
 import { t } from '../../i18n';
-import type { AdsPort, AudioPort } from '../../services/ports';
+import type { AdsPort } from '../../services/ports';
 import { DEPTH, HUD_LAYOUT, ZONE, centered, dustGemCenter, hudButtonBoxes, type Box } from '../layout';
 import { handOffsetY, pulseScale, rippleProgress } from '../model/anim';
-import { ButtonPress } from '../model/button-press';
+import type { ButtonPress } from '../model/button-press';
 import { formatTimer } from '../model/rewarded-model';
 import { hexToInt } from '../model/color';
 import { hudCommand, hudReaction, hudView, type HudButtonId, type HudEffect, type HudView, type PulseTarget } from '../model/hud-model';
 import type { JumpReadyInfo } from '../model/jump-overlay-model';
-import { ToastQueue } from '../model/toast-queue';
 import type { PerfStats } from '../perf-stats';
 import type { GameSession } from '../session';
-import { CHARGE_RING, HAND_HINT, HYPERJUMP, TOAST, UI_COLOR, UI_SURFACE } from '../style';
+import { CALM, CHARGE_RING, HAND_HINT, HYPERJUMP, UI_COLOR, UI_SURFACE } from '../style';
 import { iconKey } from '../model/texture-plan';
 import { addEmblem, addIcon, paintImage, setEmblem, setIcon } from '../view/icons';
 import { Baked } from '../view/baked';
+import { CalmLine } from '../view/calm-line';
+import { ToastLayer } from '../view/toast-layer';
 import { CrispText } from '../view/crisp-text';
 import { dot, surfaceCircle, surfaceRoundRect } from '../view/hud-widgets';
 import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
@@ -30,7 +31,8 @@ import { watchRewarded } from '../rewarded-flow';
 import { canOpenScreen, openScreen, type Coverable } from '../screen-flow';
 import { SceneKey } from './keys';
 
-type ToastItem = { readonly text: string; readonly color: string };
+/** Предел шага игрового времени для спокойных фраз (как у сцены игры). */
+const MAX_FRAME_MS = 100;
 
 /** Счётчик fps обновляется 4 раза в секунду. */
 const DEV_STATS_EVERY_MS = 250;
@@ -38,7 +40,6 @@ const DEV_STATS_EVERY_MS = 250;
 export interface HudSceneDeps {
   readonly session: GameSession;
   readonly config: Config;
-  readonly audio: AudioPort;
   readonly ads: AdsPort;
   readonly stats: PerfStats;
   /** Dev ?fps=1. */
@@ -83,7 +84,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private press!: ButtonPress<HudButtonId>;
   private readonly texts: CrispText[] = [];
   private readonly baked: Baked[] = [];
-  private toasts!: ToastQueue<ToastItem>;
+  private toasts!: ToastLayer;
+  private calmLine!: CalmLine;
+  private arrivalCalm!: CrispText;
   private nowMs = 0;
   private statsMs = 0;
 
@@ -109,9 +112,6 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private flash!: Phaser.GameObjects.Rectangle;
   private arrival!: CrispText;
   private pulses!: Record<PulseTarget, PulseGroup>;
-  private toastBg!: Baked;
-  private toastText!: CrispText;
-  private toastShown: ToastItem | null = null;
   private hint!: { group: Phaser.GameObjects.Container; hand: Phaser.GameObjects.Image; handY: number; ripple: Phaser.GameObjects.Graphics; startMs: number };
   private devText: CrispText | null = null;
   private readonly zones = new Map<HudButtonId, Phaser.GameObjects.Zone>();
@@ -130,11 +130,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.texts.length = 0;
     this.baked.length = 0;
     this.zones.clear();
-    this.toastShown = null;
     this.adBusy = false;
     this.doubleTimerMs = 0;
-    this.press = new ButtonPress<HudButtonId>(session.guard);
-    this.toasts = new ToastQueue<ToastItem>(TOAST);
+    this.press = session.buttonPress<HudButtonId>();
     this.hud = this.readView();
     this.view = visibleWorld(this.scale.gameSize.width, this.scale.gameSize.height);
 
@@ -143,7 +141,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.buildChip();
     this.buildBottom();
     this.buildDouble();
-    this.buildToast();
+    this.toasts = new ToastLayer(this, this.view, DEPTH.toast);
+    this.calmLine = new CalmLine(this, { x: ZONE.centerX, y: CALM.flightY, fontSize: CALM.fontSize, alpha: CALM.alpha }, this.view, DEPTH.ui);
     this.buildHyperjump();
     this.buildTapHint(config.onboarding.firstBody);
     const d = HUD_LAYOUT.devFps;
@@ -156,6 +155,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
       this.flash.setPosition(v.x, v.y).setSize(v.width, v.height);
       for (const b of this.baked) b.bake(v);
       for (const text of this.texts) text.layout(v);
+      this.toasts.layout(v);
+      this.calmLine.layout(v);
     });
     const unsubscribe = session.subscribe((events) => this.onEvents(events));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
@@ -174,7 +175,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
     for (const p of Object.values(this.pulses)) p.update(now);
     const full = this.hud.rewarded.supernovaReady;
     this.supernovaGroup.update(now, full ? 1 + CHARGE_RING.fullPulse * Math.abs(Math.sin((Math.PI * now) / CHARGE_RING.fullPeriodMs)) : 1);
-    this.updateToast(delta);
+    this.toasts.update(delta);
+    this.updateCalm(delta);
     this.updateHint(now);
     this.updateDoubleTimer(delta);
     this.updateHyperjump();
@@ -266,14 +268,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.flash = this.add.rectangle(0, 0, 1, 1, 0xffffff, 0).setOrigin(0, 0).setDepth(DEPTH.toast + 10).setVisible(false);
     this.arrival = this.text('', { x: ZONE.centerX, y: HYPERJUMP.labelY, fontSize: HYPERJUMP.labelFontSize, color: UI_COLOR.text, wrapWidth: 480, lineSpacing: 6 });
     this.arrival.object.setDepth(DEPTH.toast + 5).setVisible(false);
-  }
-
-  private buildToast(): void {
-    const t0 = HUD_LAYOUT.toast;
-    this.toastBg = this.bake(centered(t0.cx, t0.cy, t0.maxWidth, t0.height), () => undefined, DEPTH.toast);
-    this.toastBg.image.setVisible(false);
-    this.toastText = this.text('', { x: t0.cx, y: t0.cy, fontSize: t0.fontSize, color: UI_COLOR.text });
-    this.toastText.object.setDepth(DEPTH.toast + 1).setVisible(false);
+    this.arrivalCalm = this.text('', { x: ZONE.centerX, y: HYPERJUMP.labelY + CALM.arrivalDy, fontSize: CALM.fontSize, color: CALM.color, wrapWidth: CALM.wrapWidth, lineSpacing: CALM.lineSpacing });
+    this.arrivalCalm.object.setDepth(DEPTH.toast + 5).setVisible(false);
   }
 
   private buildTapHint(at: { x: number; y: number }): void {
@@ -397,8 +393,12 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   private onEvents(events: readonly GameEvent[]): void {
     for (const e of events) {
-      if (e.type === 'SoundChanged') this.deps.audio.setMuted(!e.on);
-      if (e.type === 'JumpStarted') this.arrival.setContent(t('ui.jump.arrival', { n: e.to, name: t(`sector.${e.to}`) }), this.view);
+      if (e.type === 'JumpStarted') {
+        this.arrival.setContent(t('ui.jump.arrival', { n: e.to, name: t(`sector.${e.to}`) }), this.view);
+        // момент остановки: фраза под надписью прибытия; фраза полёта уступает место
+        this.arrivalCalm.setContent(t(`calm.${this.deps.session.calm.moment()}`), this.view);
+        this.calmLine.hide();
+      }
     }
     const reaction = hudReaction(events);
     if (reaction.refresh) {
@@ -550,6 +550,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.flash.setVisible(flash > 0).setAlpha(flash);
     const label = frame?.labelAlpha ?? 0;
     this.arrival.object.setVisible(label > 0).setAlpha(label);
+    this.arrivalCalm.object.setVisible(label > 0).setAlpha(label * CALM.alpha);
   }
 
   private setZoneEnabled(id: HudButtonId, enabled: boolean): void {
@@ -557,30 +558,18 @@ export class HudScene extends Phaser.Scene implements Coverable {
     if (zone?.input) zone.input.enabled = enabled;
   }
 
-  private updateToast(dtMs: number): void {
-    const view = this.view;
-    const frame = this.toasts.tick(dtMs);
-    this.toastBg.image.setVisible(frame !== null);
-    this.toastText.object.setVisible(frame !== null);
-    if (!frame) {
-      this.toastShown = null;
-      return;
+  /**
+   * Спокойная фраза в полёте (model/calm-model.ts): время идёт, только пока идёт сцена игры; не во время
+   * тоста, подсказки-пальца и гиперпрыжка. Экраны поверх игры HUD скрывают, пауза и оверлей игру останавливают.
+   */
+  private updateCalm(dtMs: number): void {
+    const { session, config } = this.deps;
+    if (this.scene.isActive(SceneKey.Game)) {
+      const blocked = this.toasts.active || this.hint.group.visible || session.hyperjumpFrame !== null || this.calmLine.visible;
+      const n = session.calm.tick(Math.min(Math.max(0, dtMs), MAX_FRAME_MS), { hasCard: this.hud.atlas.visible, blocked });
+      if (n !== null) this.calmLine.show(t(`calm.${n}`), config.calm.showSec * 1000);
     }
-    const t0 = HUD_LAYOUT.toast;
-    if (this.toastShown !== frame.item) {
-      // новый тост: текст и таблетка по ширине текста перерисовываются один раз
-      this.toastShown = frame.item;
-      this.toastText.setColor(frame.item.color, view);
-      this.toastText.setContent(frame.item.text, view);
-      this.toastText.moveTo(t0.cx, t0.cy, view);
-      const w = Math.min(t0.maxWidth, this.toastText.width + t0.paddingX * 2);
-      this.toastBg.redraw((g) => surfaceRoundRect(g, t0.cx - w / 2, t0.cy - t0.height / 2, w, t0.height, t0.height / 2));
-    }
-    // въезд сверху: двигается вся пара (без перерисовки), до места — с привязкой к пикселю
-    const dy = -Math.round((1 - frame.enter) * TOAST.enterFromPx);
-    const alpha = frame.alpha * Math.min(1, frame.enter * 2);
-    this.toastBg.image.setDisplayOrigin(0, -dy * view.scale).setAlpha(alpha);
-    this.toastText.object.setDisplayOrigin(0, -dy * view.scale).setAlpha(alpha);
+    this.calmLine.update(dtMs, config.calm.fadeMs);
   }
 
   private updateHint(nowMs: number): void {

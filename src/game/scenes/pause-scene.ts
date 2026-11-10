@@ -3,11 +3,14 @@
 // чтобы палец, закрывший паузу, не лопнул тело и не нажал кнопку HUD под собой.
 import Phaser from 'phaser';
 import { t } from '../../i18n';
-import { PAUSE_LAYOUT } from '../layout';
-import { ButtonPress } from '../model/button-press';
+import { PAUSE_LAYOUT, ZONE } from '../layout';
+import type { ButtonPress } from '../model/button-press';
 import { hexToInt } from '../model/color';
 import type { GameSession } from '../session';
-import { PAUSE_DIM, UI_COLOR } from '../style';
+import type { Config } from '../../data/types';
+import type { AudioPort } from '../../services/ports';
+import { CALM, PAUSE_DIM, UI_COLOR } from '../style';
+import { CalmLine } from '../view/calm-line';
 import { CrispText } from '../view/crisp-text';
 import { surfaceRoundRect } from '../view/hud-widgets';
 import { addIcon, paintImage, setIcon } from '../view/icons';
@@ -18,11 +21,14 @@ type PauseButton = 'resume' | 'sound';
 
 export interface PauseSceneDeps {
   readonly session: GameSession;
+  readonly audio: AudioPort;
+  readonly calm: Config['calm'];
 }
 
 export class PauseScene extends Phaser.Scene {
   private press!: ButtonPress<PauseButton>;
   private soundIcon!: Phaser.GameObjects.Image;
+  private calmLine!: CalmLine;
 
   constructor(private readonly deps: PauseSceneDeps) {
     super(SceneKey.Pause);
@@ -30,7 +36,10 @@ export class PauseScene extends Phaser.Scene {
 
   create(): void {
     const { session } = this.deps;
-    this.press = new ButtonPress<PauseButton>(session.guard);
+    this.press = session.buttonPress<PauseButton>();
+    // экран паузы — причина тишины (spec «Звук»): звук возвращается, когда пауза закрыта и других причин нет
+    this.deps.audio.pauseAll('pause');
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.deps.audio.resumeAll('pause'));
     const texts: CrispText[] = [];
     const dim = this.add.rectangle(0, 0, 1, 1, hexToInt(PAUSE_DIM.color), PAUSE_DIM.alpha).setOrigin(0, 0);
     // затемнение ловит все тапы: сквозь паузу ни тело, ни HUD не нажимаются
@@ -53,6 +62,10 @@ export class PauseScene extends Phaser.Scene {
     text(t('ui.pause.sound'), L.sound.cx + 16, L.sound.cy, L.sound.fontSize);
     this.drawSound();
 
+    // момент остановки: спокойная фраза под кнопками, пока пауза открыта
+    this.calmLine = new CalmLine(this, { x: ZONE.centerX, y: CALM.pauseY, fontSize: CALM.fontSize, alpha: CALM.alpha }, view, 0);
+    this.calmLine.show(t(`calm.${session.calm.moment()}`), Number.POSITIVE_INFINITY);
+
     this.button('resume', L.resume);
     this.button('sound', L.sound);
     this.input.on(Phaser.Input.Events.POINTER_UP, (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
@@ -63,7 +76,12 @@ export class PauseScene extends Phaser.Scene {
       dim.setPosition(v.x, v.y).setSize(v.width, v.height);
       dim.input?.hitArea.setTo(0, 0, v.width, v.height);
       for (const c of texts) c.layout(v);
+      this.calmLine.layout(v);
     });
+  }
+
+  override update(_time: number, delta: number): void {
+    this.calmLine.update(delta, this.deps.calm.fadeMs);
   }
 
   private button(id: PauseButton, b: { cx: number; cy: number; width: number; height: number }): void {
