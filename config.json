@@ -96,7 +96,7 @@
     "legendArp": { "slot": "pop-rare", "semitones": [0, 4, 7, 14], "gapMs": 70 },
     "hyperjump": { "startSec": 0.4, "durationSec": 1.5, "fadeOutMs": 200 },
     "sizeSemitones": { "S": 2, "M": 0, "L": -2 },
-    "slotGainDb": {},
+    "slotGainDb": { "pop-planet": -6 },
     "sparkDelayMs": { "rare": 120, "legend": 200 },
     "musicCrossfadeMs": 1500, "musicLoopFadeMs": 2000, "musicPreviewMs": 15000,
     "musicGain": 0.5, "sfxGain": 1.0
@@ -114,6 +114,6 @@
   "sim": { "tapShare": 0.67, "seeds": 20, "minutes": 120 },
   "balanceTargets": { "firstTenMinutes": { "minutes": 10, "minCards": 18, "minSector": 3 } },
 
-  "calm": { "count": 30, "idleSec": 5, "whisperEverySec": 180, "minGapSec": 45, "showSec": 5, "fadeMs": 600, "notBeforeFirstCard": true },
+  "calm": { "count": 30, "idleSec": 3, "whisperEverySec": 180, "minGapSec": 45, "showSec": 5, "fadeMs": 600, "notBeforeFirstCard": true },
   "onboarding": { "firstBodySpeciesId": "planet-rock", "firstBody": { "x": 270, "y": 480, "size": "M" }, "hints": { "jumpBarAtBodies": 5, "pulseCount": 3 } }
 }
