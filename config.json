@@ -77,7 +77,7 @@
 
   "nebula": { "blobs": 2, "blendMode": "ADD", "driftPxPerSec": 4 },
 
-  "ads": { "interstitialPlacements": ["jump", "atlasClose", "themesClose"], "requireFirstJump": ["atlasClose", "themesClose"], "lateRewardMs": 3000 },
+  "ads": { "interstitialPlacements": ["jump", "atlasClose", "themesClose"], "requireFirstJump": ["atlasClose", "themesClose"], "lateRewardMs": 3000, "waitMs": { "start": 2000, "load": 30000 } },
 
   "input": { "guardMs": 300 },
 
@@ -110,7 +110,7 @@
   "release": { "sectors": 5 },
 
   "save": { "schemaVersion": 1, "autosaveSec": 30 },
-  "analytics": { "performanceSampleSec": 30 },
+  "analytics": { "performanceSampleSec": 30, "maxEventsPerMinute": 15 },
   "sim": { "tapShare": 0.67, "seeds": 20, "minutes": 120 },
   "balanceTargets": { "firstTenMinutes": { "minutes": 10, "minCards": 18, "minSector": 3 } },
 
