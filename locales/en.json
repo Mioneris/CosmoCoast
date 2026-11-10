@@ -42,6 +42,7 @@
   "ui.toast.atlasComplete": "Galaxy charted!",
   "ui.toast.adFailed": "Ad didn't load",
   "ui.rewarded.supernova": "Ad: Supernova",
+  "ui.rewarded.discovery": "Ad: new species",
   "ui.rewarded.double": "Ad: ×2 dust for 3 min",
   "ui.rewarded.doubleShort": "Ad ×2",
   "ui.rewarded.rareFind": "Ad: Rare Find",

@@ -57,6 +57,7 @@
   },
 
   "supernova": { "chargeThreshold": 100, "popIntervalMs": 40 },
+  "discovery": { "chargeThreshold": 100, "lifeFactor": 1.5 },
   "doubleDust": { "multiplier": 2, "durationSec": 180 },
 
   "jump": {
