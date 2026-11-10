@@ -96,7 +96,7 @@
     "legendArp": { "slot": "pop-rare", "semitones": [0, 4, 7, 14], "gapMs": 70 },
     "hyperjump": { "startSec": 0.4, "durationSec": 1.5, "fadeOutMs": 200 },
     "sizeSemitones": { "S": 2, "M": 0, "L": -2 },
-    "slotGainDb": { "pop-planet": -6 },
+    "slotGainDb": { "pop-comet": -8, "pop-star": -8, "pop-planet": -8, "pop-asteroid": -8, "pop-meteor": -8, "pop-junk": -8, "pop-anomaly": -8 },
     "sparkDelayMs": { "rare": 120, "legend": 200 },
     "musicCrossfadeMs": 1500, "musicLoopFadeMs": 2000, "musicPreviewMs": 15000,
     "musicGain": 0.5, "sfxGain": 1.0
