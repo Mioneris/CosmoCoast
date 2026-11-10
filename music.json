@@ -1,5 +1,5 @@
 {
-  "_comment": "Каталог музыки. Источник: docs/spec.md, «Музыка». Порядок записей = порядок цен (config.json → music.priceLadder[индекс]), первая бесплатна; новые треки только в конец. lite: true — трек идёт в lite-сборку (сумма ≤ 12 МБ). previewStartSec (необязательно, секунды) — с какого места играет превью 15 с. Файлы: assets/audio/music/<id>.mp3, лицензии: assets/audio/LICENSES.md. Новые записи дописывает «Звук» (docs/requests/to-audio-3.md).",
+  "_comment": "Каталог музыки. Источник: docs/spec.md, «Музыка». Порядок записей = порядок цен (config.json → music.priceLadder[индекс]), первая бесплатна; новые треки только в конец. Файлы — MP3 96 кбит/с (решено 10.11, архив ≤ 30 МБ). previewStartSec (необязательно, секунды) — с какого места играет превью 15 с. Файлы: assets/audio/music/<id>.mp3, лицензии: assets/audio/LICENSES.md. Новые записи дописывает «Звук» (docs/requests/to-audio-3.md).",
   "tracks": [
     {
       "id": "calm-ambient",
@@ -13,8 +13,7 @@
         "en": "soft synthwave"
       },
       "author": "Alex Smith (cynicmusic)",
-      "source": "https://opengameart.org/content/calm-ambient-1-synthwave-4k",
-      "lite": true
+      "source": "https://opengameart.org/content/calm-ambient-1-synthwave-4k"
     },
     {
       "id": "space-echo",
@@ -28,8 +27,7 @@
         "en": "deep space"
       },
       "author": "Centurion_of_war",
-      "source": "https://opengameart.org/content/space-echo",
-      "lite": true
+      "source": "https://opengameart.org/content/space-echo"
     },
     {
       "id": "soft-tide",
@@ -43,8 +41,7 @@
         "en": "dreamy synthwave"
       },
       "author": "Alex Smith (cynicmusic)",
-      "source": "https://opengameart.org/node/97099",
-      "lite": true
+      "source": "https://opengameart.org/node/97099"
     },
     {
       "id": "warm-wave",
@@ -58,8 +55,7 @@
         "en": "pads & piano"
       },
       "author": "Alex Smith (cynicmusic)",
-      "source": "https://opengameart.org/content/calm-ambient-3-lifewave-2k",
-      "lite": true
+      "source": "https://opengameart.org/content/calm-ambient-3-lifewave-2k"
     },
     {
       "id": "moon-dust",
@@ -74,7 +70,6 @@
       },
       "author": "Alex Smith (cynicmusic)",
       "source": "https://opengameart.org/content/calm-piano-1-vaporware",
-      "lite": false,
       "previewStartSec": 36
     },
     {
@@ -89,8 +84,7 @@
         "en": "warm ambient"
       },
       "author": "Alex Smith (cynicmusic)",
-      "source": "https://opengameart.org/content/another-august",
-      "lite": false
+      "source": "https://opengameart.org/content/another-august"
     },
     {
       "id": "quiet-signal",
@@ -104,8 +98,7 @@
         "en": "mysterious ambient"
       },
       "author": "Alex Smith (cynicmusic)",
-      "source": "https://opengameart.org/content/sirens-in-darkness",
-      "lite": false
+      "source": "https://opengameart.org/content/sirens-in-darkness"
     },
     {
       "id": "out-there",
@@ -119,8 +112,7 @@
         "en": "drone, deep space"
       },
       "author": "yd",
-      "source": "https://opengameart.org/content/space-music-out-there",
-      "lite": false
+      "source": "https://opengameart.org/content/space-music-out-there"
     },
     {
       "id": "parallel-universe",
@@ -135,7 +127,6 @@
       },
       "author": "Andrewkn",
       "source": "https://freesound.org/s/404458",
-      "lite": false,
       "previewStartSec": 189
     },
     {
@@ -151,7 +142,6 @@
       },
       "author": "yd",
       "source": "https://opengameart.org/node/17424",
-      "lite": false,
       "previewStartSec": 153
     },
     {
@@ -166,8 +156,7 @@
         "en": "quiet pads"
       },
       "author": "Alex Smith (cynicmusic)",
-      "source": "https://opengameart.org/node/97110",
-      "lite": false
+      "source": "https://opengameart.org/node/97110"
     }
   ]
 }

@@ -107,7 +107,7 @@
     "adUnlockMaxPrice": 2000
   },
 
-  "release": { "sectors": 5 },
+  "release": { "sectors": 5, "maxArchiveBytes": 30000000 },
 
   "save": { "schemaVersion": 1, "autosaveSec": 30 },
   "analytics": { "performanceSampleSec": 30, "maxEventsPerMinute": 15 },
