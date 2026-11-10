@@ -32,7 +32,7 @@
   "ui.themes.title": "Темы",
   "ui.themes.tab.themes": "Темы",
   "ui.themes.tab.music": "Музыка",
-  "ui.jump.title": "Прыжок в сектор {n}",
+  "ui.jump.title": "Прыжок в сектор «{name}»",
   "ui.jump.go": "Поехали!",
   "ui.jump.arrival": "Сектор {n} · {name}",
   "ui.jump.buyGo": "Купить и лететь",
