@@ -39,8 +39,8 @@ export interface AudioDebug {
   readonly sfxLoaded: number;
   readonly voices: number;
   readonly played: number;
-  /** Последний сыгранный слот (для e2e: лопание даёт ноту). */
-  readonly lastSlot: string | null;
+  /** Последняя сыгранная нота тапа (для e2e: лопание даёт ноту; позже может сыграть ui-new-card). */
+  readonly lastNote: string | null;
   readonly elements: number;
   readonly current: string | null;
   readonly preview: PreviewStatus;
@@ -59,7 +59,7 @@ export class GameAudio implements AudioPort {
   private format: SfxFormat | null = null;
   private readonly loaded = new Set<SoundSlot>();
   private played = 0;
-  private lastSlot: string | null = null;
+  private lastNote: string | null = null;
   /** Усиление слотов, дБ: ноты тапа — audio.melody.gainDb, поверх audio.slotGainDb. */
   private readonly gainDb: Readonly<Record<string, number>>;
   private pendingTrack: string | null = null;
@@ -120,7 +120,7 @@ export class GameAudio implements AudioPort {
       ...(slice ? { seek: slice.startSec } : {}),
     });
     this.played += 1;
-    this.lastSlot = slot;
+    if ((NOTE_SLOTS as readonly string[]).includes(slot)) this.lastNote = slot;
     if (slice) this.cutSlice(voice, volume, slice);
   }
 
@@ -174,7 +174,7 @@ export class GameAudio implements AudioPort {
       sfxLoaded: this.loaded.size,
       voices: this.voices.size,
       played: this.played,
-      lastSlot: this.lastSlot,
+      lastNote: this.lastNote,
       elements: this.player?.elementCount ?? 0,
       current: this.mixer.currentTrack,
       preview: this.mixer.previewStatus(),

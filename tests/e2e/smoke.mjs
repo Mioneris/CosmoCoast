@@ -713,7 +713,7 @@ try {
   await au.waitForTimeout(200);
   dbg = await audioOf(au);
   check(dbg.played > playedBefore, 'Ф8: лопание тела играет слот эффекта', `${playedBefore} → ${dbg.played}`);
-  check(/^pop-note-[A-G]s?[456]$/.test(dbg.lastSlot ?? ''), 'Ф11: лопание даёт ноту pop-note-<нота>', String(dbg.lastSlot));
+  check(/^pop-note-[A-G]s?[456]$/.test(dbg.lastNote ?? ''), 'Ф11: лопание даёт ноту pop-note-<нота>', String(dbg.lastNote));
   check(dbg.voices <= 6, 'Ф8: голосов не больше audio.maxVoices', String(dbg.voices));
 
   // пауза глушит всё и возвращает
