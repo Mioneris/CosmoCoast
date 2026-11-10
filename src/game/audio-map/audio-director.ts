@@ -2,20 +2,19 @@
 // где игра решает «что звучит»: тоны лопания (с лимитом частоты), покупка, новая карточка, гиперпрыжок (по сигналу сцены),
 // тап по кнопке, смена трека и кнопка звука. Без Phaser: время приходит функцией.
 import type { GameEvent } from '../../core/events';
-import type { Config, Kind, SizeClass } from '../../data/types';
+import type { Config, Kind, SizeClass, Tier } from '../../data/types';
 import type { AudioPort } from '../../services/ports';
 import { ToneGate, eventSlot, popCues } from './audio-map';
 
 export interface AudioDirectorDeps {
   readonly audio: AudioPort;
-  readonly config: Pick<Config, 'audio' | 'supernova'>;
+  readonly config: Pick<Config, 'audio'>;
   readonly nowMs: () => number;
 }
 
 export class AudioDirector {
   private readonly bodies = new Map<number, { kind: Kind; size: SizeClass }>();
   private readonly gate = new ToneGate();
-  private wave: { index: number; count: number } | null = null;
 
   constructor(private readonly deps: AudioDirectorDeps) {}
 
@@ -49,13 +48,7 @@ export class AudioDirector {
         this.bodies.delete(e.id);
         return;
       case 'BodyPopped':
-        this.onPop(e.id, e.tier, e.bySupernova);
-        return;
-      case 'SupernovaWave':
-        this.wave = { index: 0, count: e.ids.length };
-        return;
-      case 'SupernovaWaveEnded':
-        this.wave = null;
+        this.onPop(e.id, e.tier);
         return;
       case 'SoundChanged':
         audio.setMuted(!e.on);
@@ -73,16 +66,12 @@ export class AudioDirector {
     if (slot) audio.play(slot);
   }
 
-  private onPop(id: number, tier: 'common' | 'rare' | 'legend', bySupernova: boolean): void {
+  private onPop(id: number, tier: Tier): void {
     const body = this.bodies.get(id);
     this.bodies.delete(id);
-    const wave = bySupernova && this.wave ? { index: this.wave.index, count: this.wave.count } : null;
-    if (bySupernova && this.wave) this.wave.index += 1;
     if (!body) return;
-    // волна — отдельный режим: шаг задаёт ядро (supernova.popIntervalMs), пауза minToneGapMs к ней не применяется
-    const gapMs = wave ? 0 : this.deps.config.audio.minToneGapMs;
-    if (!this.gate.allow(this.deps.nowMs(), gapMs)) return;
-    for (const cue of popCues({ kind: body.kind, tier, size: body.size, wave }, this.deps.config.audio)) {
+    if (!this.gate.allow(this.deps.nowMs(), this.deps.config.audio.minToneGapMs)) return;
+    for (const cue of popCues({ kind: body.kind, tier, size: body.size }, this.deps.config.audio)) {
       this.deps.audio.play(cue.slot, { semitones: cue.semitones, delayMs: cue.delayMs });
     }
   }

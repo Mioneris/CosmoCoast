@@ -2,7 +2,7 @@
 // прогон воспроизводим. Полный прогон по всем сидам — npm run sim (в check не входит).
 import { describe, expect, it } from 'vitest';
 import { gameData } from '../src/data';
-import { formatRun, tenMinuteCriterion } from '../tools/sim/report';
+import { formatDiscoveryComparison, formatRun, tenMinuteCriterion } from '../tools/sim/report';
 import { simulate } from '../tools/sim/simulate';
 
 const MINUTES = 15;
@@ -26,5 +26,15 @@ describe('sim smoke', () => {
 
   it('воспроизводим: тот же сид — тот же результат', () => {
     expect(simulate({ data: gameData, seed: 1, minutes: MINUTES })).toEqual(result);
+  });
+
+  it('«Новый вид» (Ф10а): без опции наград нет; с опцией игрок жмёт на полном заряде и карточек не меньше', () => {
+    expect(result.discovery).toEqual({ granted: 0, cards: 0 });
+    const pressed = simulate({ data: gameData, seed: 1, minutes: MINUTES, discovery: true });
+    expect(pressed.discovery.granted).toBeGreaterThan(0);
+    expect(pressed.discovery.cards).toBeGreaterThan(0);
+    expect(pressed.discovery.cards).toBeLessThanOrEqual(pressed.discovery.granted);
+    expect(pressed.checkpoint.cards).toBeGreaterThanOrEqual(result.checkpoint.cards);
+    expect(formatDiscoveryComparison([pressed], [result], gameData.config, MINUTES)).toMatch(/Полный атлас, мин/);
   });
 });

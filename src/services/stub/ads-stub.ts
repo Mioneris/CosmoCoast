@@ -18,9 +18,9 @@ export class StubAds implements AdsPort {
     return Promise.resolve('unavailable');
   }
 
-  showRewarded(): Promise<RewardedResult> {
+  showRewarded(placement?: string): Promise<RewardedResult> {
     if (!this.rewardedOk) return Promise.resolve('unavailable');
-    console.info('[ads] rewarded watched (stub)');
+    console.info(`[ads] rewarded ${placement ?? ''} watched (stub)`.replace('  ', ' '));
     return new Promise((resolve) => setTimeout(() => resolve('watched'), REWARDED_STUB_MS));
   }
 }

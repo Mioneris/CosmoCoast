@@ -30,7 +30,7 @@ export function analyticsEvents(events: readonly GameEvent[], rewardedAvailable:
         out.push({ name: 'music_unlocked', data: { id: e.id, via: e.via } });
         break;
       case 'ChargeFull':
-        if (rewardedAvailable) out.push({ name: 'rewarded_offered', data: { kind: 'supernova' } });
+        if (rewardedAvailable) out.push({ name: 'rewarded_offered', data: { kind: 'discovery' } });
         break;
       case 'JumpReady':
         if (rewardedAvailable && e.rareFindOffered) out.push({ name: 'rewarded_offered', data: { kind: 'rareFind' } });

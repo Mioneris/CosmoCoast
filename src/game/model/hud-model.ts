@@ -16,7 +16,7 @@ export interface HudView {
   readonly atlas: { readonly visible: boolean; readonly n: number; readonly m: number; readonly dot: boolean };
   readonly charge: { readonly ratio: number; readonly full: boolean };
   readonly sound: boolean;
-  /** Кнопки rewarded: сверхновая (с кольцом) и «×2». */
+  /** Кнопки rewarded: «Новый вид» (с кольцом заряда) и «×2». */
   readonly rewarded: RewardedView;
 }
 
@@ -66,6 +66,7 @@ const REFRESH_ON: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
   'SectorBought',
   'StateLoaded',
   'DoubleDustChanged',
+  'DiscoveryArmed',
   'JumpStarted',
   'JumpOverlayClosed',
 ]);
@@ -115,7 +116,7 @@ export function hudReaction(events: readonly GameEvent[]): HudReaction {
 }
 
 /** Кнопки HUD и что они делают. */
-export type HudButtonId = 'pause' | 'sound' | 'atlas' | 'supernova' | 'themes' | 'jumpBar' | 'double';
+export type HudButtonId = 'pause' | 'sound' | 'atlas' | 'discovery' | 'themes' | 'jumpBar' | 'double';
 
 export type HudCommand =
   | { readonly kind: 'pause' }
@@ -125,7 +126,7 @@ export type HudCommand =
   /** Тап по полной полоске: ядро снова открывает оверлей (JumpReady). */
   | { readonly kind: 'openJumpOverlay' }
   /** Rewarded-кнопка: показать рекламу, при watched — grantRewarded. */
-  | { readonly kind: 'rewarded'; readonly reward: Extract<Reward, { kind: 'supernova' | 'doubleDust' }> };
+  | { readonly kind: 'rewarded'; readonly reward: Extract<Reward, { kind: 'discovery' | 'doubleDust' }> };
 
 export function hudCommand(id: HudButtonId, view: HudView): HudCommand | null {
   switch (id) {
@@ -137,8 +138,8 @@ export function hudCommand(id: HudButtonId, view: HudView): HudCommand | null {
       return view.atlas.visible ? { kind: 'openAtlas' } : null;
     case 'themes':
       return { kind: 'openThemes' };
-    case 'supernova':
-      return view.rewarded.supernovaReady ? { kind: 'rewarded', reward: { kind: 'supernova' } } : null;
+    case 'discovery':
+      return view.rewarded.discoveryReady ? { kind: 'rewarded', reward: { kind: 'discovery' } } : null;
     case 'double':
       return view.rewarded.doubleOffer ? { kind: 'rewarded', reward: { kind: 'doubleDust' } } : null;
     case 'jumpBar':

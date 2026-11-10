@@ -45,6 +45,11 @@ export const BODY_LOOK = {
   moon: { orbit: { min: 38, max: 46 }, periodSec: { min: 4, max: 6 }, radius: 7 },
   /** Пролёт за край после BodyExpired: тело летит дальше по той же формуле и гаснет. Допущение (Ф4). */
   exitFadeMs: 500,
+  /**
+   * Кольцо-подсветка тела награды («Редкая находка», «Новый вид»; STYLE, HUD — строка «Новый вид»):
+   * спрайт ring-shock вокруг тела, пульс размера и яркости. Числа — Допущение Ф10а (в STYLE их нет).
+   */
+  highlight: { color: UI_COLOR.dust, scale: { min: 1.15, max: 1.3 }, alpha: { min: 0.55, max: 0.95 }, periodMs: 900 },
 } as const;
 
 /** Лопание (STYLE, «Лопание (FX)»). */
@@ -72,7 +77,7 @@ export const HAND_HINT = { sizePx: 96, swingPx: 12, swingPeriodMs: 1200, rippleM
 /** Тост: показ 2 с, въезд сверху 200 мс; уход 200 мс — допущение (Ф4). */
 export const TOAST = { durationMs: 2000, enterMs: 200, leaveMs: 200, enterFromPx: 40 } as const;
 
-/** Кольцо заряда сверхновой: пульс полного заряда scale 1→1.08 за 0.9 с. */
+/** Кольцо заряда «Нового вида»: пульс полного заряда scale 1→1.08 за 0.9 с. */
 export const CHARGE_RING = { trackAlpha: 0.2, fullPulse: 0.08, fullPeriodMs: 900 } as const;
 
 /** Затемнение паузы (как у оверлея прыжка, STYLE «UI»). */

@@ -2,7 +2,7 @@
 // (model/hud-model.ts) и разовые эффекты по событиям: тосты, пульс подсказок, палец tapHint.
 // Кнопки срабатывают по отпусканию на той же кнопке (model/button-press.ts) и глушатся InputGuard.
 // Атлас и «Темы» открывают экраны (screen-flow.ts); полная полоска открывает оверлей прыжка (jump-scene.ts);
-// сверхновая и «×2» — rewarded через AdsPort (rewarded-flow.ts), без доступной рекламы скрыты.
+// «Новый вид» и «×2» — rewarded через AdsPort (rewarded-flow.ts), без доступной рекламы скрыты.
 // Белая вспышка и надпись гиперпрыжка рисуются здесь: камера HUD не зумится вместе с камерой игры.
 import Phaser from 'phaser';
 import type { GameEvent } from '../../core/events';
@@ -75,7 +75,7 @@ class PulseGroup {
     this.startMs = null;
   }
 
-  /** extra — постоянный пульс (полный заряд сверхновой). */
+  /** extra — постоянный пульс (полный заряд «Нового вида»). */
   update(nowMs: number, extra = 1): void {
     const s = (this.startMs === null ? 1 : pulseScale(nowMs - this.startMs, this.forever ? Number.POSITIVE_INFINITY : this.count)) * extra;
     this.container.setScale(s).setPosition(this.cx * (1 - s), this.cy * (1 - s));
@@ -98,8 +98,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private soundIcon!: Phaser.GameObjects.Image;
   private chipEmblem!: Phaser.GameObjects.Image;
   private chipCheck!: Phaser.GameObjects.Image;
-  private supernovaIcon!: Phaser.GameObjects.Image;
-  private supernovaBadge!: Phaser.GameObjects.Image;
+  private discoveryIcon!: Phaser.GameObjects.Image;
+  private discoveryBadge!: Phaser.GameObjects.Image;
   private doubleBadge!: Phaser.GameObjects.Image;
   private bar!: Baked;
   private chip!: Baked;
@@ -107,8 +107,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private atlas!: Baked;
   private atlasText!: CrispText;
   private atlasGroup!: PulseGroup;
-  private supernova!: Baked;
-  private supernovaGroup!: PulseGroup;
+  private discovery!: Baked;
+  private discoveryGroup!: PulseGroup;
+  private discoveryLabel!: CrispText;
   private double!: Baked;
   private doubleText!: CrispText;
   private doubleTimerMs = 0;
@@ -178,8 +179,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.nowMs += delta;
     const now = this.nowMs;
     for (const p of Object.values(this.pulses)) p.update(now);
-    const full = this.hud.rewarded.supernovaReady;
-    this.supernovaGroup.update(now, full ? 1 + CHARGE_RING.fullPulse * Math.abs(Math.sin((Math.PI * now) / CHARGE_RING.fullPeriodMs)) : 1);
+    const full = this.hud.rewarded.discoveryReady;
+    this.discoveryGroup.update(now, full ? 1 + CHARGE_RING.fullPulse * Math.abs(Math.sin((Math.PI * now) / CHARGE_RING.fullPeriodMs)) : 1);
     this.toasts.update(delta);
     this.updateCalm(delta);
     this.updateHint(now);
@@ -239,7 +240,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
   }
 
   private buildBottom(): void {
-    const { atlas, supernova, themes, dot: d } = HUD_LAYOUT;
+    const { atlas, discovery, themes, dot: d } = HUD_LAYOUT;
     // «Атлас» пульсирует до первого открытия атласа (STYLE «UI»), а не pulseCount раз
     this.atlasGroup = new PulseGroup(this, atlas.cx, atlas.cy, Number.POSITIVE_INFINITY);
     this.pulses.atlas = this.atlasGroup;
@@ -248,11 +249,14 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const atlasIcon = addIcon(this, 'atlas', atlas.cx, atlas.cy - 14, atlas.iconPx);
     this.atlasGroup.container.add([this.atlas.image, atlasIcon, this.atlasText.object]);
 
-    this.supernovaGroup = new PulseGroup(this, supernova.cx, supernova.cy, 0);
-    this.supernova = this.bake(centered(supernova.cx, supernova.cy, supernova.size, supernova.size), () => undefined);
-    this.supernovaIcon = addIcon(this, 'supernova', supernova.cx, supernova.cy, supernova.iconPx);
-    this.supernovaBadge = addIcon(this, 'rewarded-badge', supernova.cx + supernova.size / 2 - 17, supernova.cy + supernova.size / 2 - 17, 28);
-    this.supernovaGroup.container.add([this.supernova.image, this.supernovaIcon, this.supernovaBadge]);
+    // «Новый вид»: кольцо заряда, внутри «?» (неизвестный вид); подпись rewarded — под кругом, вне пульса
+    this.discoveryGroup = new PulseGroup(this, discovery.cx, discovery.cy, 0);
+    this.discovery = this.bake(centered(discovery.cx, discovery.cy, discovery.size, discovery.size), () => undefined);
+    this.discoveryIcon = addIcon(this, 'question', discovery.cx, discovery.cy, discovery.iconPx);
+    this.discoveryBadge = addIcon(this, 'rewarded-badge', discovery.cx + discovery.size / 2 - 17, discovery.cy + discovery.size / 2 - 17, 28);
+    this.discoveryGroup.container.add([this.discovery.image, this.discoveryIcon, this.discoveryBadge]);
+    this.discoveryLabel = this.text(t('ui.rewarded.discovery'), { x: discovery.cx, y: discovery.cy + discovery.labelDy, fontSize: discovery.labelFontSize, color: UI_COLOR.dust });
+    this.discoveryLabel.object.setVisible(false);
 
     this.bake(centered(themes.cx, themes.cy, themes.size, themes.size), (g) => {
       surfaceRoundRect(g, themes.cx - themes.size / 2, themes.cy - themes.size / 2, themes.size, themes.size, themes.radius);
@@ -311,7 +315,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
   /** Зоны нажатия поверх кнопок HUD (чип сектора и тост — без зон: не интерактивны). */
   private buildZones(): void {
     const boxes = hudButtonBoxes();
-    const circles: ReadonlySet<HudButtonId> = new Set<HudButtonId>(['pause', 'sound', 'supernova']);
+    const circles: ReadonlySet<HudButtonId> = new Set<HudButtonId>(['pause', 'sound', 'discovery']);
     for (const [id, box] of Object.entries(boxes) as [HudButtonId, Box][]) {
       const zone = this.add.zone(box.x, box.y, box.width, box.height).setOrigin(0, 0).setName(id);
       if (circles.has(id)) zone.setInteractive(new Phaser.Geom.Circle(box.width / 2, box.height / 2, box.width / 2), Phaser.Geom.Circle.Contains);
@@ -453,7 +457,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   private readView(): HudView {
     const { session, config } = this.deps;
-    return hudView(session.core.status(), config.jump.progressTarget, config.supernova.chargeThreshold, this.deps.ads.isRewardedAvailable());
+    return hudView(session.core.status(), config.jump.progressTarget, config.discovery.chargeThreshold, this.deps.ads.isRewardedAvailable());
   }
 
   // ---------- отрисовка состояния (только по событиям) ----------
@@ -493,11 +497,11 @@ export class HudScene extends Phaser.Scene implements Coverable {
     });
     this.atlasText.setContent(t('ui.hud.atlasCount', { n: h.atlas.n, m: h.atlas.m }), view);
 
-    const s = L.supernova;
-    // без доступной рекламы кнопка сверхновой скрыта вместе с кольцом заряда: мёртвой кнопки нет
-    this.supernovaGroup.container.setVisible(h.rewarded.supernovaVisible);
-    this.setZoneEnabled('supernova', h.rewarded.supernovaReady);
-    this.supernova.redraw((g) => {
+    const s = L.discovery;
+    // без доступной рекламы и без неоткрытых видов в пуле кнопка скрыта вместе с кольцом заряда: мёртвой кнопки нет
+    this.discoveryGroup.container.setVisible(h.rewarded.discoveryVisible);
+    this.setZoneEnabled('discovery', h.rewarded.discoveryReady);
+    this.discovery.redraw((g) => {
       const r = s.size / 2 - s.ringPx / 2;
       g.fillStyle(hexToInt(UI_COLOR.surface2), UI_SURFACE.alpha).fillCircle(s.cx, s.cy, s.discPx / 2);
       g.lineStyle(s.ringPx, hexToInt(UI_COLOR.accent), CHARGE_RING.trackAlpha).strokeCircle(s.cx, s.cy, r);
@@ -506,14 +510,15 @@ export class HudScene extends Phaser.Scene implements Coverable {
         g.lineStyle(s.ringPx, hexToInt(h.charge.full ? UI_COLOR.dust : UI_COLOR.accent), 1);
         g.beginPath().arc(s.cx, s.cy, r, start, start + Math.PI * 2 * h.charge.ratio).strokePath();
       }
-      if (h.rewarded.supernovaReady) {
+      if (h.rewarded.discoveryReady) {
         // значок rewarded в правом нижнем углу, за кольцом заряда: подложка, чтобы золото не слилось с кольцом
         g.fillStyle(hexToInt(UI_COLOR.shade), 1).fillCircle(s.cx + s.size / 2 - 17, s.cy + s.size / 2 - 17, 19);
       }
     });
-    // звезда supernova.svg золотая (готова); в покое — залита акцентом, как кольцо заряда
-    paintImage(this.supernovaIcon, h.charge.full ? {} : { fill: UI_COLOR.accent });
-    this.supernovaBadge.setVisible(h.rewarded.supernovaReady);
+    // «?» золотой при готовой награде; в покое — цвета акцента, как кольцо заряда
+    paintImage(this.discoveryIcon, { fill: h.rewarded.discoveryReady ? UI_COLOR.dust : UI_COLOR.accent });
+    this.discoveryBadge.setVisible(h.rewarded.discoveryReady);
+    this.discoveryLabel.object.setVisible(h.rewarded.discoveryReady);
     this.renderDouble();
   }
 
@@ -575,13 +580,18 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   /**
    * Спокойная фраза в полёте (model/calm-model.ts): время идёт, только пока идёт сцена игры; не во время
-   * тоста, подсказки-пальца и гиперпрыжка. Экраны поверх игры HUD скрывают, пауза и оверлей игру останавливают.
+   * подсказки-пальца и гиперпрыжка, тост держит её только на время своего показа. Экраны поверх игры HUD
+   * скрывают, пауза и оверлей игру останавливают.
+   * Отсчёт — по настоящему времени кадра (loop.rawDelta), а не по сглаженной delta сцены: Phaser после
+   * каждого возобновления цикла (реклама, фокус окна) 120 кадров режет delta до 1/60 с, и при fps ниже 60
+   * «3 секунды без тапов» растягивались (замер Ф10а: 3 с настенных = 2 с по delta).
    */
   private updateCalm(dtMs: number): void {
     const { session, config } = this.deps;
     if (this.scene.isActive(SceneKey.Game)) {
-      const blocked = this.toasts.active || this.hint.group.visible || session.hyperjumpFrame !== null || this.calmLine.visible;
-      const n = session.calm.tick(Math.min(Math.max(0, dtMs), MAX_FRAME_MS), { hasCard: this.hud.atlas.visible, blocked });
+      const blocked = this.hint.group.visible || session.hyperjumpFrame !== null || this.calmLine.visible;
+      const realMs = Math.min(Math.max(0, this.game.loop.rawDelta), MAX_FRAME_MS);
+      const n = session.calm.tick(realMs, { hasCard: this.hud.atlas.visible, blocked, toastId: this.toasts.showingId });
       if (n !== null) this.calmLine.show(t(`calm.${n}`), config.calm.showSec * 1000);
     }
     this.calmLine.update(dtMs, config.calm.fadeMs);

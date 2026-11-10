@@ -1,5 +1,5 @@
 // E2E-проверка ввода и подсказок Ф4, экранов Ф5 (атлас, «Темы», музыка) и Ф6 (оверлей прыжка, гиперпрыжок,
-// покупка сектора по варианту B, сверхновая, ×2, «Редкая находка», перчатка-подсказка) и Ф6б (траектории по типам, блуждающая V) в браузере (dev-сервер Vite + Chromium из Playwright).
+// покупка сектора по варианту B, «Новый вид» (Ф10а, вместо сверхновой), ×2, «Редкая находка», перчатка-подсказка) и Ф6б (траектории по типам, блуждающая V) в браузере (dev-сервер Vite + Chromium из Playwright).
 // Ф8: звук (контекст после первого тапа, причины тишины, 10 переключений трека, превью), спокойная фраза, тосты на экранах, двойная вспышка.
 // Ф9: Playgama Bridge (initialize до игры, game_ready один раз, сейв переживает перезагрузку, пауза платформы, самобудка после рекламы, ?bridge=0, ноль обращений игры к Web Storage).
 // Разовая проверка для отчёта, в npm run check не входит. Запуск: node tests/e2e/smoke.mjs
@@ -12,6 +12,7 @@ import { createServer } from 'vite';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
+const CALM_IDLE_MS = JSON.parse(readFileSync(new URL('../../config.json', import.meta.url), 'utf8')).calm.idleSec * 1000;
 const W = 540;
 const H = 960;
 let failed = 0;
@@ -65,7 +66,7 @@ try {
   const hint = await page.evaluate(() => window.__cosmoGame.scene.getScene('hud').hint.group.visible);
   check(hint, 'палец и «Тапни» видны');
 
-  // тап по кнопке HUD (звук) не доходит до core.tap (сверхновая без ?ads=ok скрыта: тап там — обычный тап по игре, Ф6)
+  // тап по кнопке HUD (звук) не доходит до core.tap («Новый вид» без ?ads=ok скрыт: тап там — обычный тап по игре, Ф6)
   for (const [, x, y] of [['звук', 478, 56]]) {
     await page.mouse.click(x, y);
     await page.waitForTimeout(80);
@@ -472,17 +473,17 @@ try {
   check(gameLive && duringHyper.jumping && duringHyper.cards === cardsK && duringHyper.frames === 0, 'Ф6: во время гиперпрыжка тапы и спавн стоят', JSON.stringify(duringHyper));
   await k.close();
 
-  // --- сверхновая, ×2, «Редкая находка» с ?ads=ok ---
+  // --- «Новый вид», ×2, «Редкая находка» с ?ads=ok ---
   const r = await open('ads=ok&charge=100');
-  const hudR = await scene(r, 'hud', (h) => ({ vis: h.supernovaGroup.container.visible, zone: h.zones.get('supernova').input.enabled, full: h.hud.rewarded.supernovaReady, doubleVisible: h.double.image.visible, doubleText: h.doubleText.object.text, doubleZone: h.zones.get('double').input.enabled }));
-  check(hudR.vis && hudR.zone && hudR.full, 'Ф6: с ?ads=ok и полным зарядом кнопка сверхновой видна и готова', JSON.stringify(hudR));
+  const hudR = await scene(r, 'hud', (h) => ({ vis: h.discoveryGroup.container.visible, zone: h.zones.get('discovery').input.enabled, full: h.hud.rewarded.discoveryReady, doubleVisible: h.double.image.visible, doubleText: h.doubleText.object.text, doubleZone: h.zones.get('double').input.enabled }));
+  check(hudR.vis && hudR.zone && hudR.full, 'Ф6: с ?ads=ok и полным зарядом кнопка «Новый вид» видна и готова', JSON.stringify(hudR));
   check(hudR.doubleVisible && hudR.doubleText === 'Реклама ×2' && hudR.doubleZone, 'Ф6: кнопка «Реклама ×2» видна', hudR.doubleText);
   let maxSn = 1;
   for (let i = 0; i < 12; i++) {
-    maxSn = Math.max(maxSn, await scene(r, 'hud', (h) => h.supernovaGroup.container.scale));
+    maxSn = Math.max(maxSn, await scene(r, 'hud', (h) => h.discoveryGroup.container.scale));
     await r.waitForTimeout(80);
   }
-  check(maxSn > 1.03, 'Ф6: полная сверхновая пульсирует', maxSn.toFixed(3));
+  check(maxSn > 1.03, 'Ф6: кнопка с полным зарядом пульсирует', maxSn.toFixed(3));
   // ×2 первым делом: таймер и игровое время
   const interR = logs.filter((l) => l.includes('[ads] rewarded')).length;
   await r.mouse.click(428, 190);
@@ -503,38 +504,19 @@ try {
   check(rem2 < rem1 && rem3 === rem2, 'Ф6: таймер ×2 идёт в игре и стоит на паузе', `${rem1} → ${rem2} → ${rem3}`);
   await r.mouse.click(270, 480); // «Продолжить»
   await r.waitForTimeout(600);
-  // сверхновая: ждём тела, жмём
-  const waitBodies = async (n) => {
-    for (let i = 0; i < 120; i++) {
-      if ((await core(r, (c) => c.frames().length)) >= n) return;
-      await r.waitForTimeout(100);
-    }
-  };
-  await waitBodies(3);
-  const beforeSn = await core(r, (c) => ({ dust: c.status().dust, cards: c.status().cards, bodies: c.frames().length }));
+  // «Новый вид» (Ф10а, вместо сверхновой): rewarded → тело неоткрытого вида, заряд сброшен; подробно — tests/e2e/f10a.mjs
   await r.mouse.click(270, 850);
-  let maxParticles = 0;
-  let sawWave = false;
-  for (let i = 0; i < 60; i++) {
-    const st = await r.evaluate(() => {
-      const g = window.__cosmoGame;
-      return { wave: g.scene.getScene('game').deps.session.core.status().waveActive, particles: g.scene.getScene('game').fx.particlesInUse, bodies: g.scene.getScene('game').deps.session.core.frames().length };
-    });
-    sawWave = sawWave || st.wave;
-    maxParticles = Math.max(maxParticles, st.particles);
-    await r.waitForTimeout(40);
-  }
-  const afterSn = await core(r, (c) => ({ dust: c.status().dust, cards: c.status().cards, charge: c.status().charge, bodies: c.frames().length }));
-  check(sawWave && afterSn.charge < 100 && afterSn.dust > beforeSn.dust, 'Ф6: сверхновая: rewarded watched → волна, заряд сброшен, пыль выросла', JSON.stringify({ beforeSn, afterSn }));
-  check(maxParticles > 0 && maxParticles <= 300, 'Ф6: FX волны сверхновой в пуле ≤ 300', String(maxParticles));
-  const snAfter = await scene(r, 'hud', (h) => ({ vis: h.supernovaGroup.container.visible, zone: h.zones.get('supernova').input.enabled }));
-  check(snAfter.vis && !snAfter.zone, 'Ф6: после волны кольцо видно, кнопка неактивна (заряд пуст)');
+  await r.waitForFunction(() => window.__cosmoGame.scene.getScene('game').deps.session.core.bodySpecs().some((b) => b.forced === 'discovery'), null, { timeout: 5000 }).catch(() => undefined);
+  const afterDv = await core(r, (c) => ({ charge: c.status().charge, pending: c.status().discoveryPending, body: c.bodySpecs().some((b) => b.forced === 'discovery' && !c.isDiscovered(b.speciesId)) }));
+  check(afterDv.charge === 0 && afterDv.pending && afterDv.body, 'Ф10а: «Новый вид»: rewarded watched → тело неоткрытого вида, заряд сброшен', JSON.stringify(afterDv));
+  const dvAfter = await scene(r, 'hud', (h) => ({ vis: h.discoveryGroup.container.visible, zone: h.zones.get('discovery').input.enabled }));
+  check(dvAfter.vis && !dvAfter.zone, 'Ф10а: после награды кольцо видно, кнопка неактивна (заряд пуст)');
   await r.close();
 
-  // --- без ?ads=ok: сверхновая, ×2 и «Редкая находка» скрыты ---
+  // --- без ?ads=ok: «Новый вид», ×2 и «Редкая находка» скрыты ---
   const n = await open('charge=100');
-  const hudN = await scene(n, 'hud', (h) => ({ vis: h.supernovaGroup.container.visible, zone: h.zones.get('supernova').input.enabled, doubleVisible: h.double.image.visible, doubleText: h.doubleText.object.visible, doubleZone: h.zones.get('double').input.enabled }));
-  check(!hudN.vis && !hudN.zone && !hudN.doubleVisible && !hudN.doubleText && !hudN.doubleZone, 'Ф6: без ?ads=ok сверхновая (с кольцом) и «×2» скрыты, зон нет', JSON.stringify(hudN));
+  const hudN = await scene(n, 'hud', (h) => ({ vis: h.discoveryGroup.container.visible, zone: h.zones.get('discovery').input.enabled, doubleVisible: h.double.image.visible, doubleText: h.doubleText.object.visible, doubleZone: h.zones.get('double').input.enabled }));
+  check(!hudN.vis && !hudN.zone && !hudN.doubleVisible && !hudN.doubleText && !hudN.doubleZone, 'Ф6: без ?ads=ok «Новый вид» (с кольцом) и «×2» скрыты, зон нет', JSON.stringify(hudN));
   const rewardedLogsN = logs.length;
   await n.mouse.click(270, 850);
   await n.mouse.click(428, 190);
@@ -689,14 +671,15 @@ try {
     .filter(([k]) => k.startsWith('calm.'))
     .map(([, v]) => v);
 
-  // --- фраза: после calm.idleSec (5 с) без тапов, не раньше ---
+  // --- фраза: после calm.idleSec без тапов, не раньше ---
   const cp = await open('dust=1');
   const calmOf = () => scene(cp, 'hud', (h) => ({ visible: h.calmLine.text.object.visible, text: h.calmLine.text.object.text, alpha: h.calmLine.text.object.alpha, y: h.calmLine.spec.y }));
-  await cp.waitForTimeout(2000);
-  check(!(await calmOf()).visible, 'Ф8: через ~2,5 с без тапов фразы ещё нет');
-  await cp.waitForTimeout(4200);
+  // open() уже ждал 0,6 с; отсчёт — calm.idleSec настоящего времени (точный замер задержки — tests/e2e/f10a.mjs)
+  await cp.waitForTimeout(Math.max(0, CALM_IDLE_MS - 1600));
+  check(!(await calmOf()).visible, 'Ф8: за секунду до calm.idleSec фразы ещё нет');
+  await cp.waitForTimeout(2200);
   const calm = await calmOf();
-  check(calm.visible && calmRu.includes(calm.text) && calm.y === 738, 'Ф8: спокойная фраза появляется после 5 с без тапов (y=738)', JSON.stringify(calm));
+  check(calm.visible && calmRu.includes(calm.text) && calm.y === 738, 'Ф8: спокойная фраза появляется после calm.idleSec без тапов (y=738)', JSON.stringify(calm));
   check(calm.alpha <= 0.7 + 1e-6, 'Ф8: фраза полупрозрачная (α ≤ .7)', String(calm.alpha));
   await cp.waitForTimeout(6000);
   check(!(await calmOf()).visible, 'Ф8: фраза уходит сама (calm.showSec) и не повторяется сразу (minGapSec)');

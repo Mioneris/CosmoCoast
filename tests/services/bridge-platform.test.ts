@@ -1,12 +1,13 @@
 // PlatformPort, аналитика и подключение Bridge (Ф9): язык, звук и пауза на старте, game_ready один раз,
 // in_game_loading парой, безопасная область, аналитика глотает ошибки, сбой initialize не роняет игру.
 import { describe, expect, it, vi } from 'vitest';
+import { config } from '../../src/data';
 import { setLanguage } from '../../src/i18n';
 import { VolumeController } from '../../src/services/audio/volume-controller';
 import { RateLimiter } from '../../src/services/analytics/rate-limiter';
 import { MemoryStorage } from '../../src/services/local/memory-storage';
 import { AdsJournal } from '../../src/services/playgama/ads-journal';
-import { BridgeAnalytics, MAX_EVENTS_PER_MINUTE, analyticsEnabled } from '../../src/services/playgama/bridge-analytics';
+import { BridgeAnalytics, analyticsEnabled } from '../../src/services/playgama/bridge-analytics';
 import { bridgeFromWindow } from '../../src/services/playgama/bridge-api';
 import { BridgePlatform } from '../../src/services/playgama/bridge-platform';
 import { BridgeStorage } from '../../src/services/playgama/bridge-storage';
@@ -15,6 +16,7 @@ import { StubPlatform } from '../../src/services/platform/stub';
 import { FakeBridge } from './fake-bridge';
 
 const journal = (lines: string[] = []): AdsJournal => new AdsJournal(() => 0, (line) => lines.push(line));
+const MAX_EVENTS_PER_MINUTE = config.analytics.maxEventsPerMinute;
 const HOST = { hostname: 'playgama.com', protocol: 'https:' };
 
 describe('BridgePlatform', () => {
@@ -117,7 +119,7 @@ describe('BridgePlatform', () => {
 describe('BridgeAnalytics', () => {
   it('шлёт имя и плоские данные в bridge.analytics.send', () => {
     const bridge = new FakeBridge();
-    const analytics = new BridgeAnalytics(bridge.analytics, true, () => 0);
+    const analytics = new BridgeAnalytics(bridge.analytics, true, () => 0, MAX_EVENTS_PER_MINUTE);
     analytics.send('sector_jump', { from: 1, to: 2, via: 'bar' });
     analytics.send('tutorial_step');
     expect(bridge.analyticsCalls).toEqual([{ name: 'sector_jump', data: { from: 1, to: 2, via: 'bar' } }, { name: 'tutorial_step' }]);
@@ -126,7 +128,7 @@ describe('BridgeAnalytics', () => {
   it('глотает ошибки Bridge', () => {
     const bridge = new FakeBridge();
     bridge.analyticsThrows = true;
-    const analytics = new BridgeAnalytics(bridge.analytics, true, () => 0);
+    const analytics = new BridgeAnalytics(bridge.analytics, true, () => 0, MAX_EVENTS_PER_MINUTE);
     expect(() => analytics.send('species_found', { id: 'moon', tier: 'common' })).not.toThrow();
   });
 
@@ -138,14 +140,14 @@ describe('BridgeAnalytics', () => {
     expect(analyticsEnabled('playgama', { hostname: '192.168.1.20', protocol: 'http:' })).toBe(false);
     expect(analyticsEnabled('playgama', { hostname: '', protocol: 'file:' })).toBe(false);
     const bridge = new FakeBridge();
-    new BridgeAnalytics(bridge.analytics, false, () => 0).send('load_stage', { stage: 'ready', ms: 1 });
+    new BridgeAnalytics(bridge.analytics, false, () => 0, MAX_EVENTS_PER_MINUTE).send('load_stage', { stage: 'ready', ms: 1 });
     expect(bridge.analyticsCalls).toEqual([]);
   });
 
   it('не больше 15 событий в минуту в среднем: лишнее отбрасывается, запас возвращается со временем', () => {
     let now = 0;
     const bridge = new FakeBridge();
-    const analytics = new BridgeAnalytics(bridge.analytics, true, () => now);
+    const analytics = new BridgeAnalytics(bridge.analytics, true, () => now, MAX_EVENTS_PER_MINUTE);
     for (let i = 0; i < 40; i++) analytics.send('species_found', { id: `s${i}`, tier: 'common' });
     expect(bridge.analyticsCalls).toHaveLength(MAX_EVENTS_PER_MINUTE);
     // час игры с попыткой раз в секунду: в среднем не больше 15 в минуту
@@ -173,6 +175,8 @@ describe('connectBridge: старт', () => {
     bridge,
     gameVersion: '9.9.9',
     lateRewardMs: 3000,
+    adWaitMs: config.ads.waitMs,
+    maxEventsPerMinute: MAX_EVENTS_PER_MINUTE,
     journal: journal(),
     location: HOST,
     nowMs: () => 0,

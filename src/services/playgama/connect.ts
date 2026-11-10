@@ -32,6 +32,10 @@ export interface ConnectOptions {
   /** Версия игры из package.json → bridge.gameVersion. */
   readonly gameVersion: string;
   readonly lateRewardMs: number;
+  /** config.ads.waitMs. */
+  readonly adWaitMs: { readonly start: number; readonly load: number };
+  /** config.analytics.maxEventsPerMinute. */
+  readonly maxEventsPerMinute: number;
   readonly journal: AdsJournal;
   readonly location: PageLocation;
   readonly nowMs: () => number;
@@ -82,8 +86,8 @@ export async function connectBridge(options: ConnectOptions): Promise<GameServic
     return {
       platform,
       storage: new BridgeStorage(bridge.storage),
-      ads: new BridgeAds(bridge.advertisement, bridge.EVENT_NAME, { lateRewardMs: options.lateRewardMs, journal }),
-      analytics: new BridgeAnalytics(bridge.analytics, analyticsEnabled(bridge.platform.id, options.location), options.nowMs),
+      ads: new BridgeAds(bridge.advertisement, bridge.EVENT_NAME, { lateRewardMs: options.lateRewardMs, waitMs: options.adWaitMs, journal }),
+      analytics: new BridgeAnalytics(bridge.analytics, analyticsEnabled(bridge.platform.id, options.location), options.nowMs, options.maxEventsPerMinute),
       bridge: 'ok',
     };
   } catch (error) {

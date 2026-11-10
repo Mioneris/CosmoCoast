@@ -15,6 +15,7 @@ const ctx = (maxSector: number, discovered: ReadonlySet<string> = new Set()): Sp
   view: ZONE_VIEW,
   isDiscovered: (id) => discovered.has(id),
   rareFind: [],
+  discovery: false,
 });
 
 /** Серия спавнов без таймера; вернуть тиры. */
@@ -43,7 +44,7 @@ describe('тир', () => {
   });
 
   it('при release.sectors = 3 ★★ нет даже с «сектором 5» в сейве, pity ★★ не копится', () => {
-    const short = { ...data, config: { ...config, release: { sectors: 3 } } };
+    const short = { ...data, config: { ...config, release: { ...config.release, sectors: 3 } } };
     const cat = createCatalog(short.species, 3, config.sectors.length);
     const spawner = new Spawner(short.config, cat, createSeededRng(4));
     const tiers = Array.from({ length: 2000 }, () => spawner.spawn(ctx(5)).tier);

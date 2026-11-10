@@ -10,12 +10,6 @@ import type { AdResult, AdsPort, RewardedResult } from '../ports';
 import type { AdsJournal } from './ads-journal';
 import type { BridgeAdvertisementApi, BridgeEventNames } from './bridge-api';
 
-/**
- * Допущение Ф9 (вопрос в штаб — перенести в config.ads): сколько ждать первого события после вызова показа
- * и сколько — открытия после loading. Истекло — исход unavailable, игра идёт дальше.
- */
-export const AD_WAIT_MS = { start: 2000, load: 30000 } as const;
-
 /** Таймер: запускает fn через ms, возвращает отмену. В тестах — управляемый. */
 export type StartTimer = (fn: () => void, ms: number) => () => void;
 
@@ -27,8 +21,12 @@ const browserTimer: StartTimer = (fn, ms) => {
 export interface BridgeAdsOptions {
   readonly lateRewardMs: number;
   readonly journal: AdsJournal;
+  /**
+   * config.ads.waitMs: сколько ждать первого события после вызова показа (start) и сколько — открытия
+   * после loading (load). Истекло — исход unavailable, игра идёт дальше.
+   */
+  readonly waitMs: { readonly start: number; readonly load: number };
   readonly startTimer?: StartTimer;
-  readonly waitMs?: { readonly start: number; readonly load: number };
 }
 
 type AdKind = 'interstitial' | 'rewarded';
@@ -49,7 +47,7 @@ export class BridgeAds implements AdsPort {
     private readonly options: BridgeAdsOptions,
   ) {
     this.startTimer = options.startTimer ?? browserTimer;
-    this.waitMs = options.waitMs ?? AD_WAIT_MS;
+    this.waitMs = options.waitMs;
     ads.on(events.INTERSTITIAL_STATE_CHANGED, (state) => this.onState('interstitial', String(state)));
     ads.on(events.REWARDED_STATE_CHANGED, (state) => this.onState('rewarded', String(state)));
   }

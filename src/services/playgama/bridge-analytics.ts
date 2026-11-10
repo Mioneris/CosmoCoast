@@ -1,12 +1,9 @@
 // AnalyticsPort на bridge.analytics.send (wiki «Analytics»; spec «Аналитика»). Единственный канал аналитики.
 // Ошибки глотаются: сбой отправки игру не трогает. Вне Playgama (mock-платформа Bridge), на localhost и
-// file:// ничего не шлёт. Не больше MAX_EVENTS_PER_MINUTE событий в минуту в среднем.
+// file:// ничего не шлёт. Не больше config.analytics.maxEventsPerMinute событий в минуту в среднем.
 import { RateLimiter } from '../analytics/rate-limiter';
 import type { AnalyticsData, AnalyticsPort } from '../ports';
 import { MOCK_PLATFORM_ID, type BridgeApi } from './bridge-api';
-
-/** docs/architecture.md, «Аналитика»: не больше 15 событий в минуту в среднем. */
-export const MAX_EVENTS_PER_MINUTE = 15;
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '[::1]', '']);
 const PRIVATE_HOST = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
@@ -30,8 +27,9 @@ export class BridgeAnalytics implements AnalyticsPort {
     private readonly analytics: BridgeApi['analytics'],
     private readonly enabled: boolean,
     nowMs: () => number,
+    maxEventsPerMinute: number,
   ) {
-    this.limiter = new RateLimiter(MAX_EVENTS_PER_MINUTE, nowMs);
+    this.limiter = new RateLimiter(maxEventsPerMinute, nowMs);
   }
 
   send(name: string, data?: AnalyticsData): void {

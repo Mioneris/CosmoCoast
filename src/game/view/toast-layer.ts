@@ -20,6 +20,7 @@ export class ToastLayer {
   private readonly bg: Baked;
   private readonly text: CrispText;
   private shown: ToastItem | null = null;
+  private shownId = 0;
   private view: ViewRect;
 
   constructor(scene: Phaser.Scene, view: ViewRect, depth: number) {
@@ -36,9 +37,14 @@ export class ToastLayer {
     return [this.bg.image, this.text.object];
   }
 
-  /** Идёт показ тоста (спокойная фраза в это время не появляется). */
+  /** Идёт показ тоста или в очереди есть следующие. */
   get active(): boolean {
     return this.shown !== null || this.queue.pending > 0;
+  }
+
+  /** Номер тоста на экране (растёт с каждым показом); null — тоста нет. Спокойная фраза ждёт только его. */
+  get showingId(): number | null {
+    return this.shown === null ? null : this.shownId;
   }
 
   push(item: ToastItem): void {
@@ -64,6 +70,7 @@ export class ToastLayer {
     if (this.shown !== frame.item) {
       // новый тост: текст и таблетка по ширине текста перерисовываются один раз
       this.shown = frame.item;
+      this.shownId += 1;
       this.text.setColor(frame.item.color, view);
       this.text.setContent(frame.item.text, view);
       this.text.moveTo(t0.cx, t0.cy, view);

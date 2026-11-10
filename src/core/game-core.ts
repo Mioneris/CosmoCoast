@@ -6,7 +6,6 @@ import { shouldCallInterstitial } from './ads/interstitial-gate';
 import { createCatalog, type Catalog } from './catalog/catalog';
 import { addCharge, bodyCharge, bodyDust } from './economy/dust';
 import { DoubleDust } from './economy/double-dust';
-import { SupernovaWave, waveOrder } from './economy/supernova';
 import type { GameEvent, JumpVia, RewardKind } from './events';
 import { bodyFrame, type BodyFrame, type FlyingBody } from './flight/body-frame';
 import { pickHit } from './flight/hit-test';
@@ -24,11 +23,11 @@ import { cardsCount, type Progress, type SaveFlags } from './save/progress';
 import { parseSaveJson, serializeSave, toSave } from './save/save';
 import type { SaveV1 } from './save/schema';
 import type { BodySpec } from './spawn/body-spec';
-import { Spawner } from './spawn/spawner';
+import { Spawner, type SpawnContext } from './spawn/spawner';
 import { checkApplyTheme, checkBuyTheme, checkRewardTheme } from './themes/themes';
 
 export type Reward =
-  | { readonly kind: 'supernova' }
+  | { readonly kind: 'discovery' }
   | { readonly kind: 'doubleDust' }
   | { readonly kind: 'rareFind' }
   | { readonly kind: 'theme'; readonly id: string }
@@ -55,7 +54,10 @@ export interface CoreStatus {
   readonly hyperjumping: boolean;
   /** Текущая точка схода V (блуждает в игровом времени, в гиперпрыжке замирает). */
   readonly vanish: Point;
-  readonly waveActive: boolean;
+  /** «Новый вид»: в пуле максимального сектора есть неоткрытые виды (иначе кнопка скрыта). */
+  readonly discoveryAvailable: boolean;
+  /** Награда «Новый вид» выдана, тело ещё не лопнуто (флаг сейва). */
+  readonly discoveryPending: boolean;
   readonly doubleDust: { readonly active: boolean; readonly remainingMs: number };
   readonly cards: number;
   readonly atlas: Counter;
@@ -119,7 +121,6 @@ export class GameCore {
   /** Игровое время для V(t), мс: идёт только в tick вне гиперпрыжка. */
   private flightMs = 0;
   private doubleDust!: DoubleDust;
-  private wave: SupernovaWave | null = null;
   private hyperjump: Hyperjump | null = null;
   /** Сектора, купленные в сессии и ещё не посещённые; гаснут при прилёте в сектор любым способом. */
   private freshSectors = new Set<number>();
@@ -184,8 +185,7 @@ export class GameCore {
     if (this.firstBodyDue) this.spawnFirstBody(ev);
     if (this.doubleDust.tick(dtMs)) ev.push({ type: 'DoubleDustChanged', active: false, remainingMs: 0 });
     this.ageBodies(dtMs, ev);
-    if (this.wave) this.tickWave(dtMs, ev);
-    else if (!this.bodies.some((b) => b.spec.pinned)) this.tickSpawn(dtMs, ev);
+    if (!this.bodies.some((b) => b.spec.pinned)) this.tickSpawn(dtMs, ev);
     return ev;
   }
 
@@ -194,7 +194,7 @@ export class GameCore {
     const hit = pickHit(this.frames(), x, y);
     if (!hit) return [];
     const ev: GameEvent[] = [];
-    this.popBody(hit.id, false, ev);
+    this.popBody(hit.id, ev);
     return ev;
   }
 
@@ -204,8 +204,8 @@ export class GameCore {
   grantRewarded(reward: Reward): GameEvent[] {
     const command = `grantRewarded:${reward.kind satisfies RewardKind}`;
     switch (reward.kind) {
-      case 'supernova':
-        return this.activateSupernova();
+      case 'discovery':
+        return this.activateDiscovery();
       case 'doubleDust':
         if (this.doubleDust.active) return reject(command, 'active');
         this.doubleDust.activate();
@@ -230,19 +230,24 @@ export class GameCore {
     }
   }
 
-  /** Волна сверхновой (после награды rewarded): лопает все тела на экране с шагом supernova.popIntervalMs. */
-  activateSupernova(): GameEvent[] {
-    const { supernova, canvas } = this.data.config;
-    if (this.progress.charge < supernova.chargeThreshold) return reject('activateSupernova', 'notCharged');
-    if (this.hyperjump || this.wave) return reject('activateSupernova', 'busy');
+  /**
+   * «Новый вид» (после награды rewarded; spec «Новый вид»): заряд обнуляется, следующее тело — ещё не
+   * открытый вид пула. Флаг discoveryPending лежит в сейве, пока это тело не лопнуто: улетело — следующий
+   * спавн снова «новый вид». Тело приходит сразу, вне очереди спавна (если на экране есть место).
+   */
+  activateDiscovery(): GameEvent[] {
+    if (this.progress.charge < this.data.config.discovery.chargeThreshold) return reject('activateDiscovery', 'notCharged');
+    if (this.hyperjump) return reject('activateDiscovery', 'busy');
+    if (this.progress.discoveryPending) return reject('activateDiscovery', 'pending');
+    if (!this.hasUndiscovered()) return reject('activateDiscovery', 'noUndiscovered');
     this.progress.charge = 0;
+    this.progress.discoveryPending = true;
     this.dirty = true;
-    const ids = waveOrder(this.frames(), { x: canvas.width / 2, y: canvas.height / 2 });
-    this.wave = new SupernovaWave(ids, supernova.popIntervalMs);
-    return [
-      { type: 'ChargeChanged', charge: 0 },
-      { type: 'SupernovaWave', ids, intervalMs: supernova.popIntervalMs },
-    ];
+    const ev: GameEvent[] = [{ type: 'ChargeChanged', charge: 0 }, { type: 'DiscoveryArmed' }];
+    const canSpawnNow = this.bodies.length < this.data.config.flight.maxBodies && !this.bodies.some((b) => b.spec.pinned);
+    if (canSpawnNow) this.addBody(this.spawner.spawn(this.spawnContext()), ev);
+    ev.push({ type: 'SaveRequested', reason: 'discovery' });
+    return ev;
   }
 
   // ---------- прыжок ----------
@@ -417,7 +422,7 @@ export class GameCore {
     return {
       dust: p.dust,
       charge: p.charge,
-      chargeFull: p.charge >= this.data.config.supernova.chargeThreshold,
+      chargeFull: p.charge >= this.data.config.discovery.chargeThreshold,
       sound: p.sound,
       sector: p.sector,
       maxSector: maxSector(p.sectors),
@@ -427,7 +432,8 @@ export class GameCore {
       jumpOverlayOpen: this.jumpOverlayOpen,
       hyperjumping: this.hyperjump !== null,
       vanish: this.vanish(),
-      waveActive: this.wave !== null,
+      discoveryAvailable: this.hasUndiscovered(),
+      discoveryPending: p.discoveryPending,
       doubleDust: { active: this.doubleDust.active, remainingMs: this.doubleDust.remaining },
       cards: cardsCount(p),
       atlas: atlasGoal(this.catalog, this.isDiscovered),
@@ -489,7 +495,6 @@ export class GameCore {
     this.doubleDust = new DoubleDust(config.doubleDust);
     this.bodies = [];
     this.flightMs = 0;
-    this.wave = null;
     this.hyperjump = null;
     this.freshSectors = new Set();
     this.boughtThisVisit = false;
@@ -554,25 +559,32 @@ export class GameCore {
     this.bodies = alive;
   }
 
-  private tickWave(dtMs: number, ev: GameEvent[]): void {
-    const wave = this.wave;
-    if (!wave) return;
-    for (const id of wave.tick(dtMs)) this.popBody(id, true, ev);
-    if (wave.done) {
-      this.wave = null;
-      ev.push({ type: 'SupernovaWaveEnded' });
-    }
+  /** В пуле максимального открытого сектора есть виды, ещё не открытые в атласе. */
+  private hasUndiscovered(): boolean {
+    return this.catalog.pool(this.maxSector()).some((s) => !this.isDiscovered(s.id));
   }
 
-  private tickSpawn(dtMs: number, ev: GameEvent[]): void {
+  private spawnContext(): SpawnContext {
     const pending = this.rareFindPending;
-    const ctx = {
+    return {
       maxSector: this.maxSector(),
       vanish: this.vanish(),
       view: this.visible,
       isDiscovered: this.isDiscovered,
       rareFind: pending ? rareFindCandidates(this.catalog, pending.sector, this.isDiscovered) : [],
+      // пока тело награды летит, второе не нужно; улетело — следующий спавн снова «новый вид»
+      discovery: this.progress.discoveryPending && !this.bodies.some((b) => b.spec.forced === 'discovery'),
     };
+  }
+
+  private addBody(body: BodySpec, ev: GameEvent[]): void {
+    this.bodies.push({ spec: body, ageMs: 0 });
+    ev.push({ type: 'BodySpawned', body });
+  }
+
+  private tickSpawn(dtMs: number, ev: GameEvent[]): void {
+    const pending = this.rareFindPending;
+    const ctx = this.spawnContext();
     let body = this.spawner.tick(dtMs, this.bodies.length, ctx);
     if (pending && !body) {
       pending.remainingMs -= dtMs;
@@ -581,11 +593,10 @@ export class GameCore {
     }
     if (!body) return;
     if (pending) this.rareFindPending = null;
-    this.bodies.push({ spec: body, ageMs: 0 });
-    ev.push({ type: 'BodySpawned', body });
+    this.addBody(body, ev);
   }
 
-  private popBody(id: number, bySupernova: boolean, ev: GameEvent[]): void {
+  private popBody(id: number, ev: GameEvent[]): void {
     const index = this.bodies.findIndex((b) => b.spec.id === id);
     const body = this.bodies[index];
     if (!body) return;
@@ -609,7 +620,6 @@ export class GameCore {
       dust,
       charge,
       isNewCard,
-      bySupernova,
     });
 
     if (body.spec.pinned) {
@@ -626,15 +636,16 @@ export class GameCore {
     ev.push({ type: 'DustChanged', dust: p.dust, delta: dust + bonus });
     if (isNewCard) this.onNewCard(species, bonus, ev);
 
-    // тела, лопнутые волной сверхновой, заряд не набирают (spec «Сверхновая»): волна не заряжает следующую
-    if (!bySupernova) {
-      const charged = addCharge(p.charge, charge, config.supernova.chargeThreshold);
-      if (charged.charge !== p.charge) {
-        p.charge = charged.charge;
-        ev.push({ type: 'ChargeChanged', charge: p.charge });
-      }
-      if (charged.becameFull) ev.push({ type: 'ChargeFull' });
+    // награда «Новый вид» получена, когда её тело дало карточку (если вид успели открыть обычным телом,
+    // флаг остаётся и следующий спавн снова «новый вид»: купленное не теряется)
+    if (body.spec.forced === 'discovery' && isNewCard) p.discoveryPending = false;
+
+    const charged = addCharge(p.charge, charge, config.discovery.chargeThreshold);
+    if (charged.charge !== p.charge) {
+      p.charge = charged.charge;
+      ev.push({ type: 'ChargeChanged', charge: p.charge });
     }
+    if (charged.becameFull) ev.push({ type: 'ChargeFull' });
 
     const step = addJumpProgress(p.jumpProgress, config.jump.progressTarget);
     if (step.progress !== p.jumpProgress) {
@@ -680,7 +691,6 @@ export class GameCore {
   private beginJump(to: number, via: JumpVia, ev: GameEvent[]): void {
     const clearedIds = this.bodies.map((b) => b.spec.id);
     this.bodies = [];
-    this.wave = null;
     this.jumpOverlayOpen = false;
     this.firstBodyDue = false;
     this.tapHintActive = false;

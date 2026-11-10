@@ -2,14 +2,18 @@
 // недоступна — кнопка скрыта, мёртвых кнопок нет). Без Phaser.
 export interface RewardedStatus {
   readonly chargeFull: boolean;
+  /** В пуле есть неоткрытые виды (spec «Новый вид»: иначе кнопка скрыта, заряд остаётся). */
+  readonly discoveryAvailable: boolean;
+  /** Награда уже выдана и ждёт лопания своего тела. */
+  readonly discoveryPending: boolean;
   readonly doubleDust: { readonly active: boolean; readonly remainingMs: number };
 }
 
 export interface RewardedView {
-  /** Кнопка сверхновой и кольцо заряда видны только при доступном rewarded. */
-  readonly supernovaVisible: boolean;
-  /** Полный заряд: золотая кнопка, пульс, значок rewarded; тап запускает рекламу. */
-  readonly supernovaReady: boolean;
+  /** Кнопка «Новый вид» и кольцо заряда: rewarded доступен и в пуле есть неоткрытые виды. */
+  readonly discoveryVisible: boolean;
+  /** Полный заряд: золотое кольцо, пульс, значок и подпись rewarded; тап запускает рекламу. */
+  readonly discoveryReady: boolean;
   /** Кнопка «Реклама ×2»: эффект не активен и rewarded доступен. */
   readonly doubleOffer: boolean;
   /** Таблетка «×2 m:ss» активного эффекта (от рекламы не зависит). */
@@ -27,8 +31,8 @@ export function formatTimer(remainingMs: number): string {
 
 export function rewardedView(status: RewardedStatus, rewardedAvailable: boolean): RewardedView {
   return {
-    supernovaVisible: rewardedAvailable,
-    supernovaReady: rewardedAvailable && status.chargeFull,
+    discoveryVisible: rewardedAvailable && status.discoveryAvailable,
+    discoveryReady: rewardedAvailable && status.discoveryAvailable && status.chargeFull && !status.discoveryPending,
     doubleOffer: rewardedAvailable && !status.doubleDust.active,
     doubleActive: status.doubleDust.active,
     doubleTimer: formatTimer(status.doubleDust.remainingMs),

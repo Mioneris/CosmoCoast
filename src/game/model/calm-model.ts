@@ -1,7 +1,9 @@
 // Спокойные фразы (spec «Язык → Спокойные фразы», STYLE «Спокойная фраза», config.calm). Чистая модель:
 // когда показать фразу в полёте и какую. Время — игровое (двигает вызывающий, только пока идёт сцена игры).
 // Поводы в полёте: пауза в тапах idleSec или «шёпот» раз в whisperEverySec; между фразами не меньше
-// minGapSec; не до первой карточки; не во время тоста, прыжка и подсказок (blocked). Моменты остановки
+// minGapSec; не до первой карточки; не во время прыжка и подсказок (blocked). Тост задерживает фразу только
+// на время своего показа: ждём тот тост, что был на экране, когда фразе пришло время, очередь за ним — нет
+// (Ф10а, вариант A: в QA Tool очередь из 5–6 тостов «Открытие» отодвигала фразу на 10–12 с). Моменты остановки
 // (загрузка, пауза, прибытие) берут фразу из той же колоды; пауза и прибытие сбрасывают отсчёт промежутка,
 // загрузка — нет (Допущение Ф8).
 export interface CalmTiming {
@@ -53,14 +55,18 @@ export class CalmDeck {
 export interface CalmContext {
   /** В атласе есть хотя бы одна карточка. */
   readonly hasCard: boolean;
-  /** Сейчас не время: тост, гиперпрыжок, подсказка обучения. */
+  /** Сейчас не время: гиперпрыжок, подсказка обучения, другая фраза на экране. */
   readonly blocked: boolean;
+  /** Номер тоста, который сейчас на экране (у каждого показа свой); null — тостов нет. */
+  readonly toastId?: number | null;
 }
 
 export class CalmModel {
   private idleMs = 0;
   private sinceMs = 0;
   private shown = false;
+  /** Тост, которого ждёт уже созревшая фраза; null — не ждёт. */
+  private heldByToast: number | null = null;
 
   constructor(
     private readonly timing: CalmTiming,
@@ -81,7 +87,17 @@ export class CalmModel {
     const idle = this.idleMs >= this.timing.idleSec * 1000;
     const whisper = this.sinceMs >= this.timing.whisperEverySec * 1000;
     const gapOk = !this.shown || this.sinceMs >= this.timing.minGapSec * 1000;
-    if (!(idle || whisper) || !gapOk) return null;
+    if (!(idle || whisper) || !gapOk) {
+      this.heldByToast = null;
+      return null;
+    }
+    const toastId = ctx.toastId ?? null;
+    if (toastId !== null) {
+      // фразе пора, но на экране тост: ждём, пока уйдёт именно он; следующий в очереди уже не держит
+      this.heldByToast ??= toastId;
+      if (this.heldByToast === toastId) return null;
+    }
+    this.heldByToast = null;
     return this.take();
   }
 

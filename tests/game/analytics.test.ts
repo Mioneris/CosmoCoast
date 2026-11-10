@@ -34,7 +34,7 @@ describe('analyticsEvents', () => {
   it('rewarded_offered — только когда кнопки rewarded видны', () => {
     const events: GameEvent[] = [{ type: 'ChargeFull' }, { type: 'JumpReady', target: 2, sameSector: false, rareFindOffered: true }, { type: 'JumpReady', target: 2, sameSector: false, rareFindOffered: false }];
     expect(analyticsEvents(events, true)).toEqual([
-      { name: 'rewarded_offered', data: { kind: 'supernova' } },
+      { name: 'rewarded_offered', data: { kind: 'discovery' } },
       { name: 'rewarded_offered', data: { kind: 'rareFind' } },
     ]);
     expect(analyticsEvents(events, false)).toEqual([]);
@@ -55,11 +55,11 @@ describe('analyticsEvents', () => {
 describe('хвост Ф8: сдвиг высоты по размеру — из config.audio.sizeSemitones', () => {
   it('S, M, L берут сдвиг из данных, а не из кода', () => {
     for (const size of ['S', 'M', 'L'] as const) {
-      const [cue] = popCues({ kind: 'planet', tier: 'common', size, wave: null }, config.audio);
+      const [cue] = popCues({ kind: 'planet', tier: 'common', size }, config.audio);
       expect(cue?.semitones, size).toBe(config.audio.sizeSemitones[size]);
     }
     const custom = { ...config.audio, sizeSemitones: { S: 1, M: 0, L: -1 } };
-    expect(popCues({ kind: 'star', tier: 'common', size: 'S', wave: null }, custom)[0]?.semitones).toBe(1);
-    expect(popCues({ kind: 'star', tier: 'common', size: 'L', wave: null }, custom)[0]?.semitones).toBe(-1);
+    expect(popCues({ kind: 'star', tier: 'common', size: 'S' }, custom)[0]?.semitones).toBe(1);
+    expect(popCues({ kind: 'star', tier: 'common', size: 'L' }, custom)[0]?.semitones).toBe(-1);
   });
 });

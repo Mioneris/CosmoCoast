@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { config, musicFile, species, themesFile } from '../src/data';
 import type { InterstitialPlacement, Kind, SizeClass, Tier } from '../src/data/types';
+import en from '../locales/en.json';
+import ru from '../locales/ru.json';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const repoFile = (...parts: string[]): boolean => existsSync(resolve(ROOT, ...parts));
@@ -185,6 +187,21 @@ describe('config.json: онбординг, цели, реклама, ввод, �
     expect(minSector).toBeLessThanOrEqual(config.release.sectors);
     expect(minCards).toBeGreaterThan(0);
     expect(minCards).toBeLessThanOrEqual(count(species, (s) => s.sector <= minSector));
+  });
+
+  it('Ф10а: discovery, ads.waitMs, analytics.maxEventsPerMinute, release.maxArchiveBytes заданы; supernova и её подписи нет', () => {
+    expect(isPositiveInt(config.discovery.chargeThreshold)).toBe(true);
+    expect(config.discovery.lifeFactor).toBeGreaterThanOrEqual(1);
+    expect(isPositiveInt(config.ads.waitMs.start)).toBe(true);
+    expect(isPositiveInt(config.ads.waitMs.load)).toBe(true);
+    expect(config.ads.waitMs.load).toBeGreaterThan(config.ads.waitMs.start);
+    expect(isPositiveInt(config.analytics.maxEventsPerMinute)).toBe(true);
+    expect(isPositiveInt(config.release.maxArchiveBytes)).toBe(true);
+    expect('supernova' in config).toBe(false);
+    for (const locale of [en, ru] as Record<string, string>[]) {
+      expect(locale['ui.rewarded.discovery']).toBeTruthy();
+      expect('ui.rewarded.supernova' in locale).toBe(false);
+    }
   });
 
   it('ads.interstitialPlacements ⊆ {jump, atlasClose, themesClose}, requireFirstJump ⊆ placements', () => {

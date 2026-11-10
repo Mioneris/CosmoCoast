@@ -7,8 +7,8 @@ import type { BodySpec } from './spawn/body-spec';
 
 export type JumpVia = 'bar' | 'purchase';
 export type UnlockVia = 'dust' | 'rewarded';
-export type RewardKind = 'supernova' | 'doubleDust' | 'rareFind' | 'theme' | 'track';
-export type SaveReason = 'card' | 'purchase' | 'theme' | 'track' | 'atlasClose' | 'themesClose' | 'jump';
+export type RewardKind = 'discovery' | 'doubleDust' | 'rareFind' | 'theme' | 'track';
+export type SaveReason = 'card' | 'purchase' | 'theme' | 'track' | 'atlasClose' | 'themesClose' | 'jump' | 'discovery';
 
 export type GameEvent =
   | { readonly type: 'BodySpawned'; readonly body: BodySpec }
@@ -25,7 +25,6 @@ export type GameEvent =
       readonly dust: number;
       readonly charge: number;
       readonly isNewCard: boolean;
-      readonly bySupernova: boolean;
     }
   | { readonly type: 'CardUnlocked'; readonly speciesId: string; readonly tier: Tier; readonly bonus: number; readonly atlas: Counter }
   | { readonly type: 'SectorCompleted'; readonly sector: number }
@@ -52,8 +51,8 @@ export type GameEvent =
   | { readonly type: 'ThemeChanged'; readonly id: string }
   | { readonly type: 'TrackUnlocked'; readonly id: string; readonly via: UnlockVia }
   | { readonly type: 'TrackChanged'; readonly id: string }
-  | { readonly type: 'SupernovaWave'; readonly ids: readonly number[]; readonly intervalMs: number }
-  | { readonly type: 'SupernovaWaveEnded' }
+  /** Награда «Новый вид» выдана: следующее тело — неоткрытый вид (BodySpawned с forced 'discovery'). */
+  | { readonly type: 'DiscoveryArmed' }
   | { readonly type: 'DoubleDustChanged'; readonly active: boolean; readonly remainingMs: number }
   | { readonly type: 'HintShown'; readonly hint: HintId }
   | { readonly type: 'HintDismissed'; readonly hint: HintId }

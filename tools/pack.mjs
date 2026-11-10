@@ -3,10 +3,12 @@
 // Имя архива: cosmo-coast-<версия>-<короткий хэш>.zip (docs/playgama.md, §8). Печатает размер в байтах.
 // Ф9: playgama-bridge-config.json рядом с index.html (валидный JSON) и playgama-bridge.js без правок
 // (побайтное совпадение с node_modules/@playgama/bridge — иначе check-urls считает его адреса нарушением).
+// Ф10а: архив больше config.json → release.maxArchiveBytes — ошибка (один архив для всех площадок ≤ 30 МБ).
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, relative, resolve, sep } from 'node:path';
 import { zipSync } from 'fflate';
+import { archiveLimitError, readArchiveLimit } from './archive-limit.mjs';
 import { BRIDGE_FILE, listFiles, scanUrls } from './check-urls.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -92,7 +94,11 @@ function main() {
   writeFileSync(archivePath, zip);
 
   if (isDirty()) console.warn('pack: внимание — в рабочей копии есть незакоммиченные изменения, хэш в имени их не отражает');
-  console.log(`pack: ${relative(ROOT, archivePath)} — файлов ${paths.length}, ${statSync(archivePath).size} байт`);
+  const bytes = statSync(archivePath).size;
+  const limit = readArchiveLimit(resolve(ROOT, 'config.json'));
+  console.log(`pack: ${relative(ROOT, archivePath)} — файлов ${paths.length}, ${bytes} байт (лимит ${limit})`);
+  const tooBig = archiveLimitError(bytes, limit);
+  if (tooBig) fail(tooBig);
 }
 
 main();

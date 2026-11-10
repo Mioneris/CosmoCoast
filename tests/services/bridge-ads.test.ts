@@ -3,11 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../../src/data';
 import { AdsJournal } from '../../src/services/playgama/ads-journal';
-import { AD_WAIT_MS, BridgeAds } from '../../src/services/playgama/bridge-ads';
+import { BridgeAds } from '../../src/services/playgama/bridge-ads';
 import type { AdResult } from '../../src/services/ports';
 import { FakeBridge, FakeTimers } from './fake-bridge';
 
 const LATE = config.ads.lateRewardMs;
+const AD_WAIT_MS = config.ads.waitMs;
 
 interface Rig {
   bridge: FakeBridge;
@@ -21,7 +22,7 @@ function rig(): Rig {
   const timers = new FakeTimers();
   const lines: string[] = [];
   const journal = new AdsJournal(() => 0, (line) => lines.push(line));
-  const ads = new BridgeAds(bridge.advertisement, bridge.EVENT_NAME, { lateRewardMs: LATE, journal, startTimer: timers.start });
+  const ads = new BridgeAds(bridge.advertisement, bridge.EVENT_NAME, { lateRewardMs: LATE, waitMs: AD_WAIT_MS, journal, startTimer: timers.start });
   return { bridge, timers, ads, lines };
 }
 

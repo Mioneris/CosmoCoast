@@ -45,7 +45,8 @@ export const HUD_LAYOUT = {
   /** «×2»: x 340..516, y 162..218 (STYLE, «UI»). */
   double: { cx: 428, cy: 190, width: 176, height: 56, badgePx: 28, padding: 14, fontSize: FONT_SIZE.S },
   atlas: { cx: 100, cy: 850, size: 112, radius: 28, iconPx: 48, fontSize: FONT_SIZE.S },
-  supernova: { cx: ZONE.centerX, cy: 850, size: 150, ringPx: 12, discPx: 120, iconPx: 56 },
+  /** «Новый вид»: круг заряда с иконкой question; подпись rewarded под кругом при полном заряде. */
+  discovery: { cx: ZONE.centerX, cy: 850, size: 150, ringPx: 12, discPx: 120, iconPx: 56, labelDy: 90, labelFontSize: FONT_SIZE.S },
   themes: { cx: 440, cy: 850, size: 112, radius: 28, iconPx: 52 },
   /** Индикатор-точка: круг 22 + обводка 4 в правом верхнем углу кнопки. */
   dot: { size: 22, strokePx: 4 },
@@ -78,13 +79,13 @@ export const PAUSE_LAYOUT = {
 } as const;
 
 /** Коробки интерактивных кнопок HUD (без чипа сектора: он не интерактивный). */
-export function hudButtonBoxes(): Readonly<Record<'pause' | 'sound' | 'atlas' | 'supernova' | 'themes' | 'jumpBar' | 'double', Box>> {
+export function hudButtonBoxes(): Readonly<Record<'pause' | 'sound' | 'atlas' | 'discovery' | 'themes' | 'jumpBar' | 'double', Box>> {
   const h = HUD_LAYOUT;
   return {
     pause: centered(h.pause.cx, h.pause.cy, h.pause.size, h.pause.size),
     sound: centered(h.sound.cx, h.sound.cy, h.sound.size, h.sound.size),
     atlas: centered(h.atlas.cx, h.atlas.cy, h.atlas.size, h.atlas.size),
-    supernova: centered(h.supernova.cx, h.supernova.cy, h.supernova.size, h.supernova.size),
+    discovery: centered(h.discovery.cx, h.discovery.cy, h.discovery.size, h.discovery.size),
     themes: centered(h.themes.cx, h.themes.cy, h.themes.size, h.themes.size),
     jumpBar: centered(h.jumpBar.cx, h.jumpBar.cy, h.jumpBar.width, h.jumpBar.hitHeight),
     double: centered(h.double.cx, h.double.cy, h.double.width, h.double.height),

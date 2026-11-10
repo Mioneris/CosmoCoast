@@ -30,6 +30,7 @@ export function newProgress(data: GameData): Progress {
     theme,
     music: normalizeMusic(undefined, data.tracks),
     flags: { ...NO_FLAGS },
+    discoveryPending: false,
   };
 }
 
@@ -48,6 +49,7 @@ export function toSave(p: Progress, schemaVersion: number): SaveV1 {
     theme: p.theme,
     music: { owned: [...p.music.owned], current: p.music.current },
     flags: { ...p.flags },
+    ...(p.discoveryPending ? { discoveryPending: true } : {}),
   };
 }
 
@@ -94,7 +96,7 @@ export function parseSave(raw: unknown, data: GameData, catalog: Catalog): Progr
   const theme = typeof raw.theme === 'string' && themes.includes(raw.theme) ? raw.theme : (themes[0] ?? newProgress(data).theme);
   return {
     dust: nonNegInt(raw.dust, 0),
-    charge: Math.min(config.supernova.chargeThreshold, nonNegInt(raw.charge, 0)),
+    charge: Math.min(config.discovery.chargeThreshold, nonNegInt(raw.charge, 0)),
     sound: typeof raw.sound === 'boolean' ? raw.sound : true,
     species: parseSpecies(raw.species, catalog),
     sectors,
@@ -104,6 +106,7 @@ export function parseSave(raw: unknown, data: GameData, catalog: Catalog): Progr
     theme,
     music: normalizeMusic(isRecord(raw.music) ? raw.music : undefined, data.tracks),
     flags: parseFlags(raw.flags),
+    discoveryPending: raw.discoveryPending === true,
   };
 }
 

@@ -14,6 +14,8 @@ import { PRIORITY, type TextureStore } from '../textures/texture-store';
 
 const BOX_UNITS = 100;
 const DEG = Math.PI / 180;
+/** Phaser.BlendModes.ADD (модуль импортирует только типы Phaser). */
+const BLEND_ADD = 1;
 /** Порядок по z: depth = bodies + z × шаг, спутники ±половина шага. */
 const Z_DEPTH_STEP = 10;
 
@@ -29,6 +31,8 @@ interface BodyView {
   readonly species: Species;
   readonly image: Phaser.GameObjects.Image;
   readonly moons: Moon[];
+  /** Кольцо-подсветка тела награды («Редкая находка», «Новый вид»); у обычных тел null. */
+  readonly ring: Phaser.GameObjects.Image | null;
   readonly textureKey: string;
   /** Текстура вида ещё не собрана (ленивая сборка): тело скрыто, пока store её не отдаст. */
   textured: boolean;
@@ -71,7 +75,14 @@ export class BodyLayer {
         phase,
       };
     });
-    this.views.set(spec.id, { spec, species, image, moons, textureKey: request.key, textured, ageMs: 0, exitMs: null });
+    const rewarded = spec.forced === 'rareFind' || spec.forced === 'discovery';
+    const ring = rewarded ? this.scene.add.image(spec.end.x, spec.end.y, TEX.ringShock).setTint(hexToInt(BODY_LOOK.highlight.color)).setBlendMode(BLEND_ADD).setVisible(false) : null;
+    this.views.set(spec.id, { spec, species, image, moons, ring, textureKey: request.key, textured, ageMs: 0, exitMs: null });
+  }
+
+  /** Id тел с видимым кольцом-подсветкой (для e2e). */
+  highlighted(): number[] {
+    return [...this.views.values()].filter((v) => v.ring?.visible).map((v) => v.spec.id);
   }
 
   /** Тело лопнуто: scale ×1.25 и fade за 90 мс, затем удаление. Возвращает цвет тела для FX. */
@@ -82,6 +93,7 @@ export class BodyLayer {
     const palette = view.species.palettes[view.spec.paletteIndex] ?? view.species.palettes[0];
     const { image } = view;
     for (const m of view.moons) m.image.destroy();
+    view.ring?.destroy();
     this.scene.tweens.add({
       targets: image,
       scaleX: image.scaleX * FX.bodyPop.scale,
@@ -143,6 +155,17 @@ export class BodyLayer {
     } else {
       image.setRotation(spec.rotationDegPerSec * DEG * (view.ageMs / 1000));
     }
+    if (view.ring) {
+      const h = BODY_LOOK.highlight;
+      const k = 0.5 - 0.5 * Math.cos((2 * Math.PI * view.ageMs) / h.periodMs);
+      const side = frame.boxSidePx * (h.scale.min + (h.scale.max - h.scale.min) * k);
+      view.ring
+        .setVisible(true)
+        .setPosition(frame.x, frame.y)
+        .setDisplaySize(side, side)
+        .setAlpha((h.alpha.max - (h.alpha.max - h.alpha.min) * k) * fade)
+        .setDepth(depth - 0.75);
+    }
     const unit = frame.boxSidePx / BOX_UNITS;
     // спрайт луны больше диска: в moon.svg диск занимает MOON_DISC_UNITS из 100
     const moonSide = (BODY_LOOK.moon.radius * 2 * unit * BOX_UNITS) / (MOON_DISC_UNITS * 2);
@@ -161,6 +184,7 @@ export class BodyLayer {
     const view = this.views.get(id);
     if (!view) return;
     view.image.destroy();
+    view.ring?.destroy();
     for (const m of view.moons) m.image.destroy();
     this.views.delete(id);
   }

@@ -26,6 +26,8 @@ export interface Progress {
   theme: string;
   music: MusicState;
   flags: SaveFlags;
+  /** Награда «Новый вид» выдана, тело ещё не лопнуто (spec «Новый вид»). */
+  discoveryPending: boolean;
 }
 
 export const NO_FLAGS: SaveFlags = { tapHint: false, atlasHint: false, jumpHint: false, atlasDone: false, firstJump: false };

@@ -6,7 +6,11 @@
 //   - сектор покупается сразу, как хватает пыли (атлас открыть → купить → закрыть → прыжок без оверлея);
 //     темы (по возрастанию цены), затем треки — только после последнего выпущенного сектора;
 //   - оверлей прыжка принимается сразу, гиперпрыжок jump.hyperjumpSec входит во время;
-//   - реклама (rewarded, interstitial) не используется: критерий 10 минут должен выполняться без неё.
+//   - реклама (interstitial, ×2, «Редкая находка», темы и треки) не используется: критерий 10 минут должен
+//     выполняться без неё;
+//   - «Новый вид» (опция discovery, Ф10а): игрок жмёт кнопку при каждом полном заряде, как только она готова;
+//     просмотр рекламы модельного времени не занимает (игра на это время стоит); тело награды подсвечено,
+//     поэтому игрок тапает его всегда, а не с долей tapShare (Допущение Ф10а). Без опции — прогон без рекламы.
 import type { GameEvent } from '../../src/core/events';
 import { GameCore } from '../../src/core/game-core';
 import type { GameData } from '../../src/core/game-data';
@@ -23,6 +27,8 @@ export interface SimOptions {
   readonly data: GameData;
   readonly seed: number;
   readonly minutes: number;
+  /** Жать «Новый вид» на каждом полном заряде (rewarded); по умолчанию нет. */
+  readonly discovery?: boolean;
 }
 
 export interface SimResult {
@@ -33,10 +39,12 @@ export interface SimResult {
   readonly allPaidThemesMinute: number | null;
   /** Состояние на минуте balanceTargets.firstTenMinutes.minutes. */
   readonly checkpoint: { readonly minute: number; readonly cards: number; readonly maxSector: number };
+  /** Сколько раз выдана награда «Новый вид» и сколько её тел дали карточку. */
+  readonly discovery: { readonly granted: number; readonly cards: number };
   readonly final: { readonly cards: number; readonly maxSector: number; readonly dust: number; readonly spawned: number; readonly popped: number };
 }
 
-export function simulate({ data, seed, minutes }: SimOptions): SimResult {
+export function simulate({ data, seed, minutes, discovery = false }: SimOptions): SimResult {
   const core = new GameCore({ data, rng: createSeededRng(seed) });
   const player = createSeededRng((seed ^ PLAYER_SEED_SALT) >>> 0);
   const { config } = data;
@@ -54,6 +62,9 @@ export function simulate({ data, seed, minutes }: SimOptions): SimResult {
   let popped = 0;
   let nowMs = 0;
   let jumpReady = false;
+  let discoveryGranted = 0;
+  let discoveryCards = 0;
+  const discoveryBodies = new Set<number>();
   const minute = (): number => nowMs / 60_000;
 
   const handle = (events: readonly GameEvent[]): void => {
@@ -62,6 +73,10 @@ export function simulate({ data, seed, minutes }: SimOptions): SimResult {
         case 'BodySpawned':
           spawned += 1;
           if (e.body.pinned) plans.set(e.body.id, 0);
+          else if (e.body.forced === 'discovery') {
+            discoveryBodies.add(e.body.id);
+            plans.set(e.body.id, uniform(player, TAP_U.min, TAP_U.max));
+          }
           else if (player.next() < config.sim.tapShare) plans.set(e.body.id, uniform(player, TAP_U.min, TAP_U.max));
           break;
         case 'BodyExpired':
@@ -69,6 +84,7 @@ export function simulate({ data, seed, minutes }: SimOptions): SimResult {
           break;
         case 'BodyPopped':
           popped += 1;
+          if (discoveryBodies.delete(e.id) && e.isNewCard) discoveryCards += 1;
           plans.delete(e.id);
           break;
         case 'JumpStarted':
@@ -76,6 +92,9 @@ export function simulate({ data, seed, minutes }: SimOptions): SimResult {
           break;
         case 'JumpReady':
           jumpReady = true;
+          break;
+        case 'DiscoveryArmed':
+          discoveryGranted += 1;
           break;
         case 'SectorBought':
           sectorMinute[e.sector] = minute();
@@ -134,10 +153,18 @@ export function simulate({ data, seed, minutes }: SimOptions): SimResult {
     if (track && status.dust >= track.price) handle(core.buyTrack(track.id));
   };
 
+  /** «Новый вид»: кнопка готова (полный заряд, есть неоткрытые, прошлая награда получена) — жмём. */
+  const pressDiscovery = (): void => {
+    const status = core.status();
+    if (!status.chargeFull || !status.discoveryAvailable || status.discoveryPending || status.hyperjumping) return;
+    handle(core.grantRewarded({ kind: 'discovery' }));
+  };
+
   while (nowMs < totalMs) {
     handle(core.tick(STEP_MS));
     nowMs += STEP_MS;
     tapReadyBodies();
+    if (discovery) pressDiscovery();
     shop();
     if (checkpoint === null && minute() >= checkpointMinute) {
       const s = core.status();
@@ -152,6 +179,7 @@ export function simulate({ data, seed, minutes }: SimOptions): SimResult {
     allCardsMinute,
     allPaidThemesMinute,
     checkpoint: checkpoint ?? { minute: checkpointMinute, cards: s.cards, maxSector: s.maxSector },
+    discovery: { granted: discoveryGranted, cards: discoveryCards },
     final: { cards: s.cards, maxSector: s.maxSector, dust: s.dust, spawned, popped },
   };
 }

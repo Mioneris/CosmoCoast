@@ -4,7 +4,7 @@ import type { GameEvent } from '../../src/core/events';
 import { config } from '../../src/data';
 import type { Kind } from '../../src/data/types';
 import { AudioDirector } from '../../src/game/audio-map/audio-director';
-import { MAX_SHIFT_SEMITONES, ToneGate, eventSlot, popCues, waveSemitones } from '../../src/game/audio-map/audio-map';
+import { MAX_SHIFT_SEMITONES, ToneGate, eventSlot, popCues } from '../../src/game/audio-map/audio-map';
 import type { PlayOptions, SoundSlot } from '../../src/services/ports';
 import { SilentAudio } from '../../src/services/stub/audio-stub';
 
@@ -25,8 +25,8 @@ class RecordingAudio extends SilentAudio {
 }
 
 const spawned = (id: number, kind: Kind, size: 'S' | 'M' | 'L' = 'M'): GameEvent => ({ type: 'BodySpawned', body: { id, kind, size } } as unknown as GameEvent);
-const popped = (id: number, tier: 'common' | 'rare' | 'legend' = 'common', bySupernova = false): GameEvent =>
-  ({ type: 'BodyPopped', id, speciesId: 'x', tier, x: 0, y: 0, dust: 1, charge: 1, isNewCard: false, bySupernova }) as GameEvent;
+const popped = (id: number, tier: 'common' | 'rare' | 'legend' = 'common'): GameEvent =>
+  ({ type: 'BodyPopped', id, speciesId: 'x', tier, x: 0, y: 0, dust: 1, charge: 1, isNewCard: false }) as GameEvent;
 
 function director(): { d: AudioDirector; rec: RecordingAudio; clock: { now: number } } {
   const rec = new RecordingAudio();
@@ -38,12 +38,12 @@ describe('popCues', () => {
   it('у каждого типа тела свой слот pop-<тип>', () => {
     const kinds: Kind[] = ['comet', 'star', 'planet', 'asteroid', 'meteor', 'junk', 'anomaly'];
     for (const kind of kinds) {
-      expect(popCues({ kind, tier: 'common', size: 'M', wave: null }, audio)).toEqual([{ slot: `pop-${kind}`, semitones: 0, delayMs: 0 }]);
+      expect(popCues({ kind, tier: 'common', size: 'M' }, audio)).toEqual([{ slot: `pop-${kind}`, semitones: 0, delayMs: 0 }]);
     }
   });
 
   it('размер сдвигает тон на ступень: S выше, L ниже, не больше ±2 полутонов', () => {
-    const shift = (size: 'S' | 'M' | 'L'): number => popCues({ kind: 'star', tier: 'common', size, wave: null }, audio)[0]?.semitones ?? NaN;
+    const shift = (size: 'S' | 'M' | 'L'): number => popCues({ kind: 'star', tier: 'common', size }, audio)[0]?.semitones ?? NaN;
     expect(shift('S')).toBeGreaterThan(0);
     expect(shift('M')).toBe(0);
     expect(shift('L')).toBeLessThan(0);
@@ -51,13 +51,13 @@ describe('popCues', () => {
   });
 
   it('★: тон типа + pop-rare + искра pop-rare-spark с задержкой audio.sparkDelayMs.rare', () => {
-    const cues = popCues({ kind: 'planet', tier: 'rare', size: 'M', wave: null }, audio);
+    const cues = popCues({ kind: 'planet', tier: 'rare', size: 'M' }, audio);
     expect(cues.map((c) => c.slot)).toEqual(['pop-planet', 'pop-rare', 'pop-rare-spark']);
     expect(cues.map((c) => c.delayMs)).toEqual([0, 0, audio.sparkDelayMs.rare]);
   });
 
   it('★★: арпеджио из четырёх нот pop-rare (audio.legendArp) + pop-legend-spark с задержкой sparkDelayMs.legend', () => {
-    const cues = popCues({ kind: 'ship', tier: 'legend', size: 'L', wave: null }, audio);
+    const cues = popCues({ kind: 'ship', tier: 'legend', size: 'L' }, audio);
     const notes = cues.filter((c) => c.slot === audio.legendArp.slot);
     expect(notes).toHaveLength(4);
     expect(notes.map((c) => c.semitones)).toEqual(audio.legendArp.semitones);
@@ -69,22 +69,11 @@ describe('popCues', () => {
   it('кроме арпеджио, ни один сдвиг не выходит за ±2 полутона', () => {
     for (const tier of ['common', 'rare'] as const) {
       for (const size of ['S', 'M', 'L'] as const) {
-        for (let i = 0; i < 7; i++) {
-          for (const wave of [null, { index: i, count: 7 }]) {
-            for (const cue of popCues({ kind: 'comet', tier, size, wave }, audio)) expect(Math.abs(cue.semitones)).toBeLessThanOrEqual(MAX_SHIFT_SEMITONES);
-          }
-        }
+        for (const cue of popCues({ kind: 'comet', tier, size }, audio)) expect(Math.abs(cue.semitones)).toBeLessThanOrEqual(MAX_SHIFT_SEMITONES);
       }
     }
   });
 
-  it('волна сверхновой: тоны идут вверх от −2 до +2', () => {
-    const steps = Array.from({ length: 7 }, (_, i) => waveSemitones(i, 7));
-    expect(steps[0]).toBe(-MAX_SHIFT_SEMITONES);
-    expect(steps.at(-1)).toBe(MAX_SHIFT_SEMITONES);
-    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThanOrEqual(steps[i - 1] as number);
-    expect(waveSemitones(0, 1)).toBe(0);
-  });
 });
 
 describe('eventSlot', () => {
@@ -121,22 +110,6 @@ describe('AudioDirector', () => {
     expect(rec.plays.map((p) => p.slot)).toEqual(['pop-star', 'pop-planet']);
   });
 
-  it('волна сверхновой: тон на каждое тело с шагом ядра (40 мс), без паузы 60 мс, высота растёт', () => {
-    const { d, rec, clock } = director();
-    const ids = [1, 2, 3, 4, 5, 6, 7];
-    d.handle(ids.map((id) => spawned(id, 'asteroid')));
-    d.handle([{ type: 'SupernovaWave', ids, intervalMs: config.supernova.popIntervalMs }]);
-    for (const id of ids) {
-      d.handle([popped(id, 'common', true)]);
-      clock.now += config.supernova.popIntervalMs;
-    }
-    d.handle([{ type: 'SupernovaWaveEnded' }]);
-    expect(config.supernova.popIntervalMs).toBeLessThan(config.audio.minToneGapMs);
-    expect(rec.plays).toHaveLength(ids.length);
-    const shifts = rec.plays.map((p) => p.semitones);
-    expect(shifts[0]).toBe(-MAX_SHIFT_SEMITONES);
-    expect(shifts.at(-1)).toBe(MAX_SHIFT_SEMITONES);
-  });
 
   it('кнопка звука, смена трека, тап по кнопке, покупка и гиперпрыжок', () => {
     const { d, rec } = director();

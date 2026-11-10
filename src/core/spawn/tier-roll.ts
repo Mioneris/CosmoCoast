@@ -41,6 +41,26 @@ export function rollTier(
   return { tier: 'common', byPity: false };
 }
 
+/** Какие тиры есть среди неоткрытых видов пула («Новый вид»). */
+export interface DiscoveryTiers {
+  readonly common: boolean;
+  readonly rare: boolean;
+  readonly legend: boolean;
+}
+
+/**
+ * Тир тела «Нового вида» (spec «Новый вид»): обычные броски (★★, затем ★, иначе обычный) только среди
+ * тиров, где остались неоткрытые виды; тир без неоткрытых пропускается. Pity не участвует.
+ * null — неоткрытых нет ни в одном тире.
+ */
+export function rollDiscoveryTier(rng: Rng, has: DiscoveryTiers, spawn: Config['spawn']): Tier | null {
+  if (has.legend && chance(rng, spawn.legendChance)) return 'legend';
+  if (has.rare && chance(rng, spawn.rareChance)) return 'rare';
+  if (has.common) return 'common';
+  if (has.rare) return 'rare';
+  return has.legend ? 'legend' : null;
+}
+
 /** Счётчики после спавна тира `tier` (п. 5: ★ сбрасывает счётчик ★, ★★ — счётчик ★★). */
 export function advancePity(pity: PityCounters, tier: Tier, available: TierAvailability): void {
   if (tier === 'rare') pity.sinceRare = 0;

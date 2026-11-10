@@ -93,6 +93,40 @@ export function formatRun(title: string, results: readonly SimResult[], config: 
   return lines.join('\n');
 }
 
+/**
+ * «Новый вид» против прогона без рекламы (Ф10а): критерий 10 минут, сектор 5 и полный атлас — медиана и худший.
+ */
+export function formatDiscoveryComparison(withDiscovery: readonly SimResult[], without: readonly SimResult[], config: Config, minutes: number): string {
+  const target = config.balanceTargets.firstTenMinutes;
+  const lastSector = Math.min(config.release.sectors, config.sectors.length);
+  const row = (label: string, value: (r: SimResult) => number, higherIsWorse: boolean, fmt: (v: number) => string): string => {
+    const a = stat(withDiscovery, value, higherIsWorse);
+    const b = stat(without, value, higherIsWorse);
+    return `| ${label} | ${fmt(a.median)} | ${fmt(a.worst)} (#${a.worstSeed}) | ${fmt(b.median)} | ${fmt(b.worst)} (#${b.worstSeed}) |`;
+  };
+  const min = (v: number): string => fmtMin(v, minutes);
+  const int = (v: number): string => String(v);
+  const criterion = (results: readonly SimResult[]): string => {
+    const c = tenMinuteCriterion(results, config);
+    return `${c.passedMedian ? 'выполнен' : 'нет'} на медиане, не проходят сидов: ${c.failedSeeds.length} из ${results.length}`;
+  };
+  const granted = stat(withDiscovery, (r) => r.discovery.granted, false);
+  const cards = stat(withDiscovery, (r) => r.discovery.cards, false);
+  return [
+    '## «Новый вид»: награда на каждом полном заряде против прогона без рекламы',
+    '',
+    '| Показатель | с «Новым видом»: медиана | худший (сид) | без рекламы: медиана | худший (сид) |',
+    '|---|---|---|---|---|',
+    row(`Карточек на ${target.minutes}-й минуте`, (r) => r.checkpoint.cards, false, int),
+    row(`Макс. сектор на ${target.minutes}-й минуте`, (r) => r.checkpoint.maxSector, false, int),
+    row(`Сектор ${lastSector}, мин`, (r) => asNumber(r.sectorMinute[lastSector] ?? null), true, min),
+    row('Полный атлас, мин', (r) => asNumber(r.allCardsMinute), true, min),
+    '',
+    `Критерий ${target.minutes} минут (сектор ≥ ${target.minSector}, карточек ≥ ${target.minCards}): с «Новым видом» — ${criterion(withDiscovery)}; без рекламы — ${criterion(without)}.`,
+    `Наград «Новый вид» за прогон: медиана ${granted.median}, минимум ${granted.worst} (#${granted.worstSeed}); из них дали карточку: медиана ${cards.median}.`,
+  ].join('\n');
+}
+
 export function formatTempoContribution(withTempo: readonly SimResult[], flat: readonly SimResult[]): string {
   const lines = ['## Вклад sectorTempo (медиана с темпом против медианы с единицами)', '', '| Этап | с темпом | без темпа | разница |', '|---|---|---|---|'];
   for (const row of SPEC_MINUTES) {

@@ -15,7 +15,7 @@ function model(seed = 1, timing = C): CalmModel {
 }
 
 /** Двигает время шагами по 100 мс; tapEveryMs — игрок тапает с этим шагом. Возвращает моменты показа, с. */
-function run(m: CalmModel, seconds: number, opts: { tapEveryMs?: number; ctx?: (tMs: number) => { hasCard: boolean; blocked: boolean } } = {}): number[] {
+function run(m: CalmModel, seconds: number, opts: { tapEveryMs?: number; ctx?: (tMs: number) => { hasCard: boolean; blocked: boolean; toastId?: number | null } } = {}): number[] {
   const shown: number[] = [];
   for (let tMs = 100; tMs <= seconds * SEC; tMs += 100) {
     if (opts.tapEveryMs && tMs % opts.tapEveryMs === 0) m.noteTap();
@@ -47,9 +47,32 @@ describe('CalmModel', () => {
     expect(shown[0]).toBe(30);
   });
 
-  it('не во время тоста, прыжка и подсказки: фраза ждёт, пока блокировка снимется', () => {
+  it('не во время прыжка и подсказки: фраза ждёт, пока блокировка снимется', () => {
     const shown = run(model(), 20, { ctx: (tMs) => ({ hasCard: true, blocked: tMs < 12 * SEC }) });
     expect(shown).toEqual([12]);
+  });
+
+  it('тост держит фразу только на время своего показа: очередь тостов её не отодвигает (Ф10а)', () => {
+    const TOAST_MS = 2000;
+    // 6 тостов подряд по 2 с с нулевой секунды: фразе пора на idleSec, она ждёт только тост, который на экране
+    const toasts = (tMs: number) => ({ ...free, toastId: tMs < 6 * TOAST_MS ? Math.floor((tMs - 1) / TOAST_MS) + 1 : null });
+    const shown = run(model(), 20, { ctx: toasts });
+    const idleMs = C.idleSec * SEC;
+    const endOfToastAtIdle = (Math.floor((idleMs - 1) / TOAST_MS) + 1) * TOAST_MS;
+    expect(shown[0]).toBeCloseTo((endOfToastAtIdle + 100) / SEC, 5);
+    expect((shown[0] as number) - C.idleSec).toBeLessThanOrEqual(TOAST_MS / SEC + 0.1);
+  });
+
+  it('тоста нет к моменту idleSec — фраза сразу; тап во время ожидания тоста сбрасывает отсчёт', () => {
+    const early = (tMs: number) => ({ ...free, toastId: tMs <= 2000 ? 1 : null });
+    expect(run(model(), C.idleSec + 1, { ctx: early })).toEqual([C.idleSec]);
+    const m = model();
+    const long = { ...free, toastId: 7 };
+    for (let t = 0; t < C.idleSec * SEC + 500; t += 100) expect(m.tick(100, long)).toBeNull();
+    m.noteTap();
+    // тост ушёл, но игрок только что тапнул: фразы нет до нового idleSec
+    expect(m.tick(100, free)).toBeNull();
+    expect(run(m, C.idleSec)).toEqual([C.idleSec - 0.1]);
   });
 
   it('момент остановки (пауза, прибытие) показывает фразу всегда и сбрасывает отсчёт промежутка', () => {

@@ -145,7 +145,7 @@ export interface Config {
     readonly tierMultiplier: Readonly<Record<Tier, number>>;
     readonly newCardBonus: number;
   };
-  readonly supernova: { readonly chargeThreshold: number; readonly popIntervalMs: number };
+  readonly discovery: { readonly chargeThreshold: number; readonly lifeFactor: number };
   readonly doubleDust: { readonly multiplier: number; readonly durationSec: number };
   readonly jump: {
     readonly progressTarget: number;
@@ -160,6 +160,8 @@ export interface Config {
     readonly interstitialPlacements: readonly InterstitialPlacement[];
     readonly requireFirstJump: readonly InterstitialPlacement[];
     readonly lateRewardMs: number;
+    /** Ожидание ответа Bridge: до первого события и от loading до открытия, мс. */
+    readonly waitMs: { readonly start: number; readonly load: number };
   };
   readonly input: { readonly guardMs: number };
   readonly render: { readonly maxDevicePixelRatio: number };
@@ -187,9 +189,9 @@ export interface Config {
     readonly sfxGain: number;
   };
   readonly music: { readonly priceLadder: readonly number[]; readonly adUnlockMaxPrice: number };
-  readonly release: { readonly sectors: number };
+  readonly release: { readonly sectors: number; readonly maxArchiveBytes: number };
   readonly save: { readonly schemaVersion: number; readonly autosaveSec: number };
-  readonly analytics: { readonly performanceSampleSec: number };
+  readonly analytics: { readonly performanceSampleSec: number; readonly maxEventsPerMinute: number };
   readonly sim: { readonly tapShare: number; readonly seeds: number; readonly minutes: number };
   readonly calm: {
     readonly count: number;

@@ -210,7 +210,7 @@ describe('раскладка HUD (STYLE «UI»)', () => {
     expect(HUD_LAYOUT.jumpBar).toMatchObject({ cy: 124, width: 340, height: 14 });
     const chip = HUD_LAYOUT.sectorChip;
     expect([chip.x, chip.x + chip.width, chip.y, chip.y + chip.height]).toEqual([24, 176, 146, 182]);
-    expect([HUD_LAYOUT.atlas.cx, HUD_LAYOUT.supernova.cx, HUD_LAYOUT.themes.cx]).toEqual([100, 270, 440]);
+    expect([HUD_LAYOUT.atlas.cx, HUD_LAYOUT.discovery.cx, HUD_LAYOUT.themes.cx]).toEqual([100, 270, 440]);
     expect(HUD_LAYOUT.toast.cy).toBe(258);
     expect(PAUSE_LAYOUT.resume).toMatchObject({ width: 360, height: 80 });
   });

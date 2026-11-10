@@ -66,7 +66,7 @@ describe('сейв: схема v1', () => {
     expect(p.sector).toBe(1);
     expect(p.theme).toBe(data.themes[0]?.id);
     expect(p.dust).toBe(0);
-    expect(p.charge).toBe(config.supernova.chargeThreshold);
+    expect(p.charge).toBe(config.discovery.chargeThreshold);
     expect(p.jumpProgress).toBe(config.jump.progressTarget);
     expect(p.sound).toBe(true);
     expect(p.flags.firstJump).toBe(true);

@@ -68,7 +68,7 @@ export class AtlasCard {
 
     // арт — канонический вид (палитра 0); закрытая карточка — тот же рисунок однотонным #1B2250 (STYLE «Атлас»)
     const request = bodyRequest(species, 0);
-    this.art.setPosition(pos.x + c.art.cx, pos.y + c.art.cy).setDisplaySize(c.art.size, c.art.size);
+    this.art.setPosition(pos.x + c.art.cx, pos.y + c.art.cy);
     this.waiting = request.key;
     this.art.setVisible(false);
     if (this.store.request(request, PRIORITY.visible)) this.sync();
@@ -128,7 +128,9 @@ export class AtlasCard {
   /** Текстура вида собралась — показать арт (звать каждый кадр, пока карточка ждёт). */
   sync(): void {
     if (this.waiting === null || !this.store.ready(this.waiting)) return;
-    this.art.setTexture(this.waiting).setVisible(true);
+    // размер — после текстуры: setDisplaySize считает масштаб от текущего кадра, а у новой карточки
+    // это __DEFAULT 32×32 (арт 256×256 выходил в 8 раз больше рамки, баг атласа из QA Tool)
+    this.art.setTexture(this.waiting).setDisplaySize(L.card.art.size, L.card.art.size).setVisible(true);
     this.waiting = null;
   }
 

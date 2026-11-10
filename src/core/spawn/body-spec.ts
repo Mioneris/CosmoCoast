@@ -4,7 +4,7 @@ import type { PathParams } from '../flight/patterns/types';
 import type { Kind, Point, SizeClass, Tier } from '../../data/types';
 
 /** Почему тело появилось мимо обычных бросков. */
-export type ForcedSpawn = 'firstBody' | 'rareFind' | 'pityRare' | 'pityLegend';
+export type ForcedSpawn = 'firstBody' | 'rareFind' | 'discovery' | 'pityRare' | 'pityLegend';
 
 export interface BodySpec {
   readonly id: number;

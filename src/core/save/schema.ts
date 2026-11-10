@@ -14,4 +14,6 @@ export interface SaveV1 {
   readonly theme: string;
   readonly music: { readonly owned: readonly string[]; readonly current: string };
   readonly flags: SaveFlags;
+  /** Необязательное (с 10.11): награда «Новый вид» выдана, тело не лопнуто; нет поля — false. */
+  readonly discoveryPending?: boolean;
 }

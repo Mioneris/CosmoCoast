@@ -284,7 +284,11 @@ export class AtlasScene extends Phaser.Scene {
   // ---------- карточки: ленивая сетка ----------
 
   private rebindAll(): void {
-    for (const card of this.active.values()) card.hide();
+    // карточки прошлого фильтра возвращаются в пул: иначе каждое переключение плодит новые объекты
+    for (const card of this.active.values()) {
+      card.hide();
+      this.pool.push(card);
+    }
     this.active.clear();
     this.syncCards(true);
   }

@@ -1,6 +1,6 @@
 // Параметры тела от вида (docs/spec.md, «Тело и параметры»): размер по sizes вида с весами темпа,
 // палитра 0/1, спутники, вращение, конечная точка, жизнь с множителем темпа.
-import type { Config, Point, SizeClass, Species } from '../../data/types';
+import type { Config, PatternId, Point, SizeClass, Species } from '../../data/types';
 import { patternOf, pathEnd, pathLength, planPath } from '../flight/patterns';
 import type { PathParams } from '../flight/patterns/types';
 import type { VisibleArea } from '../flight/visible';
@@ -20,6 +20,10 @@ export interface BodyParamsInput {
   readonly vanish: Point;
   /** Видимая область окна: от неё считаются края боковых тел. */
   readonly view: VisibleArea;
+  /** Траектория мимо flight.patternByKind (тело «Нового вида» всегда летит из глубины). */
+  readonly pattern?: PatternId;
+  /** Дополнительный множитель жизни (discovery.lifeFactor), по умолчанию 1. */
+  readonly lifeFactor?: number;
   /** Закреплённое тело (первое тело сессии): позиция и размер заданы. */
   readonly pinned?: { readonly at: Point; readonly size: SizeClass };
 }
@@ -44,7 +48,7 @@ export function makeBodySpec(rng: Rng, input: BodyParamsInput): BodySpec {
   const range = satelliteRange(species, flight.satellites);
   const satelliteCount = range ? randomInt(rng, range.min, range.max) : 0;
   const satellites = Array.from({ length: satelliteCount }, () => rng.next());
-  const pattern = patternOf(species.kind, flight);
+  const pattern = input.pattern ?? patternOf(species.kind, flight);
   const rotates = !flight.noRotationKinds.includes(species.kind);
   // drift-тела кувыркаются быстрее обычного вращения (patterns.drift.tumbleDegPerSec)
   const spin = pattern === 'drift' ? flight.patterns.drift.tumbleDegPerSec : flight.rotationDegPerSec;
@@ -53,7 +57,7 @@ export function makeBodySpec(rng: Rng, input: BodyParamsInput): BodySpec {
     ? { pattern: 'depth', start: input.pinned.at, end: input.pinned.at }
     : planPath(rng, pattern, flight, input.vanish, input.view);
   const end = pathEnd(path);
-  const lifeSec = lifeOf(rng, path, flight) * tempo.lifeFactor;
+  const lifeSec = lifeOf(rng, path, flight) * tempo.lifeFactor * (input.lifeFactor ?? 1);
   return {
     id: input.id,
     speciesId: species.id,

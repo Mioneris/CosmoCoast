@@ -47,7 +47,7 @@ export interface AdsPort {
   isRewardedAvailable(): boolean;
   /** placement — место показа (config.ads.interstitialPlacements), для журнала и аналитики. */
   showInterstitial(placement?: string): Promise<AdResult>;
-  /** placement — вид награды (supernova, doubleDust, rareFind, theme, track), для журнала и аналитики. */
+  /** placement — вид награды (discovery, doubleDust, rareFind, theme, track), для журнала и аналитики. */
   showRewarded(placement?: string): Promise<RewardedResult>;
 }
 

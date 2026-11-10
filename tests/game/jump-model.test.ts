@@ -159,15 +159,20 @@ describe('таймлайн гиперпрыжка (STYLE «Гиперпрыжо�
 });
 
 describe('rewarded в HUD: видимость кнопок', () => {
-  const status = (chargeFull: boolean, active = false, remainingMs = 0) => ({ chargeFull, doubleDust: { active, remainingMs } });
+  const status = (chargeFull: boolean, active = false, remainingMs = 0, discoveryAvailable = true, discoveryPending = false) => ({ chargeFull, discoveryAvailable, discoveryPending, doubleDust: { active, remainingMs } });
 
-  it('без доступной рекламы сверхновая (с кольцом) и «×2» скрыты', () => {
-    expect(rewardedView(status(true), false)).toMatchObject({ supernovaVisible: false, supernovaReady: false, doubleOffer: false });
+  it('без доступной рекламы «Новый вид» (с кольцом) и «×2» скрыты', () => {
+    expect(rewardedView(status(true), false)).toMatchObject({ discoveryVisible: false, discoveryReady: false, doubleOffer: false });
   });
 
   it('реклама доступна: кольцо видно всегда, «готово» — при полном заряде; «×2» — пока не активно', () => {
-    expect(rewardedView(status(false), true)).toMatchObject({ supernovaVisible: true, supernovaReady: false, doubleOffer: true, doubleActive: false });
-    expect(rewardedView(status(true), true)).toMatchObject({ supernovaVisible: true, supernovaReady: true });
+    expect(rewardedView(status(false), true)).toMatchObject({ discoveryVisible: true, discoveryReady: false, doubleOffer: true, doubleActive: false });
+    expect(rewardedView(status(true), true)).toMatchObject({ discoveryVisible: true, discoveryReady: true });
+  });
+
+  it('«Новый вид»: без неоткрытых видов в пуле кнопка скрыта даже при полном заряде; пока награда ждёт тела — не готова', () => {
+    expect(rewardedView(status(true, false, 0, false), true)).toMatchObject({ discoveryVisible: false, discoveryReady: false, doubleOffer: true });
+    expect(rewardedView(status(true, false, 0, true, true), true)).toMatchObject({ discoveryVisible: true, discoveryReady: false });
   });
 
   it('активный эффект: «×2 m:ss» показывается и без рекламы, кнопка предложения скрыта', () => {

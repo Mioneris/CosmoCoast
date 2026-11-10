@@ -4,7 +4,7 @@ import { config } from '../../src/data';
 import { hudCommand, hudReaction, hudView } from '../../src/game/model/hud-model';
 import { makeCore, popBody, saveJson } from '../core/helpers';
 
-const view = (core: ReturnType<typeof makeCore>) => hudView(core.status(), config.jump.progressTarget, config.supernova.chargeThreshold);
+const view = (core: ReturnType<typeof makeCore>) => hudView(core.status(), config.jump.progressTarget, config.discovery.chargeThreshold);
 
 describe('hudView', () => {
   it('новый игрок: атлас скрыт, чип 0/8 сектора 1, полоска и заряд пусты', () => {
@@ -27,7 +27,7 @@ describe('hudView', () => {
 
   it('сектор собран → галочка; полная полоска', () => {
     const all = Object.fromEntries(['comet-ice', 'comet-fire', 'star-yellow', 'star-orange', 'planet-rock', 'planet-ice', 'ast-rock', 'meteor'].map((id) => [id, 1]));
-    const v = view(makeCore(saveJson({ species: all, jumpProgress: config.jump.progressTarget, charge: config.supernova.chargeThreshold })));
+    const v = view(makeCore(saveJson({ species: all, jumpProgress: config.jump.progressTarget, charge: config.discovery.chargeThreshold })));
     expect(v.chip.complete).toBe(true);
     expect(v.jumpRatio).toBe(1);
     expect(v.jumpFull).toBe(true);
@@ -84,7 +84,7 @@ describe('hudReaction: прыжок', () => {
 
 describe('hudCommand: кнопки HUD → команды', () => {
   const rewardedView = (core: ReturnType<typeof makeCore>, available: boolean) =>
-    hudView(core.status(), config.jump.progressTarget, config.supernova.chargeThreshold, available);
+    hudView(core.status(), config.jump.progressTarget, config.discovery.chargeThreshold, available);
 
   it('пауза и звук — настоящие, атлас — только видимый, полоска — только полная', () => {
     const fresh = view(makeCore());
@@ -99,11 +99,11 @@ describe('hudCommand: кнопки HUD → команды', () => {
   });
 
   it('сверхновая: команда только при полном заряде и доступном rewarded; без рекламы кнопка скрыта', () => {
-    const charged = makeCore(saveJson({ species: { 'comet-ice': 1 }, charge: config.supernova.chargeThreshold }));
-    expect(hudCommand('supernova', rewardedView(charged, true))).toEqual({ kind: 'rewarded', reward: { kind: 'supernova' } });
-    expect(hudCommand('supernova', rewardedView(charged, false))).toBeNull();
-    expect(rewardedView(charged, false).rewarded.supernovaVisible).toBe(false);
-    expect(hudCommand('supernova', rewardedView(makeCore(), true))).toBeNull();
+    const charged = makeCore(saveJson({ species: { 'comet-ice': 1 }, charge: config.discovery.chargeThreshold }));
+    expect(hudCommand('discovery', rewardedView(charged, true))).toEqual({ kind: 'rewarded', reward: { kind: 'discovery' } });
+    expect(hudCommand('discovery', rewardedView(charged, false))).toBeNull();
+    expect(rewardedView(charged, false).rewarded.discoveryVisible).toBe(false);
+    expect(hudCommand('discovery', rewardedView(makeCore(), true))).toBeNull();
   });
 
   it('«×2»: команда, пока эффект не активен и rewarded доступен', () => {

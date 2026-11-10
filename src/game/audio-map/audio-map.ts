@@ -30,19 +30,10 @@ export interface PopSound {
   readonly kind: Kind;
   readonly tier: Tier;
   readonly size: SizeClass;
-  /** Лопание волной сверхновой: номер тела в волне и их число; null — обычный тап. */
-  readonly wave: { readonly index: number; readonly count: number } | null;
 }
 
 const isSoundSlot = (slot: string): slot is SoundSlot => (SOUND_SLOTS as readonly string[]).includes(slot);
 const clampShift = (semitones: number): number => Math.max(-MAX_SHIFT_SEMITONES, Math.min(MAX_SHIFT_SEMITONES, semitones));
-
-/** Волна сверхновой: тоны идут вверх, от −2 до +2 полутонов по порядку тел (в пределе сдвига записи). */
-export function waveSemitones(index: number, count: number): number {
-  if (count <= 1) return 0;
-  const k = Math.max(0, Math.min(1, index / (count - 1)));
-  return Math.round(-MAX_SHIFT_SEMITONES + 2 * MAX_SHIFT_SEMITONES * k);
-}
 
 /** Слои одного лопания: тон типа; ★ — ещё колокольчик и искра; ★★ — арпеджио из pop-rare и искра. */
 export function popCues(pop: PopSound, audio: Config['audio']): SoundCue[] {
@@ -53,7 +44,7 @@ export function popCues(pop: PopSound, audio: Config['audio']): SoundCue[] {
   }
   const cues: SoundCue[] = [];
   const slot = POP_SLOT[pop.kind];
-  const semitones = clampShift(pop.wave ? waveSemitones(pop.wave.index, pop.wave.count) : audio.sizeSemitones[pop.size]);
+  const semitones = clampShift(audio.sizeSemitones[pop.size]);
   if (slot) cues.push({ slot, semitones, delayMs: 0 });
   if (pop.tier === 'rare') {
     cues.push({ slot: 'pop-rare', semitones: 0, delayMs: 0 }, { slot: 'pop-rare-spark', semitones: 0, delayMs: audio.sparkDelayMs.rare });
@@ -78,7 +69,7 @@ export function eventSlot(event: GameEvent): SoundSlot | null {
   }
 }
 
-/** Не чаще одного тона на minGapMs (audio.minToneGapMs); лишний тон пропускается. Волна идёт с gap 0. */
+/** Не чаще одного тона на minGapMs (audio.minToneGapMs); лишний тон пропускается. */
 export class ToneGate {
   private lastMs = Number.NEGATIVE_INFINITY;
 

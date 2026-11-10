@@ -104,7 +104,7 @@ describe('экономика в ядре', () => {
         const s = speciesById(popped.speciesId);
         expect(popped.charge).toBe(config.dust.baseByKind[s.kind]);
         expect(popped.dust).toBe(config.dust.baseByKind[s.kind] * config.dust.tierMultiplier[s.tier] * config.doubleDust.multiplier);
-        if (charge + popped.charge < config.supernova.chargeThreshold) expect(core.status().charge).toBe(charge + popped.charge);
+        if (charge + popped.charge < config.discovery.chargeThreshold) expect(core.status().charge).toBe(charge + popped.charge);
         if (s.tier !== 'common') checkedRare = true;
       }
       if (!core.status().doubleDust.active) core.grantRewarded({ kind: 'doubleDust' });
@@ -138,29 +138,6 @@ describe('экономика в ядре', () => {
     expect(core.status().dust).toBe(config.dust.baseByKind.planet * config.doubleDust.multiplier + config.dust.newCardBonus);
   });
 
-  it('сверхновая: без полного заряда — отказ; с ним лопает все тела волной, спавн стоит, заряд 0', () => {
-    expect(has(makeCore().activateSupernova(), 'CommandRejected')).toBe(true);
-    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, charge: config.supernova.chargeThreshold }), 4);
-    for (let i = 0; i < 60; i++) core.tick(50);
-    const onScreen = core.frames().length;
-    expect(onScreen).toBeGreaterThan(1);
-    const start = core.grantRewarded({ kind: 'supernova' });
-    const wave = must(ofType(start, 'SupernovaWave')[0]);
-    expect(wave.ids.length).toBe(onScreen);
-    expect(wave.intervalMs).toBe(config.supernova.popIntervalMs);
-    expect(core.status().charge).toBe(0);
-    const during: GameEvent[] = [];
-    while (core.status().waveActive) during.push(...core.tick(config.supernova.popIntervalMs));
-    const pops = ofType(during, 'BodyPopped');
-    expect(pops.length).toBe(onScreen);
-    expect(pops.every((p) => p.bySupernova)).toBe(true);
-    expect(has(during, 'BodySpawned')).toBe(false);
-    expect(has(during, 'SupernovaWaveEnded')).toBe(true);
-    // тела, лопнутые волной, заряд не набирают
-    expect(has(during, 'ChargeChanged')).toBe(false);
-    expect(has(during, 'ChargeFull')).toBe(false);
-    expect(core.status().charge).toBe(0);
-  });
 });
 
 describe('прыжок по полоске', () => {
@@ -330,7 +307,7 @@ describe('покупка сектора', () => {
   });
 
   it('release.sectors = 3: сектор 4 купить нельзя, строки секторов — только 3', () => {
-    const short = withConfig((c) => ({ ...c, release: { sectors: 3 } }));
+    const short = withConfig((c) => ({ ...c, release: { ...c.release, sectors: 3 } }));
     const core = makeCore(saveJson({ species: speciesUpTo(3), sectors: [1, 2, 3], dust: 99_999 }), 1, short);
     expect(core.buySector(4)).toEqual([{ type: 'CommandRejected', command: 'buySector', reason: 'notReleased' }]);
     expect(core.sectorRows().map((r) => r.id)).toEqual([1, 2, 3]);

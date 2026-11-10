@@ -211,7 +211,7 @@ describe('строка сектора', () => {
   });
 
   it('при release.sectors = 3 строки 4 и 5 скрыты', () => {
-    const core = makeCore(null, 1, withConfig((c) => ({ ...c, release: { sectors: 3 } })));
+    const core = makeCore(null, 1, withConfig((c) => ({ ...c, release: { ...c.release, sectors: 3 } })));
     expect(core.sectorRows().map((r) => r.id)).toEqual([1, 2, 3]);
   });
 });

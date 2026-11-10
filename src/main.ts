@@ -71,7 +71,7 @@ async function main(): Promise<void> {
   const services =
     dev && !dev.bridge
       ? safeServices('off')
-      : await connectBridge({ bridge: bridgeFromWindow(), gameVersion: GAME_VERSION, lateRewardMs: config.ads.lateRewardMs, journal, location: window.location, nowMs });
+      : await connectBridge({ bridge: bridgeFromWindow(), gameVersion: GAME_VERSION, lateRewardMs: config.ads.lateRewardMs, adWaitMs: config.ads.waitMs, maxEventsPerMinute: config.analytics.maxEventsPerMinute, journal, location: window.location, nowMs });
   const { analytics } = services;
   analytics.send('load_stage', { stage: 'bridge', ms: Math.round(nowMs()) });
   // ?mute=1: платформа «выключила звук» ещё до первого звука — заглушка платформы вместо Bridge
