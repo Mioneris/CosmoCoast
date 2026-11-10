@@ -20,7 +20,7 @@ const COLUMNS = 10;
 
 const bodySvg = (id: string): string => readFileSync(join(ROOT, 'assets/bodies', `${id}.svg`), 'utf8');
 
-function cells(theme: { top: string; bottom: string }): string {
+function cells(): string {
   return species
     .flatMap((s) => [0, 1].map((i) => ({ s, i, palette: s.palettes[i] })))
     .map(({ s, i, palette }) =>
@@ -43,7 +43,7 @@ const browser = await chromium.launch();
 try {
   const sheet = await browser.newPage({ viewport: { width: COLUMNS * CELL, height: 800 } });
   for (const theme of themesFile.themes) {
-    await sheet.setContent(page(cells(theme), `linear-gradient(${theme.top},${theme.bottom})`));
+    await sheet.setContent(page(cells(), `linear-gradient(${theme.top},${theme.bottom})`));
     await sheet.waitForTimeout(500);
     await sheet.screenshot({ path: join(OUT, `contact-${theme.id}.png`), fullPage: true });
   }
