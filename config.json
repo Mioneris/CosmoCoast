@@ -64,7 +64,8 @@
     "hyperjumpSec": 1.5,
     "flashAlphaMax": 0.6,
     "zoomMax": 1.06,
-    "texturesPerFrame": 4
+    "texturesPerFrame": 4,
+    "bar": { "fillStepMs": 180, "starsPerPop": 3, "starSizes": [18, 13, 10], "starDelayMs": [0, 60, 120], "starRisePx": [14, 26], "starDriftPx": 10, "starLifeMs": 900, "starPoolGuard": 280, "blinkColor": "#B58CFF", "blinkPeriodSec": 1.0, "haloOffsets": [14, 9, 5], "haloAlpha": [0.10, 0.16, 0.26], "fadeOutMs": 150 }
   },
 
   "sectors": [
