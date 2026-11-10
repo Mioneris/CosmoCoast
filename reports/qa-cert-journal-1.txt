@@ -1,0 +1,67 @@
+ PlaygamaBridge v2.4.1 initialized. playgama-bridge.js:1:11777
+[bridge-ads] start: platform qa_tool, audio true, paused false, interstitial closed index-5gP_fprz.js:813:61301
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] visibility visible index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] message game_ready index-5gP_fprz.js:813:61301
+[bridge-ads] rewarded doubleDust: show index-5gP_fprz.js:813:61301
+[bridge-ads] state rewarded: loading index-5gP_fprz.js:813:61301
+[bridge-ads] state rewarded: opened index-5gP_fprz.js:813:61301
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] state rewarded: closed index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] result rewarded doubleDust: closed index-5gP_fprz.js:813:61301
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] visibility hidden index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] visibility visible index-5gP_fprz.js:813:61301
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] rewarded doubleDust: show index-5gP_fprz.js:813:61301
+[bridge-ads] state rewarded: loading index-5gP_fprz.js:813:61301
+[bridge-ads] state rewarded: opened index-5gP_fprz.js:813:61301
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] state rewarded: closed index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] result rewarded doubleDust: closed index-5gP_fprz.js:813:61301
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] visibility hidden index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] visibility visible index-5gP_fprz.js:813:61301
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] visibility hidden index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] visibility visible index-5gP_fprz.js:813:61301
+bridge-ads
+[bridge-ads] pause on index-5gP_fprz.js:813:61301
+[bridge-ads] audio off index-5gP_fprz.js:813:61301
+[bridge-ads] visibility hidden index-5gP_fprz.js:813:61301
+[bridge-ads] pause off index-5gP_fprz.js:813:61301
+[bridge-ads] audio on index-5gP_fprz.js:813:61301
+[bridge-ads] visibility visible index-5gP_fprz.js:813:61301
