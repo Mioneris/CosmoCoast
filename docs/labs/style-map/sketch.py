@@ -134,13 +134,49 @@ def plate(k,n):
     return s
 def sel(k):
     x,y=P[k]; return f'<circle cx="{x}" cy="{y}" r="{S/2+6}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round"/>'
+FOG_BODY="#1A1F3D"
+def edge_y(maxopen): return P[maxopen][1]-70
+def fog_wall(maxopen):
+    if maxopen>=5: return ''
+    e=edge_y(maxopen); r=random.Random(5); s=''
+    s+=f'<rect x="-10" y="180" width="560" height="{e-50-180:.0f}" fill="{FOG_BODY}"/>'
+    # big irregular billows (body)
+    x=-40
+    while x<580:
+        rr=r.uniform(46,74); s+=c(x,e-50+r.uniform(-14,10),rr,FOG_BODY); x+=rr*r.uniform(.9,1.3)
+    # lighter billow tops near the edge
+    x=-30
+    while x<580:
+        rr=r.uniform(28,44); s+=c(x,e-22+r.uniform(-10,8),rr,"#232A52"); x+=rr*r.uniform(1.2,1.8)
+    # wisps below the edge
+    for _ in range(9):
+        cx=r.uniform(0,540); cy=e+r.uniform(-6,26)
+        s+=f'<ellipse cx="{cx:.0f}" cy="{cy:.0f}" rx="{r.uniform(55,110):.0f}" ry="{r.uniform(7,13):.0f}" fill="#323A6A" opacity="{r.choice([.25,.32,.4])}"/>'
+    for _ in range(5):
+        cx=r.uniform(0,540); cy=e-r.uniform(8,30)
+        s+=f'<ellipse cx="{cx:.0f}" cy="{cy:.0f}" rx="{r.uniform(60,120):.0f}" ry="{r.uniform(8,14):.0f}" fill="#2C3463" opacity=".55"/>'
+    # inner depth and stars
+    for _ in range(5):
+        y=r.uniform(210,e-80)
+        s+=f'<ellipse cx="{r.uniform(40,500):.0f}" cy="{y:.0f}" rx="{r.uniform(90,160):.0f}" ry="{r.uniform(30,50):.0f}" fill="#20264C" opacity=".7"/>'
+    for _ in range(26):
+        y=r.uniform(196,e-40); s+=c(r.uniform(10,530),y,r.choice([1,1.3,1.8]),"#CFE0FF",r.choice([.2,.3,.45]))
+    for _ in range(3):
+        y=r.uniform(220,e-70); s+=sparkle(r.uniform(40,500),y,4,"#CFE0FF")
+    return s
+def fog_glow(k,nxt):
+    a,b=C[k]; x,y=P[k]; m=1.8 if nxt else 1
+    return c(x,y,92,a,.07*m)+c(x,y,72,a,.10*m)+c(x,y,52,a,.13*m)+c(x+14,y-10,30,b,.10*m)+c(x,y,18,a,.14*m)
 def scene(st,total,prog,extra=''):
     s=chrome(total)+bgstars()+river()
+    mo=max(k for k in P if st[k] in("open","current"))
     for k in P:
         if st[k]=="current": s+=current_ring(k)
     for k in P:
         if st[k] in("open","current"): s+=place(k,ART[k]())
-        else: s+=place(k,fog(k,1 if st[k]=="next" else 0))
+    s+=fog_wall(mo)
+    for k in P:
+        if k>mo: s+=fog_glow(k,st[k]=="next")
     for k in P: s+=lab(k,st[k],prog.get(k,0))
     return s+extra
 def write(name,body):
@@ -149,15 +185,17 @@ A={1:"current",2:"next",3:"locked",4:"locked",5:"locked"}
 B={1:"open",2:"current",3:"open",4:"next",5:"locked"}
 PB={1:8,2:6,3:3}
 write("1-start",scene(A,1,{1:1}))
+C4={1:"open",2:"open",3:"open",4:"current",5:"next"}
+write("4-late",scene(C4,31,{1:8,2:9,3:7,4:2}))
 write("2-mid",scene(B,17,PB))
 write("3-plate",scene(B,17,PB,sel(4)+plate(4,0)))
 # region sheet: each art open and fogged, at 160 and 80 px
-sheet='<rect width="1000" height="420" fill="#0B1026"/>'
+sheet='<rect width="1000" height="230" fill="#0B1026"/>'
 for k in P:
     x=20+(k-1)*196
-    sheet+=f'<g transform="translate({x} 20) scale(1.6)">{ART[k]()}</g><g transform="translate({x} 200) scale(1.6)">{fog(k,0)}</g>'
-    sheet+=f'<text x="{x+80}" y="400" text-anchor="middle" {F} font-size="20" fill="#A9B1E0">{k} · {NAMES[k]}</text>'
-open(os.path.join(OUT,"5-regions.svg"),"w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" width="1000" height="420">{sheet}</svg>')
+    sheet+=f'<g transform="translate({x} 20) scale(1.6)">{ART[k]()}</g>'
+    sheet+=f'<text x="{x+80}" y="212" text-anchor="middle" {F} font-size="20" fill="#A9B1E0">{k} · {NAMES[k]}</text>'
+open(os.path.join(OUT,"5-regions.svg"),"w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 230" width="1000" height="230">{sheet}</svg>')
 # standalone region assets preview (100 box) for size estimate
 for k in P:
     open(os.path.join(OUT,f"_region-{k}.svg"),"w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">{ART[k]()}</svg>')
