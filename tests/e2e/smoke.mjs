@@ -411,7 +411,7 @@ try {
     return { active: g.scene.isActive('jump'), gamePaused: g.scene.isPaused('game'), full: g.scene.getScene('game').deps.session.core.status().jumpBarFull, rare: jump.rareVisible, texts: jump.texts.map((t) => t.object.text) };
   });
   check(ov.active && ov.gamePaused && ov.full, 'Ф6: полоска полная → оверлей прыжка, полёт стоит', JSON.stringify(ov));
-  check(ov.texts.includes('Прыжок в сектор 1') && ov.texts.includes('Окраина') && ov.texts.includes('Поехали!'), 'Ф6: оверлей: заголовок, название сектора, «Поехали!»', ov.texts.join(' | '));
+  check(ov.texts.includes('Прыжок в сектор 2') && ov.texts.includes('Туманность') && ov.texts.includes('Поехали!'), 'Ф6/Ф12: оверлей без пыли: цель — рубеж (сектор 2), заголовок, название, «Поехали!»', ov.texts.join(' | '));
   check(!ov.rare, 'Ф6: без ?ads=ok «Редкая находка» скрыта');
   const frozen = await j.evaluate(() => JSON.stringify(window.__cosmoGame.scene.getScene('game').deps.session.core.frames()));
   await j.waitForTimeout(500);
@@ -452,11 +452,37 @@ try {
     if (v > 0 && (flashes[i - 1] ?? 0) === 0) rises += 1;
   });
   check(rises === 1 && Math.max(...flashes) <= 0.6 + 1e-6 && Math.max(...flashes) > 0.3, 'Ф6: белая вспышка одна, α не выше .6', `вспышек ${rises}, максимум ${Math.max(...flashes).toFixed(2)}`);
-  check(hyper.some((x) => x.label === 'Сектор 1 · Окраина'), 'Ф6: надпись «Сектор 1 · Окраина»');
+  check(hyper.some((x) => x.label === 'Сектор 2 · Туманность'), 'Ф6: надпись «Сектор 2 · Туманность»');
   check(hyper.some((x) => x.streaking) && !hyper[hyper.length - 1].streaking, 'Ф6: после прилёта звёзды снова точки');
   const landed = await core(j, (c) => ({ sector: c.status().sector, bar: c.status().jumpProgress, first: c.status().flags.firstJump, jumping: c.status().hyperjumping, frames: c.frames().length }));
-  check(landed.sector === 1 && landed.bar === 0 && landed.first === true && !landed.jumping, 'Ф6: прилёт в новый сектор, полоска пуста, firstJump поставлен', JSON.stringify(landed));
+  check(landed.sector === 2 && landed.bar === 0 && landed.first === true && !landed.jumping, 'Ф6: прилёт в новый сектор, полоска пуста, firstJump поставлен', JSON.stringify(landed));
   await j.close();
+
+  // --- Ф12: полоска ведёт вперёд — «Купить и лететь» при хватке пыли, строка «До … ещё N» при нехватке ---
+  const buyP = await open('sector=2&dust=600&bar=59&ads=ok');
+  await popOne(buyP);
+  await buyP.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
+  await buyP.waitForTimeout(500);
+  const buyTexts = await scene(buyP, 'jump', (s) => s.texts.map((t) => t.object.text));
+  check(buyTexts.includes('Прыжок в сектор 3') && buyTexts.includes('Пояс гигантов') && buyTexts.includes('Купить и лететь') && buyTexts.includes('500') && !buyTexts.includes('Поехали!'), 'Ф12: пыли хватает — «Купить и лететь · 500», цель сектор 3', buyTexts.join(' | '));
+  const dustBefore = await core(buyP, (c) => c.status().dust);
+  const interBuy = logs.filter((l) => l.includes('ads] interstitial jump')).length;
+  await buyP.mouse.click(270, 548);
+  await buyP.waitForTimeout(3500);
+  const buyRes = await core(buyP, (c) => ({ sector: c.status().sector, dust: c.status().dust, bar: c.status().jumpProgress, first: c.status().flags.firstJump, owned: c.snapshot().sectors }));
+  check(buyRes.sector === 3 && buyRes.bar === 0 && buyRes.first && buyRes.owned.includes(3) && dustBefore - buyRes.dust >= 500 && dustBefore - buyRes.dust < 560, 'Ф12: «Купить и лететь» → сектор 3 куплен, пыль −500, прыжок по полоске', JSON.stringify({ dustBefore, ...buyRes }));
+  check(logs.filter((l) => l.includes('ads] interstitial jump')).length === interBuy + 1, 'Ф12: покупка в оверлее вызвала [ads] interstitial jump');
+  await buyP.close();
+
+  const needP = await open('sector=2&dust=10&bar=59');
+  await popOne(needP);
+  await needP.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
+  await needP.waitForTimeout(500);
+  const needTexts = await scene(needP, 'jump', (s) => s.texts.map((t) => t.object.text));
+  check(needTexts.includes('Прыжок в сектор 2') && needTexts.includes('Поехали!') && needTexts.some((t) => t.startsWith('До «Пояс гигантов» ещё')), 'Ф12: пыли мало — цель сектор 2 и строка «До «Пояс гигантов» ещё N»', needTexts.join(' | '));
+  const needN = needTexts.find((t, i) => needTexts[i - 1]?.startsWith('До «Пояс гигантов»'));
+  check(/^\d+$/.test(needN ?? ''), 'Ф12: число нехватки отдельной частью строки (иконка dust-gem перед ним)', String(needN));
+  await needP.close();
 
   // --- тапы и спавн стоят во время гиперпрыжка ---
   const k = await open('sector=2&bar=59');

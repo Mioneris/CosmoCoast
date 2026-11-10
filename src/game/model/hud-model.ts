@@ -3,7 +3,7 @@
 import type { CoreStatus } from '../../core/game-core';
 import type { GameEvent } from '../../core/events';
 import type { Reward } from '../../core/game-core';
-import type { JumpReadyInfo } from './jump-overlay-model';
+import { jumpInfoOf, type JumpReadyInfo } from './jump-overlay-model';
 import { rewardedView, type RewardedView } from './rewarded-model';
 
 export interface HudView {
@@ -100,7 +100,7 @@ export function hudReaction(events: readonly GameEvent[]): HudReaction {
         effects.push({ kind: 'pulseStop', targets: ['atlas'] });
         break;
       case 'JumpReady':
-        effects.push({ kind: 'pulseStop', targets: ['jumpBar'] }, { kind: 'openJumpOverlay', info: { target: e.target, sameSector: e.sameSector, rareFindOffered: e.rareFindOffered } });
+        effects.push({ kind: 'pulseStop', targets: ['jumpBar'] }, { kind: 'openJumpOverlay', info: jumpInfoOf(e) });
         break;
       case 'JumpOverlayClosed':
         effects.push({ kind: 'pulseHold', targets: ['jumpBar'] });

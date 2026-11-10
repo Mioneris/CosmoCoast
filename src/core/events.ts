@@ -38,8 +38,15 @@ export type GameEvent =
   | {
       readonly type: 'JumpReady';
       readonly target: number;
-      /** Открыт один сектор: подпись «других секторов пока нет». */
+      /** Цель совпадает с текущим сектором (прыжок на месте). */
       readonly sameSector: boolean;
+      /** buy — «Купить и лететь» (цель ещё не куплена); fly — «Лететь». */
+      readonly mode: 'buy' | 'fly';
+      /** Цена цели (только buy). */
+      readonly price?: number;
+      /** Сколько пыли не хватает до следующего сектора и его id (только fly с нехваткой). */
+      readonly need?: number;
+      readonly needSector?: number;
       /** Показывать rewarded «Редкая находка». */
       readonly rareFindOffered: boolean;
     }

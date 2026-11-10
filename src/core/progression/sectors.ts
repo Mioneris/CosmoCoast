@@ -1,5 +1,5 @@
 // Сектора (docs/spec.md, «Виды и сектора», «Прыжок»): покупка строго по порядку,
-// цель прыжка — следующий открытый сектор по кругу.
+// цель прыжка по полоске — вперёд (покупка следующего или рубеж), круг — когда куплено всё.
 import type { SectorConfig } from '../../data/types';
 
 export type BuySectorCheck = 'ok' | 'unknown' | 'owned' | 'notNext' | 'notReleased' | 'noDust';
@@ -35,4 +35,24 @@ export function jumpTarget(owned: readonly number[], current: number): number {
   const sorted = [...owned].sort((a, b) => a - b);
   const after = sorted.find((s) => s > current);
   return after ?? sorted[0] ?? current;
+}
+
+/** План прыжка по полоске (spec «Прыжок», решено 10.11): купить следующий сектор и лететь, лететь на рубеж или круг. */
+export type JumpPlan =
+  | { readonly mode: 'buy'; readonly target: number; readonly price: number }
+  /** need/needSector — только когда следующий сектор есть, но пыли не хватает. */
+  | { readonly mode: 'fly'; readonly target: number; readonly need?: number; readonly needSector?: number };
+
+export function jumpPlan(
+  owned: readonly number[],
+  current: number,
+  dust: number,
+  sectors: readonly SectorConfig[],
+  releasedSectors: number,
+): JumpPlan {
+  const next = nextSectorToBuy(owned, releasedSectors);
+  if (next === null) return { mode: 'fly', target: jumpTarget(owned, current) };
+  const price = sectors.find((s) => s.id === next)?.price ?? 0;
+  if (dust >= price) return { mode: 'buy', target: next, price };
+  return { mode: 'fly', target: maxSector(owned), need: price - dust, needSector: next };
 }

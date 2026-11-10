@@ -83,8 +83,9 @@ export class JumpScene extends Phaser.Scene {
     this.group.add(addEmblem(this, sector?.emblem ?? '', L.card.cx, L.emblem.cy, L.emblem.size));
     this.text(t('ui.jump.title', { n: this.model.target }), L.card.cx, L.title.cy, L.title.fontSize, UI_COLOR.text);
     this.text(t(`sector.${this.model.target}`), L.card.cx, L.name.cy, L.name.fontSize, UI_COLOR.textMuted);
-    if (this.model.showNoOthers) this.text(t('ui.jump.noOthers'), L.card.cx, L.noOthers.cy, L.noOthers.fontSize, UI_COLOR.textMuted);
-    this.text(t('ui.jump.go'), L.go.cx, L.go.cy, L.go.fontSize, UI_COLOR.textOnAccent);
+    if (this.model.need) this.addNeedLine(this.model.need.sector, this.model.need.n);
+    if (this.model.price !== null) this.addBuyLabel(this.model.price);
+    else this.text(t('ui.jump.go'), L.go.cx, L.go.cy, L.go.fontSize, UI_COLOR.textOnAccent);
     // подпись «Редкой находки» сдвинута вправо на ширину значка; значок рисует art
     this.rareText = this.text(t('ui.rewarded.rareFind'), L.rare.cx + L.rare.badgePx / 2 + 4, L.rare.cy, L.rare.fontSize, UI_COLOR.accent);
     this.rareText.object.setVisible(this.model.showRareFind);
@@ -114,6 +115,42 @@ export class JumpScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, session.onToast((key) => this.toasts.push({ text: t(key), color: UI_COLOR.text })));
     this.applyAppear();
+  }
+
+  /** «Купить и лететь» + dust-gem + цена: одна группа по центру кнопки (STYLE, оверлей прыжка). */
+  private addBuyLabel(price: number): void {
+    const { buy: B, go } = L;
+    const label = this.text(t('ui.jump.buyGo'), 0, go.cy, go.fontSize, UI_COLOR.textOnAccent);
+    const value = this.text(t('ui.price', { n: price }).replace(/^\s+/, ''), 0, go.cy, go.fontSize, UI_COLOR.textOnAccent);
+    const total = label.width + B.gap + B.gemPx + B.gemGap + value.width;
+    let x = go.cx - total / 2;
+    label.moveTo(x + label.width / 2, go.cy, this.view);
+    x += label.width + B.gap;
+    this.group.add(addIcon(this, 'dust-gem', x + B.gemPx / 2, go.cy, B.gemPx));
+    x += B.gemPx + B.gemGap;
+    value.moveTo(x + value.width / 2, go.cy, this.view);
+  }
+
+  /** «До «Название» ещё N»: иконка dust-gem стоит перед числом, остальное — части строки локали вокруг {n}. */
+  private addNeedLine(sector: number, n: number): void {
+    const { need: N } = L;
+    const mark = '\u0001';
+    const [pre = '', post = ''] = t('ui.jump.need', { name: t(`sector.${sector}`), n: mark }).split(mark);
+    const color = UI_COLOR.textMuted;
+    const a = pre ? this.text(pre, 0, N.cy, N.fontSize, color) : null;
+    const num = this.text(String(n), 0, N.cy, N.fontSize, color);
+    const b = post ? this.text(post, 0, N.cy, N.fontSize, color) : null;
+    const total = (a?.width ?? 0) + N.gemPx + N.gap + num.width + (b?.width ?? 0);
+    let x = L.card.cx - total / 2;
+    if (a) {
+      a.moveTo(x + a.width / 2, N.cy, this.view);
+      x += a.width;
+    }
+    this.group.add(addIcon(this, 'dust-gem', x + N.gemPx / 2, N.cy, N.gemPx));
+    x += N.gemPx + N.gap;
+    num.moveTo(x + num.width / 2, N.cy, this.view);
+    x += num.width;
+    b?.moveTo(x + b.width / 2, N.cy, this.view);
   }
 
   override update(_time: number, delta: number): void {
@@ -178,7 +215,7 @@ export class JumpScene extends Phaser.Scene {
     this.finish();
   }
 
-  /** «Поехали!»: команда ядра, по InterstitialGate — реклама, потом закрытие; гиперпрыжок идёт в сцене игры. */
+  /** «Лететь» / «Купить и лететь»: команда ядра, по InterstitialGate — реклама, потом закрытие; гиперпрыжок идёт в сцене игры. */
   private async go(): Promise<void> {
     this.busy = true;
     const { session, ads } = this.deps;

@@ -30,7 +30,7 @@ describe('analyticsEvents', () => {
   });
 
   it('rewarded_offered — только когда кнопки rewarded видны', () => {
-    const events: GameEvent[] = [{ type: 'ChargeFull' }, { type: 'JumpReady', target: 2, sameSector: false, rareFindOffered: true }, { type: 'JumpReady', target: 2, sameSector: false, rareFindOffered: false }];
+    const events: GameEvent[] = [{ type: 'ChargeFull' }, { type: 'JumpReady', target: 2, sameSector: false, mode: 'fly' as const, rareFindOffered: true }, { type: 'JumpReady', target: 2, sameSector: false, mode: 'fly' as const, rareFindOffered: false }];
     expect(analyticsEvents(events, true)).toEqual([
       { name: 'rewarded_offered', data: { kind: 'discovery' } },
       { name: 'rewarded_offered', data: { kind: 'rareFind' } },

@@ -16,25 +16,27 @@ const samples = Array.from({ length: 301 }, (_, i) => i * 5);
 
 describe('модель оверлея прыжка', () => {
   it('«Редкая находка» — только если ядро предлагает и rewarded доступен', () => {
-    const info = { target: 2, sameSector: false, rareFindOffered: true };
+    const info = { target: 2, sameSector: false, mode: 'fly' as const, rareFindOffered: true };
     expect(jumpOverlayView(info, true).showRareFind).toBe(true);
     expect(jumpOverlayView(info, false).showRareFind).toBe(false);
     expect(jumpOverlayView({ ...info, rareFindOffered: false }, true).showRareFind).toBe(false);
   });
 
-  it('подпись «других секторов пока нет» — когда открыт один сектор', () => {
-    expect(jumpOverlayView({ target: 1, sameSector: true, rareFindOffered: false }, true)).toEqual({ target: 1, showNoOthers: true, showRareFind: false });
-    expect(jumpOverlayView({ target: 2, sameSector: false, rareFindOffered: false }, true).showNoOthers).toBe(false);
+  it('buy → цена на кнопке, без строки «ещё N»; fly с нехваткой → строка need', () => {
+    const buy = jumpOverlayView({ target: 3, sameSector: false, mode: 'buy', price: 500, rareFindOffered: false }, true);
+    expect(buy).toEqual({ target: 3, mode: 'buy', price: 500, need: null, showRareFind: false });
+    const fly = jumpOverlayView({ target: 2, sameSector: true, mode: 'fly', need: 490, needSector: 3, rareFindOffered: false }, true);
+    expect(fly).toEqual({ target: 2, mode: 'fly', price: null, need: { sector: 3, n: 490 }, showRareFind: false });
   });
 
   it('по JumpReady ядра: открыт один сектор → sameSector; открыты два → цель 2 и редкая находка', () => {
     const full = { species: { 'comet-ice': 1 }, jumpProgress: config.jump.progressTarget - 1 };
     const one = makeCore(saveJson({ ...full, jumpProgress: config.jump.progressTarget }));
     const ready = one.openJumpOverlay().find((e) => e.type === 'JumpReady');
-    expect(ready).toMatchObject({ target: 1, sameSector: true });
+    expect(ready).toMatchObject({ target: 1, sameSector: true, mode: 'fly', need: 120, needSector: 2 });
     const two = makeCore(saveJson({ ...full, jumpProgress: config.jump.progressTarget, sectors: [1, 2] }));
     const next = two.openJumpOverlay().find((e) => e.type === 'JumpReady');
-    expect(next).toMatchObject({ target: 2, sameSector: false, rareFindOffered: true });
+    expect(next).toMatchObject({ target: 2, sameSector: false, mode: 'fly', rareFindOffered: true });
     if (next?.type !== 'JumpReady') throw new Error('нет JumpReady');
     expect(jumpOverlayView(next, true).showRareFind).toBe(true);
   });

@@ -64,7 +64,10 @@ export const JUMP_LAYOUT = {
   emblem: { cy: 310, size: 120 },
   title: { cy: 412, fontSize: FONT_SIZE.L },
   name: { cy: 458, fontSize: FONT_SIZE.M },
-  noOthers: { cy: 490, fontSize: FONT_SIZE.S },
+  /** Строка «До … ещё N» под названием: иконка dust-gem 28, текст S. */
+  need: { cy: 490, fontSize: FONT_SIZE.S, gemPx: 28, gap: 6 },
+  /** «Купить и лететь»: подпись + dust-gem 36 + цена (M) одной группой по центру кнопки. */
+  buy: { gemPx: 36, gap: 14, gemGap: 6 },
   go: { cx: ZONE.centerX, cy: 548, width: 360, height: 88, fontSize: FONT_SIZE.M },
   rare: { cx: ZONE.centerX, cy: 648, width: 360, height: 72, fontSize: 26, badgePx: 28, strokePx: 3 },
   /** «×»: показ 48, зона 88×88, отступ 16 от угла карточки (центр зоны внутри карточки). */

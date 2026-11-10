@@ -4,7 +4,7 @@ import { atlasGoal, sectorGoal } from '../../src/core/goals/goals';
 import { shouldShowAtlasHint, shouldShowJumpHint, shouldShowTapHint } from '../../src/core/onboarding/hints';
 import { addJumpProgress } from '../../src/core/progression/jump-bar';
 import { rareFindCandidates } from '../../src/core/progression/rare-find';
-import { checkBuySector, jumpTarget, nextSectorToBuy } from '../../src/core/progression/sectors';
+import { checkBuySector, jumpPlan, jumpTarget, nextSectorToBuy } from '../../src/core/progression/sectors';
 import { catalog, config } from './helpers';
 
 const target = config.jump.progressTarget;
@@ -30,6 +30,18 @@ describe('сектора', () => {
     expect(jumpTarget([1], 1)).toBe(1);
     expect(jumpTarget([1, 2, 3], 1)).toBe(2);
     expect(jumpTarget([1, 2, 3], 3)).toBe(1);
+  });
+
+  it('план прыжка: (а) хватает пыли → buy; (б) мало → рубеж и нехватка; (в) куплено всё → круг', () => {
+    const plan = (owned: number[], cur: number, dust: number, released = 5) => jumpPlan(owned, cur, dust, config.sectors, released);
+    expect(plan([1, 2], 2, 500)).toEqual({ mode: 'buy', target: 3, price: 500 });
+    expect(plan([1, 2], 1, 9999)).toEqual({ mode: 'buy', target: 3, price: 500 });
+    expect(plan([1, 2], 2, 10)).toEqual({ mode: 'fly', target: 2, need: 490, needSector: 3 });
+    expect(plan([1, 2], 1, 499)).toEqual({ mode: 'fly', target: 2, need: 1, needSector: 3 });
+    expect(plan([1], 1, 0)).toEqual({ mode: 'fly', target: 1, need: 120, needSector: 2 });
+    expect(plan([1, 2, 3], 3, 0, 3)).toEqual({ mode: 'fly', target: 1 });
+    expect(plan([1, 2, 3, 4, 5], 5, 0)).toEqual({ mode: 'fly', target: 1 });
+    expect(plan([1, 2, 3, 4, 5], 2, 0)).toEqual({ mode: 'fly', target: 3 });
   });
 });
 

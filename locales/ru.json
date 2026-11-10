@@ -33,7 +33,6 @@
   "ui.themes.tab.themes": "Темы",
   "ui.themes.tab.music": "Музыка",
   "ui.jump.title": "Прыжок в сектор {n}",
-  "ui.jump.noOthers": "других секторов пока нет",
   "ui.jump.go": "Поехали!",
   "ui.jump.arrival": "Сектор {n} · {name}",
   "ui.jump.buyGo": "Купить и лететь",

@@ -33,7 +33,6 @@
   "ui.themes.tab.themes": "Themes",
   "ui.themes.tab.music": "Music",
   "ui.jump.title": "Jump to sector {n}",
-  "ui.jump.noOthers": "no other sectors yet",
   "ui.jump.go": "Go!",
   "ui.jump.arrival": "Sector {n} · {name}",
   "ui.jump.buyGo": "Buy & go",

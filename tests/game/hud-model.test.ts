@@ -60,9 +60,9 @@ describe('hudReaction', () => {
 
   it('AtlasComplete → тост; JumpReady → открыть оверлей; BodySpawned HUD не трогает', () => {
     expect(hudReaction([{ type: 'AtlasComplete' }]).effects).toEqual([{ kind: 'toast', toast: { type: 'atlasComplete' } }]);
-    expect(hudReaction([{ type: 'JumpReady', target: 2, sameSector: false, rareFindOffered: true }]).effects).toEqual([
+    expect(hudReaction([{ type: 'JumpReady', target: 2, sameSector: false, mode: 'fly', rareFindOffered: true }]).effects).toEqual([
       { kind: 'pulseStop', targets: ['jumpBar'] },
-      { kind: 'openJumpOverlay', info: { target: 2, sameSector: false, rareFindOffered: true } },
+      { kind: 'openJumpOverlay', info: { target: 2, sameSector: false, mode: 'fly', rareFindOffered: true } },
     ]);
     expect(hudReaction([{ type: 'BodyExpired', id: 1 }])).toEqual({ refresh: false, effects: [] });
   });

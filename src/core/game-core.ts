@@ -18,7 +18,7 @@ import { shouldShowAtlasHint, shouldShowJumpHint, shouldShowTapHint } from './on
 import type { Rng } from './ports';
 import { addJumpProgress, isJumpBarFull } from './progression/jump-bar';
 import { rareFindCandidates } from './progression/rare-find';
-import { checkBuySector, jumpTarget, maxSector, nextSectorToBuy } from './progression/sectors';
+import { checkBuySector, jumpPlan, maxSector, nextSectorToBuy, type JumpPlan } from './progression/sectors';
 import { cardsCount, type Progress, type SaveFlags } from './save/progress';
 import { parseSaveJson, serializeSave, toSave } from './save/save';
 import type { SaveV1 } from './save/schema';
@@ -274,9 +274,19 @@ export class GameCore {
   startJump(): GameEvent[] {
     if (this.hyperjump) return reject('startJump', 'hyperjump');
     if (!this.jumpBarFull()) return reject('startJump', 'barNotFull');
+    // план пересчитывается в момент тапа: пыли могло стать меньше, чем при открытии оверлея
+    const plan = this.currentJumpPlan();
+    const ev: GameEvent[] = [];
+    if (plan.mode === 'buy') {
+      const bought = this.buySector(plan.target);
+      const rejected = bought[0];
+      if (rejected?.type === 'CommandRejected') return reject('startJump', rejected.reason);
+      ev.push(...bought);
+      this.boughtThisVisit = false; // покупка в оверлее не относится к открытию атласа
+    }
     const call = shouldCallInterstitial('jump', this.adsContext(false), this.data.config.ads);
-    const ev: GameEvent[] = [{ type: 'InterstitialGate', placement: 'jump', call }];
-    this.beginJump(this.currentJumpTarget(), 'bar', ev);
+    ev.push({ type: 'InterstitialGate', placement: 'jump', call });
+    this.beginJump(plan.target, 'bar', ev);
     return ev;
   }
 
@@ -550,7 +560,11 @@ export class GameCore {
   }
 
   private currentJumpTarget(): number {
-    return jumpTarget(this.progress.sectors, this.progress.sector);
+    return this.currentJumpPlan().target;
+  }
+
+  private currentJumpPlan(): JumpPlan {
+    return jumpPlan(this.progress.sectors, this.progress.sector, this.progress.dust, this.data.config.sectors, this.catalog.releasedSectors);
   }
 
   private adsContext(sectorJustBought: boolean): { firstJump: boolean; sectorJustBought: boolean } {
@@ -706,12 +720,16 @@ export class GameCore {
   }
 
   private emitJumpReady(ev: GameEvent[]): void {
-    const target = this.currentJumpTarget();
+    const plan = this.currentJumpPlan();
+    const target = plan.target;
     this.jumpOverlayOpen = true;
     this.jumpOverlaySeen = true;
     const rareFindOffered =
       this.rareFindArmed !== target && rareFindCandidates(this.catalog, target, this.isDiscovered).length > 0;
-    ev.push({ type: 'JumpReady', target, sameSector: target === this.progress.sector, rareFindOffered });
+    const ready: GameEvent = { type: 'JumpReady', target, sameSector: target === this.progress.sector, mode: plan.mode, rareFindOffered };
+    if (plan.mode === 'buy') Object.assign(ready, { price: plan.price });
+    else if (plan.need !== undefined) Object.assign(ready, { need: plan.need, needSector: plan.needSector });
+    ev.push(ready);
   }
 
   private beginJump(to: number, via: JumpVia, ev: GameEvent[]): void {
