@@ -35,6 +35,8 @@ export interface BridgeStorageApi {
 export interface BridgeAdvertisementApi {
   readonly isRewardedSupported: boolean;
   readonly interstitialState: InterstitialState;
+  /** Нет в старых сборках Bridge: тогда считается closed. */
+  readonly rewardedState?: RewardedState;
   /** Методы показа возвращают void: исход приходит только событиями. */
   showInterstitial(placement?: string | null): void;
   showRewarded(placement?: string | null): void;

@@ -77,17 +77,26 @@ export class BridgeAds implements AdsPort {
       return Promise.resolve('unavailable');
     }
     return this.show('rewarded', placement, (settle, wait) => {
+      let opened = false;
       let rewarded = false;
       let closed = false;
       return (state) => {
         if (state === 'loading') wait(this.waitMs.load, 'unavailable');
-        else if (state === 'opened') wait(null);
-        else if (state === 'rewarded') {
+        else if (state === 'opened') {
+          opened = true;
+          wait(null);
+        } else if (state === 'rewarded') {
+          // запоздалая награда чужого показа не наша: наша бывает только в показе, который открылся
+          if (!opened) {
+            this.options.journal.log('state rewarded ignored (this show was not opened)');
+            return;
+          }
           rewarded = true;
           // награда есть; ждём закрытия рекламы, но не вечно
           if (closed) settle('watched');
           else wait(this.waitMs.load, 'watched');
         } else if (state === 'closed') {
+          if (closed) return;
           closed = true;
           if (rewarded) settle('watched');
           else wait(this.options.lateRewardMs, 'closed');

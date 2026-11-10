@@ -10,7 +10,10 @@ export type MuteCause =
   | 'platform'
   /** Экран паузы игры. */
   | 'pause'
+  /** Наш показ рекламы (AdFlow): от вызова показа до исхода. */
   | 'ad'
+  /** Окно рекламы открыто по состоянию Bridge (opened … closed), чьё бы оно ни было. */
+  | 'adOpen'
   | 'hidden';
 
 export class VolumeController {

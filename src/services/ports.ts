@@ -20,8 +20,10 @@ export interface PlatformPort {
   gameReady(): void;
   /** Подгрузка после game_ready началась или кончилась (in_game_loading_started / in_game_loading_stopped). */
   setInGameLoading(active: boolean): void;
-  /** Игра стартует на паузе платформы (пауза уже стоит или открыт interstitial). */
+  /** Игра стартует на паузе платформы (пауза уже стоит). */
   isPaused(): boolean;
+  /** Окно рекламы открыто сейчас (interstitial или rewarded, наш показ или чужой): состояния рекламы, а не события паузы. */
+  isAdOpen(): boolean;
   /** Безопасная область экрана; нули — сдвигать нечего. */
   safeArea(): Insets;
   /** Звук платформы на старте (platform.isAudioEnabled), читается до первого звука. */
@@ -30,6 +32,8 @@ export interface PlatformPort {
   onAudioStateChanged(listener: (enabled: boolean) => void): void;
   /** Платформа поставила игру на паузу или сняла её (PAUSE_STATE_CHANGED). */
   onPauseStateChanged(listener: (paused: boolean) => void): void;
+  /** Окно рекламы открылось (opened) или закрылось (closed / failed): тишина и пауза цикла, даже без PAUSE/AUDIO. */
+  onAdOpenChanged(listener: (open: boolean) => void): void;
 }
 
 /** Хранилище сейва (docs/architecture.md, «Порты»): одна JSON-запись; null — новый игрок. */
@@ -82,7 +86,7 @@ export type SoundSlot = (typeof SOUND_SLOTS)[number];
  * Причина тишины, которую ставит и снимает вызывающий: реклама, пауза платформы, скрытая вкладка,
  * экран паузы игры. Ещё две причины приходят своими методами: игрок (setMuted) и звук платформы (setPlatformAudio).
  */
-export type SilenceReason = 'ad' | 'platform' | 'hidden' | 'pause';
+export type SilenceReason = 'ad' | 'adOpen' | 'platform' | 'hidden' | 'pause';
 
 export interface PlayOptions {
   /** Сдвиг высоты в полутонах (playbackRate записи, не синтез). */

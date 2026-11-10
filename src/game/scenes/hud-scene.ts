@@ -580,7 +580,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   /**
    * Спокойная фраза в полёте (model/calm-model.ts): время идёт, только пока идёт сцена игры; не во время
-   * подсказки-пальца и гиперпрыжка, тост держит её только на время своего показа. Экраны поверх игры HUD
+   * подсказки-пальца, гиперпрыжка и полёта тела «Нового вида», тост держит её только на время своего показа. Экраны поверх игры HUD
    * скрывают, пауза и оверлей игру останавливают.
    * Отсчёт — по настоящему времени кадра (loop.rawDelta), а не по сглаженной delta сцены: Phaser после
    * каждого возобновления цикла (реклама, фокус окна) 120 кадров режет delta до 1/60 с, и при fps ниже 60
@@ -589,7 +589,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private updateCalm(dtMs: number): void {
     const { session, config } = this.deps;
     if (this.scene.isActive(SceneKey.Game)) {
-      const blocked = this.hint.group.visible || session.hyperjumpFrame !== null || this.calmLine.visible;
+      const blocked = this.hint.group.visible || session.hyperjumpFrame !== null || this.calmLine.visible || session.core.status().discoveryFlying;
       const realMs = Math.min(Math.max(0, this.game.loop.rawDelta), MAX_FRAME_MS);
       const n = session.calm.tick(realMs, { hasCard: this.hud.atlas.visible, blocked, toastId: this.toasts.showingId });
       if (n !== null) this.calmLine.show(t(`calm.${n}`), config.calm.showSec * 1000);

@@ -4,6 +4,9 @@
 //   tick(dt)  — остальное (пыль, заряд, полоска) склеивается: раз в save.autosaveSec и только если есть
 //               несохранённые изменения;
 //   flush()   — до и после рекламы, на паузе платформы и при скрытии вкладки: запись, если есть что писать.
+// block(причина, вкл): пока реклама открыта (наш показ или чужое окно), в хранилище не пишется ничего —
+//   ни автосейв, ни ключевое событие, ни flush; изменения остаются несохранёнными. Когда последняя причина
+//   снята, делается один flush: он пишет, только если состояние изменилось (одинаковый JSON не пишется).
 // Запись всегда одна: пока идёт вызов хранилища, новые просьбы копятся и уходят одним следующим вызовом.
 // Одинаковый JSON второй раз не пишется. Сбой записи оставляет изменения несохранёнными до следующего повода.
 import type { StoragePort } from '../ports';
@@ -21,6 +24,7 @@ export class SaveScheduler {
   /** Прошлая запись не удалась: изменения всё ещё не в хранилище. */
   private retry = false;
   private lastWritten: string | null;
+  private readonly blocks = new Set<string>();
 
   constructor(
     private readonly source: SaveSource,
@@ -32,19 +36,30 @@ export class SaveScheduler {
     this.lastWritten = loaded;
   }
 
+  /** Запретить (on) или снова разрешить запись по причине; разрешена, когда причин не осталось. */
+  block(reason: string, on: boolean): void {
+    if (on) {
+      this.blocks.add(reason);
+      return;
+    }
+    if (!this.blocks.delete(reason) || this.blocks.size > 0) return;
+    void this.flush().catch(() => undefined);
+  }
+
   /** Ключевое событие (SaveRequested ядра): писать сейчас. */
   request(): void {
-    void this.write();
+    if (this.blocks.size === 0) void this.write();
   }
 
   /** Кадр игры: автосейв раз в autosaveMs, если есть несохранённые изменения. */
   tick(dtMs: number): void {
     this.sinceWriteMs += dtMs;
-    if (this.sinceWriteMs >= this.autosaveMs && this.pending()) void this.write();
+    if (this.sinceWriteMs >= this.autosaveMs && this.blocks.size === 0 && this.pending()) void this.write();
   }
 
   /** Сбросить несохранённое (реклама, пауза платформы, скрытая вкладка). */
   flush(): Promise<void> {
+    if (this.blocks.size > 0) return this.writing ?? Promise.resolve();
     return this.pending() || this.writing ? this.write() : Promise.resolve();
   }
 
@@ -61,7 +76,7 @@ export class SaveScheduler {
       this.writing = null;
       if (!this.again) return;
       this.again = false;
-      if (this.pending()) void this.write();
+      if (this.blocks.size === 0 && this.pending()) void this.write();
     });
     return this.writing;
   }

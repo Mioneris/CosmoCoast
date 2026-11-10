@@ -201,7 +201,7 @@ describe('строка сектора', () => {
     const rich = makeCore(saveJson({ dust: 200 }));
     expect(rich.sectorRows().map(sectorRowView)[1]).toMatchObject({ action: 'buy', dimmed: false });
     const open = makeCore(saveJson({ sectors: [1, 2], sector: 1 })).sectorRows().map(sectorRowView);
-    expect(open.map((r) => r.action)).toEqual(['here', 'open', 'buy', 'locked', 'locked']);
+    expect(open.map((r) => r.action)).toEqual(['here', 'fly', 'buy', 'locked', 'locked']);
   });
 
   it('прогресс «N/K»: при N = K — complete (зелёный); строки вне релиза скрыты', () => {

@@ -49,7 +49,7 @@ describe('строка сектора: «Поехали!»', () => {
     core.buySector(2);
     expect(core.sectorRows().map(sectorRowView)[1]).toMatchObject({ action: 'go' });
     expect(core.sectorRows().map(sectorRowView)[0]).toMatchObject({ action: 'here' });
-    expect(makeCore(core.serialize()).sectorRows().map(sectorRowView)[1]).toMatchObject({ action: 'open' });
+    expect(makeCore(core.serialize()).sectorRows().map(sectorRowView)[1]).toMatchObject({ action: 'fly' });
   });
 
   it('следующий сектор после покупки — «Купить» (α .5, пока не хватает пыли)', () => {

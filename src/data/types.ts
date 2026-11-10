@@ -6,7 +6,7 @@ export type Tier = 'common' | 'rare' | 'legend';
 export type PatternId = 'depth' | 'flyby' | 'fall' | 'drift';
 export type SizeClass = 'S' | 'M' | 'L';
 export type SectorId = 1 | 2 | 3 | 4 | 5;
-export type InterstitialPlacement = 'jump' | 'atlasClose' | 'themesClose';
+export type InterstitialPlacement = 'jump' | 'atlasClose' | 'themesClose' | 'travel';
 export type Lang = 'en' | 'ru';
 
 export interface Palette {

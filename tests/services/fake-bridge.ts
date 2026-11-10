@@ -1,6 +1,6 @@
 // Фейковый Playgama Bridge для тестов адаптеров: те же имена событий и формы ответов, что у Bridge 2.4.1
 // (mock-платформа: storage.get([...]) отдаёт массив значений, tryParseJson по умолчанию true).
-import type { BridgeApi, BridgeListener, InterstitialState } from '../../src/services/playgama/bridge-api';
+import type { BridgeApi, BridgeListener, InterstitialState, RewardedState } from '../../src/services/playgama/bridge-api';
 import type { Insets } from '../../src/services/ports';
 
 export const EVENT_NAME = {
@@ -48,7 +48,7 @@ export class FakeBridge implements BridgeApi {
   adsFailAtOnce = false;
 
   platformState = { id: 'playgama', language: 'en', isAudioEnabled: true, isPaused: false };
-  adState: { isRewardedSupported: boolean; interstitialState: InterstitialState } = { isRewardedSupported: true, interstitialState: 'closed' };
+  adState: { isRewardedSupported: boolean; interstitialState: InterstitialState; rewardedState: RewardedState } = { isRewardedSupported: true, interstitialState: 'closed', rewardedState: 'closed' };
   safeArea: Insets = { top: 0, bottom: 0, left: 0, right: 0 };
 
   initialize(): Promise<void> {
@@ -115,6 +115,9 @@ export class FakeBridge implements BridgeApi {
       get interstitialState() {
         return self.adState.interstitialState;
       },
+      get rewardedState() {
+        return self.adState.rewardedState;
+      },
       showInterstitial: (placement?: string | null): void => {
         self.shown.push(`interstitial:${placement ?? ''}`);
         if (self.adsFailAtOnce) for (const state of ['loading', 'failed']) self.interstitial(state);
@@ -152,6 +155,7 @@ export class FakeBridge implements BridgeApi {
   }
 
   rewarded(state: string): void {
+    if (state === 'opened' || state === 'closed' || state === 'failed' || state === 'loading' || state === 'rewarded') this.adState.rewardedState = state;
     this.adEvents.emit(EVENT_NAME.REWARDED_STATE_CHANGED, state);
   }
 

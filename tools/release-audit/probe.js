@@ -11,6 +11,10 @@ export function installProbe(options) {
     media: [],
     analysers: [],
     ads: [],
+    /** Вызовы bridge.storage.set (время, ключи): запись сейва во время рекламы недопустима. */
+    sets: [],
+    /** Задержки mock-показа, мс от вызова: opened, closed, rewarded (после closed). Аудит меняет их для долгого окна. */
+    adTimings: { opened: 80, closed: 500, rewarded: 650 },
     bridgePatched: false,
     visibility: null,
   };
@@ -128,10 +132,16 @@ export function installProbe(options) {
       for (const name of ['isInterstitialSupported', 'isRewardedSupported']) Object.defineProperty(platformBridge, name, { configurable: true, get: () => true });
       // задержки Bridge до первого и между показами interstitial в аудите выключены: проверяется ход показа, а не расписание
       for (const name of ['isInitialInterstitialDelayEnabled', 'isMinimumDelayBetweenInterstitialEnabled']) Object.defineProperty(platformBridge, name, { configurable: true, get: () => false });
-      platformBridge.showInterstitial = () => play(platformBridge._setInterstitialState, [['loading', 0], ['opened', 80], ['closed', 500]]);
+      platformBridge.showInterstitial = () => play(platformBridge._setInterstitialState, [['loading', 0], ['opened', probe.adTimings.opened], ['closed', probe.adTimings.closed]]);
       // порядок closed / rewarded платформа не гарантирует: mock отдаёт closed первым, награда — следом, в окне ads.lateRewardMs
-      platformBridge.showRewarded = () => play(platformBridge._setRewardedState, [['loading', 0], ['opened', 80], ['closed', 500], ['rewarded', 650]]);
+      platformBridge.showRewarded = () => play(platformBridge._setRewardedState, [['loading', 0], ['opened', probe.adTimings.opened], ['closed', probe.adTimings.closed], ['rewarded', probe.adTimings.rewarded]]);
     }
+    // счётчик записей сейва через bridge.storage.set (игра зовёт его по ссылке на bridge.storage при каждой записи)
+    const storageSet = bridge.storage.set.bind(bridge.storage);
+    bridge.storage.set = (...args) => {
+      probe.sets.push({ at: performance.now(), keys: args[0] });
+      return storageSet(...args);
+    };
     probe.bridgePatched = true;
   };
   const wrap = (bridge) => {

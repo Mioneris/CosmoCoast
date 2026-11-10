@@ -142,6 +142,16 @@ describe('«Новый вид»: команда и заряд', () => {
     expect(discoveryBody(later)).toBeUndefined();
   });
 
+  it('discoveryFlying: true, пока летит тело награды; после лопания и до выдачи — false (спокойные фразы ждут полёта)', () => {
+    const core = makeCore(charged());
+    expect(core.status().discoveryFlying).toBe(false);
+    const body = must(discoveryBody(core.grantRewarded({ kind: 'discovery' })));
+    expect(core.status().discoveryFlying).toBe(true);
+    core.tick(1500);
+    popBody(core, body.id);
+    expect(core.status().discoveryFlying).toBe(false);
+  });
+
   it('тело улетело, не лопнув: следующий спавн снова «новый вид», пока не лопнут', () => {
     const core = makeCore(charged());
     const first = must(discoveryBody(core.grantRewarded({ kind: 'discovery' })));

@@ -7,6 +7,7 @@ import { NO_INSETS, type Insets, type PlatformPort } from '../ports';
 export class StubPlatform implements PlatformPort {
   private readonly audioListeners: ((enabled: boolean) => void)[] = [];
   private readonly pauseListeners: ((paused: boolean) => void)[] = [];
+  private readonly adListeners: ((open: boolean) => void)[] = [];
 
   constructor(private audioEnabled = true) {}
 
@@ -24,6 +25,14 @@ export class StubPlatform implements PlatformPort {
 
   isPaused(): boolean {
     return false;
+  }
+
+  isAdOpen(): boolean {
+    return false;
+  }
+
+  onAdOpenChanged(listener: (open: boolean) => void): void {
+    this.adListeners.push(listener);
   }
 
   safeArea(): Insets {
@@ -49,5 +58,9 @@ export class StubPlatform implements PlatformPort {
 
   emitPauseState(paused: boolean): void {
     for (const listener of this.pauseListeners) listener(paused);
+  }
+
+  emitAdOpen(open: boolean): void {
+    for (const listener of this.adListeners) listener(open);
   }
 }

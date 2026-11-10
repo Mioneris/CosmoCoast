@@ -13,7 +13,7 @@ const repoFile = (...parts: string[]): boolean => existsSync(resolve(ROOT, ...pa
 const KINDS: readonly Kind[] = ['comet', 'star', 'planet', 'asteroid', 'meteor', 'junk', 'anomaly', 'ship'];
 const TIERS: readonly Tier[] = ['common', 'rare', 'legend'];
 const SIZES: readonly SizeClass[] = ['S', 'M', 'L'];
-const PLACEMENTS: readonly InterstitialPlacement[] = ['jump', 'atlasClose', 'themesClose'];
+const PLACEMENTS: readonly InterstitialPlacement[] = ['jump', 'atlasClose', 'themesClose', 'travel'];
 const HEAD_KINDS: readonly Kind[] = ['comet', 'meteor'];
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const MAX_BG_LUMINANCE = 0.12; // STYLE: «относительная яркость любого фона темы ≤ 0.12»
@@ -204,10 +204,12 @@ describe('config.json: онбординг, цели, реклама, ввод, �
     }
   });
 
-  it('ads.interstitialPlacements ⊆ {jump, atlasClose, themesClose}, requireFirstJump ⊆ placements', () => {
+  it('ads.interstitialPlacements ⊆ {jump, atlasClose, themesClose, travel}, requireFirstJump ⊆ placements; travel — в обоих списках (spec: перелёт, первая минута чистая)', () => {
     const { interstitialPlacements, requireFirstJump } = config.ads;
     for (const p of interstitialPlacements) expect(PLACEMENTS).toContain(p);
     for (const p of requireFirstJump) expect(interstitialPlacements).toContain(p);
+    expect(interstitialPlacements).toContain('travel');
+    expect(requireFirstJump).toContain('travel');
   });
 
   it('файл слота audio.legendArp.slot есть в assets/audio/sfx/ (OGG и MP3)', () => {

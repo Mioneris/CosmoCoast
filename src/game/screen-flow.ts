@@ -2,6 +2,7 @@
 // Закрытие: команда ядра → при InterstitialGate { call: true } показ interstitial через AdsPort → InputGuard
 // (палец, закрывший экран, не нажмёт кнопку под собой). Решение «звать ли рекламу» принимает ядро.
 import type Phaser from 'phaser';
+import type { GameEvent } from '../core/events';
 import type { GameCore } from '../core/game-core';
 import type { AdsPort } from '../services/ports';
 import { SceneKey } from './scenes/keys';
@@ -23,6 +24,8 @@ export interface ScreenDeps {
 }
 
 export interface CloseOptions {
+  /** Своя команда закрытия вместо closeAtlas / closeThemes: перелёт «Лететь» (ядро само отвечает о interstitial `travel`). */
+  readonly command?: (core: GameCore) => readonly GameEvent[];
   /** Не звать interstitial при любом ответе ядра: закрытие атласа кнопкой «Поехали!» в строке сектора (spec, вариант B). */
   readonly skipInterstitial?: boolean;
   /** После возврата в игру (игра уже идёт, ввод заглушен): например, команда гиперпрыжка. */
@@ -31,7 +34,8 @@ export interface CloseOptions {
 
 /** Закрыть экран `scene`: ядро, реклама по ответу ядра, возврат в игру. */
 export async function closeScreen(scene: Phaser.Scene, deps: ScreenDeps, kind: ScreenKind, options: CloseOptions = {}): Promise<void> {
-  const events = deps.session.run(closeCommand(kind));
+  const { command } = options;
+  const events = deps.session.run(command ? (core) => [...command(core)] : closeCommand(kind));
   const gate = events.find((e) => e.type === 'InterstitialGate');
   if (gate?.type === 'InterstitialGate' && gate.call && !options.skipInterstitial) await deps.ads.showInterstitial(gate.placement);
   deps.session.armGuard();

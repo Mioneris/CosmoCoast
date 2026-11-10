@@ -16,6 +16,7 @@ import { CALM_FAST, readDevParams } from './dev/params';
 import { AnalyticsDirector } from './game/analytics-director';
 import { AudioDirector } from './game/audio-map/audio-director';
 import { GameHost } from './game/game-host';
+import { wirePlatformSignals } from './game/platform-wiring';
 import { CalmDeck, CalmModel } from './game/model/calm-model';
 import { createGameConfig } from './game/game-config';
 import { createPerfStats } from './game/perf-stats';
@@ -117,17 +118,13 @@ async function main(): Promise<void> {
   let game: Phaser.Game | null = null;
   const host = new GameHost({ game: () => game, audio, saver, armGuard: () => session.armGuard() });
   audio.setMuted(!core.status().sound);
-  // звук платформы — до первого звука; пауза на старте (в том числе открытый interstitial) — тишина и стоп
-  audio.setPlatformAudio(platform.isAudioEnabled());
-  platform.onAudioStateChanged((enabled) => audio.setPlatformAudio(enabled));
-  platform.onPauseStateChanged((paused) => host.setPlatformPaused(paused));
-  if (platform.isPaused()) host.setPlatformPaused(true);
+  // сигналы платформы (звук, пауза, окно рекламы) — одним местом: game/platform-wiring.ts
+  wirePlatformSignals({ platform, audio, saver, gate: host.gate, armGuard: () => session.armGuard() });
   const syncHidden = (): void => {
     journal.log(`visibility ${document.hidden ? 'hidden' : 'visible'}`);
-    if (document.hidden) {
-      audio.pauseAll('hidden');
-      void saver.flush().catch(() => undefined);
-    } else audio.resumeAll('hidden');
+    if (document.hidden) audio.pauseAll('hidden');
+    else audio.resumeAll('hidden');
+    host.gate.hold('hidden', document.hidden);
   };
   document.addEventListener('visibilitychange', syncHidden);
   syncHidden();

@@ -58,6 +58,8 @@ export interface CoreStatus {
   readonly discoveryAvailable: boolean;
   /** Награда «Новый вид» выдана, тело ещё не лопнуто (флаг сейва). */
   readonly discoveryPending: boolean;
+  /** Тело награды «Новый вид» сейчас летит (спокойные фразы в это время не показываются, spec). */
+  readonly discoveryFlying: boolean;
   readonly doubleDust: { readonly active: boolean; readonly remainingMs: number };
   readonly cards: number;
   readonly atlas: Counter;
@@ -317,11 +319,34 @@ export class GameCore {
 
   /** «Поехали!» в строке купленного сектора: гиперпрыжок без оверлея, рекламы, сброса полоски и firstJump. */
   flyToBoughtSector(): GameEvent[] {
-    if (this.hyperjump) return reject('flyToBoughtSector', 'hyperjump');
     const target = [...this.freshSectors].filter((id) => id !== this.progress.sector).sort((a, b) => a - b)[0];
     if (target === undefined) return reject('flyToBoughtSector', 'noFreshSector');
+    return this.flyToSector(target, 'purchase', 'flyToBoughtSector', false);
+  }
+
+  /**
+   * «Лететь» в строке открытого, не текущего сектора (spec «Экраны → Атлас»): ответ о interstitial `travel`
+   * (после первого прыжка по полоске) и гиперпрыжок в этот сектор с надписью прибытия. Полоска «до прыжка»
+   * не сбрасывается, firstJump не ставится, пул видов не меняется (он по максимальному открытому сектору).
+   */
+  travelToSector(id: number): GameEvent[] {
+    if (this.hyperjump) return reject('travelToSector', 'hyperjump');
+    if (id === this.progress.sector) return reject('travelToSector', 'sameSector');
+    if (!this.progress.sectors.includes(id)) return reject('travelToSector', 'notOpen');
+    return this.flyToSector(id, 'travel', 'travelToSector', true);
+  }
+
+  private flyToSector(target: number, via: JumpVia, command: string, withAd: boolean): GameEvent[] {
+    if (this.hyperjump) return reject(command, 'hyperjump');
     const ev: GameEvent[] = [];
-    this.beginJump(target, 'purchase', ev);
+    if (withAd) {
+      const call = shouldCallInterstitial('travel', this.adsContext(false), this.data.config.ads);
+      ev.push({ type: 'InterstitialGate', placement: 'travel', call });
+    }
+    // атлас закрывается этой командой: «куплено на этом открытии» больше не действует
+    this.boughtThisVisit = false;
+    this.beginJump(target, via, ev);
+    if (withAd) ev.push({ type: 'SaveRequested', reason: 'atlasClose' });
     return ev;
   }
 
@@ -434,6 +459,7 @@ export class GameCore {
       vanish: this.vanish(),
       discoveryAvailable: this.hasUndiscovered(),
       discoveryPending: p.discoveryPending,
+      discoveryFlying: this.bodies.some((b) => b.spec.forced === 'discovery'),
       doubleDust: { active: this.doubleDust.active, remainingMs: this.doubleDust.remaining },
       cards: cardsCount(p),
       atlas: atlasGoal(this.catalog, this.isDiscovered),

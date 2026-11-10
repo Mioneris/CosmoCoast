@@ -130,7 +130,7 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'JumpStarted':
-          // одинаково для via 'bar' и 'purchase': тела снимаются, гиперпрыжок начинается с нуля
+          // одинаково для via 'bar', 'purchase' и 'travel': тела снимаются, гиперпрыжок начинается с нуля
           this.bodies.clear(e.clearedIds);
           this.warmUp(Math.max(e.to, this.deps.session.core.status().maxSector), PRIORITY.warmup);
           this.hyper = { elapsedMs: 0, to: e.to, nebulaStarted: false, announced: false };

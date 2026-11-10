@@ -264,6 +264,51 @@ describe('покупка сектора', () => {
     expect(core.flyToBoughtSector()).toEqual([{ type: 'CommandRejected', command: 'flyToBoughtSector', reason: 'hyperjump' }]);
   });
 
+  describe('travelToSector: «Лететь» в открытый сектор', () => {
+    const twoSectors = (extra: Record<string, unknown> = {}) => makeCore(saveJson({ species: { 'comet-ice': 1 }, sectors: [1, 2], sector: 2, jumpProgress: 30, flags: { firstJump: true }, ...extra }));
+
+    it('после первого прыжка: interstitial travel, JumpStarted travel, полоска и пул не меняются, firstJump не ставится', () => {
+      const core = twoSectors();
+      const poolBefore = core.status().maxSector;
+      const ev = core.travelToSector(1);
+      expect(ev[0]).toEqual({ type: 'InterstitialGate', placement: 'travel', call: true });
+      expect(ofType(ev, 'JumpStarted')[0]).toMatchObject({ from: 2, to: 1, via: 'travel' });
+      expect(has(ev, 'JumpReady')).toBe(false);
+      const done = tickUntil(core, (e) => has(e, 'JumpCompleted'));
+      expect(ofType(done, 'JumpCompleted')[0]).toMatchObject({ sector: 1, via: 'travel' });
+      expect(has(done, 'JumpProgressChanged')).toBe(false);
+      expect(core.status()).toMatchObject({ sector: 1, jumpProgress: 30, maxSector: poolBefore });
+      expect(core.sectorRows().map((r) => r.state).slice(0, 2)).toEqual(['here', 'open']);
+    });
+
+    it('до первого прыжка по полоске реклама не зовётся (requireFirstJump), а прыжок идёт; firstJump не ставится', () => {
+      const core = twoSectors({ flags: {} });
+      const ev = core.travelToSector(1);
+      expect(ev[0]).toEqual({ type: 'InterstitialGate', placement: 'travel', call: false });
+      expect(has(ev, 'JumpStarted')).toBe(true);
+      expect(core.status().flags.firstJump).toBe(false);
+    });
+
+    it('закрытое, текущее и во время гиперпрыжка — отклоняется; «куплено на этом открытии» после перелёта не действует', () => {
+      const core = twoSectors();
+      expect(core.travelToSector(3)).toEqual([{ type: 'CommandRejected', command: 'travelToSector', reason: 'notOpen' }]);
+      expect(core.travelToSector(2)).toEqual([{ type: 'CommandRejected', command: 'travelToSector', reason: 'sameSector' }]);
+      core.travelToSector(1);
+      expect(core.travelToSector(2)).toEqual([{ type: 'CommandRejected', command: 'travelToSector', reason: 'hyperjump' }]);
+      tickUntil(core, (e) => has(e, 'JumpCompleted'));
+      expect(ofType(core.closeAtlas(), 'InterstitialGate')[0]?.call).toBe(true);
+    });
+
+    it('строка открытого, не текущего сектора — «Лететь» (fly), у купленного и не посещённого — «Поехали!»', () => {
+      const price = config.sectors[2]?.price ?? 0;
+      const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, sectors: [1, 2], sector: 1, dust: price }));
+      core.buySector(3);
+      const rows = core.sectorRows();
+      expect(rows.find((r) => r.id === 2)).toMatchObject({ state: 'open', fresh: false });
+      expect(rows.find((r) => r.id === 3)).toMatchObject({ state: 'open', fresh: true });
+    });
+  });
+
   it('«свежий» сектор гаснет при прилёте любым способом (прыжок по полоске)', () => {
     const price = config.sectors[1]?.price ?? 0;
     const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, dust: price, jumpProgress: target - 1 }));

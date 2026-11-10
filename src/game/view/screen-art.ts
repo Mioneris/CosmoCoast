@@ -72,6 +72,12 @@ export function drawButton(g: G, width: number, height: number, accent: boolean)
   g.lineStyle(UI_SURFACE.strokePx, WHITE, UI_SURFACE.strokeAlpha).strokeRoundedRect(0, 0, width, height, height / 2);
 }
 
+/** Вторичная кнопка-таблетка «Лететь» (STYLE, «Строка сектора»): поверхность `#1B1F4A`, обводка 3 px акцентом. */
+export function drawSecondaryButton(g: G, width: number, height: number): void {
+  g.fillStyle(hexToInt('#1B1F4A'), 1).fillRoundedRect(0, 0, width, height, height / 2);
+  g.lineStyle(3, hexToInt(UI_COLOR.accent), 1).strokeRoundedRect(1.5, 1.5, width - 3, height - 3, height / 2);
+}
+
 /** Строка (сектор, трек): поверхность `#0E1230` / `#161B3F`, радиус 24, опциональная обводка 4 px акцентом. */
 export function drawRow(g: G, width: number, height: number, radius: number, fill: string, outlined: boolean): void {
   g.fillStyle(hexToInt(fill), 1).fillRoundedRect(0, 0, width, height, radius);

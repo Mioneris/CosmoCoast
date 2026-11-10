@@ -5,7 +5,8 @@
 // звук, обращения к хранилищам) и по пикселям скриншотов. Bridge вне площадки работает в режиме mock;
 // звук платформы и рекламу зонд подменяет на его объекте.
 // Проверяет: game_ready ровно один раз; старт без звука при isAudioEnabled = false; пауза платформы и
-// возобновление; свёрнутая вкладка глушит звук; interstitial и rewarded на mock-рекламе; перезагрузка
+// возобновление; свёрнутая вкладка глушит звук; interstitial и rewarded на mock-рекламе; чужая реклама
+// (показ самого Bridge в обход игры: пока окно открыто — 0 кадров, звук 0, ноль storage.set; после closed игра идёт сама); перезагрузка
 // посреди сессии сохраняет прогресс; ноль обращений игры к Web Storage, IndexedDB, cookies; ноль запросов
 // за пределы origin; ноль console.error; окна из hud-points.mjs → WINDOWS — без прокрутки страницы, HUD не
 // обрезан, фон на всё окно. Скриншоты окон — в reports/f10a/ (или в каталог из --shots).
@@ -342,6 +343,55 @@ async function adChecks() {
   await game.close();
 }
 
+// ====================== 3а. Чужая реклама ======================
+/** Показ рекламы самим Bridge (mock) в обход игры — так делает QA Tool: пока окно открыто, игра стоит и молчит. */
+async function foreignAdChecks() {
+  console.log('\n# Чужая реклама (showRewarded / showInterstitial самого Bridge, игра их не заказывала)');
+  const WINDOW_MS = 4000;
+  // на каждый вид рекламы своя страница: Bridge держит «показ идёт» отдельно и после rewarded с поздней наградой interstitial не пускает
+  for (const kind of ['rewarded', 'interstitial']) {
+    const game = await openGame({ probe: { mockAds: true } });
+    await game.load();
+    await game.tap(TAP.firstBody);
+    await sleep(800);
+    const music = await game.waitAudio(musicPlaying, 20000);
+    check(musicPlaying(music), `${kind}: перед показом музыка играет и цикл идёт`, JSON.stringify({ media: music.media }));
+    await game.page.evaluate((ms) => { window.__audit.adTimings = { opened: 80, closed: ms, rewarded: ms + 150 }; }, WINDOW_MS);
+    const seenBefore = await game.page.evaluate(() => window.__audit.ads.length);
+    const setsBefore = await game.page.evaluate(() => window.__audit.sets.length);
+    const from = game.journal.length;
+    await game.page.evaluate((k) => (k === 'rewarded' ? window.bridge.advertisement.showRewarded('foreign') : window.bridge.advertisement.showInterstitial('foreign')), kind);
+    // окно открылось: ждём состояние opened на объекте Bridge
+    const opened = await game.page.waitForFunction((n) => window.__audit.ads.slice(n).includes('opened'), seenBefore, { timeout: 5000 }).then(() => true, () => false);
+    await sleep(500); // плавное глушение звука и остановка кадра
+    const frames = await game.framesIn(800);
+    const level = await game.peak(800);
+    const during = await game.audio();
+    const setsDuring = (await game.page.evaluate(() => window.__audit.sets.length)) - setsBefore;
+    const windowLines = game.journal.slice(from).filter((l) => l.startsWith('ad window'));
+    trace(kind, JSON.stringify({ frames, level, windowLines }));
+    trace('journal', game.journal.slice(from).join(' | '));
+    check(opened && windowLines.includes(`ad window open (${kind} opened)`), `${kind}: игра увидела открытое окно чужой рекламы (журнал «ad window open»)`, windowLines.join(' | '));
+    check(frames <= 2, `${kind}: пока окно открыто, цикл игры стоит`, `кадров за 0,8 с: ${frames}`);
+    check(level < SILENCE_RMS && !musicPlaying(during), `${kind}: пока окно открыто, звука нет`, `уровень ${level.toExponential(2)}, музыка играет: ${during.playing}`);
+    check(setsDuring === 0, `${kind}: пока окно открыто, ни одного bridge.storage.set`, String(setsDuring));
+    const closed = await game.page.waitForFunction((n) => window.__audit.ads.slice(n).includes('closed'), seenBefore, { timeout: WINDOW_MS + 5000 }).then(() => true, () => false);
+    await sleep(1000);
+    const framesAfter = await game.framesIn(600);
+    const back = await game.waitAudio(musicPlaying, 10000);
+    const levelAfter = await game.peak(1500);
+    const closedLines = game.journal.slice(from).filter((l) => l.startsWith('ad window'));
+    trace('journal after', game.journal.slice(from).join(' | '));
+    check(closed && closedLines.some((l) => l.startsWith('ad window closed')), `${kind}: игра увидела закрытие окна (журнал «ad window closed»)`, closedLines.join(' | '));
+    check(framesAfter > 10, `${kind}: после closed игра идёт сама, без тапа`, `кадров за 0,6 с: ${framesAfter}`);
+    check(musicPlaying(back) && levelAfter > SILENCE_RMS, `${kind}: после closed звук вернулся`, `уровень ${levelAfter.toExponential(2)}`);
+    await sleep(config.ads.lateRewardMs + 500);
+    const save = await game.save();
+    check(save?.species?.[config.onboarding.firstBodySpeciesId] === 1 && save?.discoveryPending !== true, `${kind}: чужая реклама награды игре не дала (сейв: карточка на месте, награды нет)`);
+    await game.close();
+  }
+}
+
 // ====================== 4. Окна ======================
 /** Яркий пиксель: белые иконки и текст HUD на тёмном фоне. */
 const BRIGHT = 170;
@@ -483,6 +533,7 @@ try {
   await sessionChecks();
   await mutedStartChecks();
   await adChecks();
+  await foreignAdChecks();
   await windowChecks();
   console.log('\n# Общее по всем страницам аудита');
   check(foreignRequests.length === 0, 'ноль запросов за пределы origin', [...new Set(foreignRequests)].join(', '));

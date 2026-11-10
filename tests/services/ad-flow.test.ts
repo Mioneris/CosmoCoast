@@ -41,6 +41,7 @@ function flowRig(reject = false): FlowRig {
     ads: inner,
     audio: { pauseAll: (reason: SilenceReason) => log.push(`pause:${reason}`), resumeAll: (reason: SilenceReason) => log.push(`resume:${reason}`) },
     saver: {
+      block: (reason: string, on: boolean) => log.push(`${on ? 'block' : 'unblock'}:${reason}`),
       flush: () => {
         log.push('flush');
         return Promise.resolve();
@@ -56,13 +57,13 @@ describe('AdFlow', () => {
   it('порядок: сейв и тишина до показа; после — звук, самобудка, живой кадр, фильтр ввода, сейв', async () => {
     const { flow, log, finishAd, frame } = flowRig();
     const result = flow.showInterstitial('jump');
-    expect(log).toEqual(['flush', 'pause:ad', 'show:interstitial:jump']);
+    expect(log).toEqual(['flush', 'block:show', 'pause:ad', 'show:interstitial:jump']);
     finishAd('watched');
     await flushMicrotasks();
-    expect(log.slice(3)).toEqual(['resume:ad', 'wake']);
+    expect(log.slice(4)).toEqual(['resume:ad', 'unblock:show', 'wake']);
     frame();
     expect(await result).toBe('watched');
-    expect(log.slice(5)).toEqual(['guard', 'flush', 'ad_finished:{"kind":"interstitial","placement":"jump","result":"watched"}']);
+    expect(log.slice(7)).toEqual(['guard', 'flush', 'ad_finished:{"kind":"interstitial","placement":"jump","result":"watched"}']);
   });
 
   it('награда стоит в очереди, пока игра не активна: исход rewarded приходит только с живым кадром', async () => {
@@ -104,6 +105,7 @@ describe('AdFlow', () => {
     frame();
     expect(await result).toBe('error');
     expect(log.filter((l) => l === 'resume:ad' || l === 'wake')).toEqual(['resume:ad', 'wake']);
+    expect(log.filter((l) => l.endsWith(':show'))).toEqual(['block:show', 'unblock:show']);
   });
 });
 

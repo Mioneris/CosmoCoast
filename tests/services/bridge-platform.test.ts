@@ -58,25 +58,42 @@ describe('BridgePlatform', () => {
     expect(seen).toEqual([false, true]);
   });
 
-  it('interstitialState = opened на старте — сразу тишина и пауза, до закрытия рекламы', () => {
+  it('состояния рекламы: opened → окно открыто, closed и failed → закрыто, rewarded и loading окно не меняют; PAUSE/AUDIO не нужны', () => {
     const bridge = new FakeBridge();
-    bridge.adState.interstitialState = 'opened';
     const platform = new BridgePlatform(bridge, journal());
-    expect(platform.isPaused()).toBe(true);
-    expect(platform.isAudioEnabled()).toBe(false);
-    const audio: boolean[] = [];
-    const pause: boolean[] = [];
-    platform.onAudioStateChanged((enabled) => audio.push(enabled));
-    platform.onPauseStateChanged((paused) => pause.push(paused));
-    bridge.interstitial('closed');
-    expect(audio).toEqual([true]);
-    expect(pause).toEqual([false]);
+    const seen: boolean[] = [];
+    platform.onAdOpenChanged((open) => seen.push(open));
+    bridge.rewarded('loading');
+    bridge.rewarded('opened');
+    bridge.rewarded('opened');
+    expect(platform.isAdOpen()).toBe(true);
+    bridge.rewarded('rewarded');
+    expect(platform.isAdOpen()).toBe(true);
+    bridge.rewarded('closed');
+    bridge.interstitial('loading');
+    bridge.interstitial('opened');
+    bridge.interstitial('failed');
+    expect(seen).toEqual([true, false, true, false]);
+    // паузу и звук платформы окно рекламы само не трогает: это добавка к PAUSE/AUDIO, а не их замена
     expect(platform.isPaused()).toBe(false);
     expect(platform.isAudioEnabled()).toBe(true);
-    // дальше interstitial сам по себе паузу не трогает: её ведут события платформы
+  });
+
+  it('открыта одна реклама, пока открыта хоть одна из двух; на старте учитываются interstitialState и rewardedState', () => {
+    const bridge = new FakeBridge();
+    bridge.adState.rewardedState = 'opened';
+    const platform = new BridgePlatform(bridge, journal());
+    expect(platform.isAdOpen()).toBe(true);
+    const seen: boolean[] = [];
+    platform.onAdOpenChanged((open) => seen.push(open));
     bridge.interstitial('opened');
+    bridge.rewarded('closed');
+    expect(seen).toEqual([]);
     bridge.interstitial('closed');
-    expect(pause).toEqual([false]);
+    expect(seen).toEqual([false]);
+    const second = new FakeBridge();
+    second.adState.interstitialState = 'opened';
+    expect(new BridgePlatform(second, journal()).isAdOpen()).toBe(true);
   });
 
   it('gameReady — platform.sendMessage("game_ready") ровно один раз', () => {

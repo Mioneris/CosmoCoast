@@ -5,7 +5,8 @@ import type { Counter } from './goals/goals';
 import type { HintId } from './onboarding/hints';
 import type { BodySpec } from './spawn/body-spec';
 
-export type JumpVia = 'bar' | 'purchase';
+/** bar — по полоске; purchase — «Поехали!» у купленного сектора; travel — «Лететь» в открытый сектор из атласа. */
+export type JumpVia = 'bar' | 'purchase' | 'travel';
 export type UnlockVia = 'dust' | 'rewarded';
 export type RewardKind = 'discovery' | 'doubleDust' | 'rareFind' | 'theme' | 'track';
 export type SaveReason = 'card' | 'purchase' | 'theme' | 'track' | 'atlasClose' | 'themesClose' | 'jump' | 'discovery';

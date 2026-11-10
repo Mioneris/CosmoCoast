@@ -20,7 +20,7 @@ import { AtlasCard } from '../view/atlas-card';
 import { ContentKit } from '../view/content-kit';
 import { addIcon, kindIconName, paintImage } from '../view/icons';
 import type { TextureStore } from '../textures/texture-store';
-import { drawButton, drawRow } from '../view/screen-art';
+import { drawButton, drawRow, drawSecondaryButton } from '../view/screen-art';
 import { ScreenChrome } from '../view/screen-chrome';
 import { ScrollArea } from '../view/scroll-area';
 import { attachViewport, type ViewRect } from '../view/viewport';
@@ -196,6 +196,9 @@ export class AtlasScene extends Phaser.Scene {
     const lock = kit.icon('lock', bx + R.button.width / 2, by + R.button.height / 2, 40, { tint: UI_COLOR.textMuted });
     const label = kit.text('', { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.textMuted });
     // «Поехали!» (вариант B): акцентная кнопка с пульсом 1→1.06 за 0.9 с; пульсирует подложка, подпись на месте
+    // «Лететь» (перелёт): вторичная кнопка, без пульса
+    const flyBg = kit.image('btn:secondary', R.button.width, R.button.height, (g) => drawSecondaryButton(g, R.button.width, R.button.height), bx, by);
+    const flyLabel = kit.text(t('ui.sector.fly'), { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.text });
     const goBg = kit.image('btn:accent', R.button.width, R.button.height, (g) => drawButton(g, R.button.width, R.button.height, true), bx, by);
     const goLabel = kit.text(t('ui.jump.go'), { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.textOnAccent });
     let goOn = false;
@@ -226,12 +229,14 @@ export class AtlasScene extends Phaser.Scene {
       price.setContent(t('ui.price', { n: v.price }), kit.contentView);
       lock.setVisible(v.action === 'locked');
       gem.setVisible(buy);
-      label.object.setVisible(v.action === 'here' || v.action === 'open');
-      label.setContent(v.action === 'here' ? t('ui.sector.here') : t('ui.sector.open'), kit.contentView);
-      label.setColor(v.action === 'here' ? UI_COLOR.accent : UI_COLOR.textMuted, kit.contentView);
+      label.object.setVisible(v.action === 'here');
+      label.setContent(t('ui.sector.here'), kit.contentView);
+      label.setColor(UI_COLOR.accent, kit.contentView);
+      flyBg.setVisible(v.action === 'fly');
+      flyLabel.object.setVisible(v.action === 'fly');
     };
     refresh(row);
-    return { id: row.id, objects: [bg, bgHere, emblem, name.object, species.object, progress.object, button, gem, price.object, lock, label.object, goBg, goLabel.object], refresh, button: buttonBox, goVisible: () => goOn, pulse };
+    return { id: row.id, objects: [bg, bgHere, emblem, name.object, species.object, progress.object, button, gem, price.object, lock, label.object, flyBg, flyLabel.object, goBg, goLabel.object], refresh, button: buttonBox, goVisible: () => goOn, pulse };
   }
 
   // ---------- данные ----------
@@ -370,6 +375,13 @@ export class AtlasScene extends Phaser.Scene {
     void closeScreen(this, this.deps, 'atlas', { skipInterstitial: true, after: () => session.run((core) => core.flyToBoughtSector()) });
   }
 
+  /** «Лететь» в строке открытого сектора: атлас закрывается командой перелёта, interstitial `travel` решает ядро (spec). */
+  private travelTo(sector: number): void {
+    if (this.closing) return;
+    this.closing = true;
+    void closeScreen(this, this.deps, 'atlas', { command: (core) => core.travelToSector(sector) });
+  }
+
   private applyTab(tab: number): void {
     this.tab = tab;
     this.chrome.setTab(tab);
@@ -407,6 +419,9 @@ export class AtlasScene extends Phaser.Scene {
       else if (action === 'go') {
         this.deps.session.uiTap();
         this.flyToBought();
+      } else if (action === 'fly') {
+        this.deps.session.uiTap();
+        this.travelTo(item.id);
       }
     }
   }

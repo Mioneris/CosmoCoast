@@ -1,5 +1,5 @@
 // Ход показа рекламы вокруг любого AdsPort (spec «Монетизация», «Сохранения»; docs/playgama.md §3):
-//   до показа  — сброс сейва (реклама может убить вкладку) и причина тишины 'ad';
+//   до показа  — сброс сейва (реклама может убить вкладку), затем запись закрыта до исхода и причина тишины 'ad';
 //   после      — снять 'ad', разбудить игру (реклама забирает фокус окна, и пауза платформы сама может
 //                не сняться до тапа), дождаться живого кадра, заглушить ввод input.guardMs, снова сбросить сейв.
 // Исход отдаётся вызывающему только на живом кадре игры: так награда «стоит в очереди» и применяется,
@@ -19,7 +19,7 @@ export interface AdHost {
 export interface AdFlowDeps {
   readonly ads: AdsPort;
   readonly audio: Pick<AudioPort, 'pauseAll' | 'resumeAll'>;
-  readonly saver: { flush(): Promise<void> };
+  readonly saver: { flush(): Promise<void>; block(reason: string, on: boolean): void };
   readonly host: AdHost;
   readonly analytics: AnalyticsPort;
 }
@@ -42,6 +42,8 @@ export class AdFlow implements AdsPort {
   private async run(kind: 'interstitial' | 'rewarded', placement: string | undefined, show: () => Promise<AdResult>): Promise<AdResult> {
     const { audio, saver, host, analytics } = this.deps;
     void saver.flush().catch(() => undefined);
+    // пока реклама идёт, в storage не пишется ничего; после неё flush пишет, только если состояние изменилось
+    saver.block('show', true);
     audio.pauseAll('ad');
     let result: AdResult;
     try {
@@ -50,6 +52,7 @@ export class AdFlow implements AdsPort {
       result = 'error';
     }
     audio.resumeAll('ad');
+    saver.block('show', false);
     host.wake();
     await host.whenActive();
     host.armGuard();
