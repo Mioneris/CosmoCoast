@@ -202,3 +202,50 @@ export const THEMES_LAYOUT = {
     rewardedButton: { width: 56, height: 56 },
   },
 } as const;
+
+/**
+ * Карта галактики на вкладке «Сектора» (docs/STYLE.md, «Атлас → Карта галактики»). Координаты — холст 540×960;
+ * вид переводит их в координаты содержимого вычитанием `top`. Допущение STYLE: зона r 64 и расстояния проверить пальцем.
+ */
+export const GALAXY_MAP = {
+  /** Область вкладки: y 188..936. */
+  top: 188,
+  height: 748,
+  sceneSize: 160,
+  hitRadius: 64,
+  /** Центр области, сторона подписи (справа — текст слева от точки привязки), цвета сцены. */
+  regions: [
+    { id: 1, x: 185, y: 722, labelSide: 'right', main: '#C98B5E', second: '#E6E9FF' },
+    { id: 2, x: 345, y: 604, labelSide: 'left', main: '#7A5CFF', second: '#2FD6C4' },
+    { id: 3, x: 200, y: 486, labelSide: 'right', main: '#FF8A4D', second: '#FFC46B' },
+    { id: 4, x: 355, y: 368, labelSide: 'left', main: '#FF4D8D', second: '#FF9A3D' },
+    { id: 5, x: 245, y: 250, labelSide: 'right', main: '#4D6BFF', second: '#E8F0FF' },
+  ] as const,
+  label: { dx: 84, nameSize: FONT_SIZE.S, progressDy: 24, progressSize: 18, gemPx: 22, gemGap: 6, activeAlpha: 1, restAlpha: 0.8 },
+  /** Подсветка текущей: 3 круга вокруг центра, «дыхание» множителем α. */
+  current: { radii: [104, 91, 78], alphas: [0.14, 0.2, 0.23], breathMin: 0.55, breathMax: 0.85, periodMs: 4000 },
+  /** Свечение закрытых: круги, ядро и пятно второго цвета; next ярче в 1,8 раза. */
+  glow: { radii: [92, 72, 52], alphas: [0.07, 0.1, 0.13], coreRadius: 18, coreAlpha: 0.14, spotRadius: 30, spotDx: 14, spotDy: -10, spotAlpha: 0.1, flickerMin: 0.85, periodMs: 6000, nextBoost: 1.8 },
+  fog: {
+    color: '#1A1F3D',
+    /** edge = y центра максимального открытого − edgeOffset. */
+    edgeOffset: 70,
+    fillAbove: 50,
+    edgeTextureBelow: 30,
+    edgeTextureHeight: 160,
+    depthColor: '#20264C',
+    depthAlpha: 0.7,
+    depthCount: 5,
+    stars: 26,
+    sparks: 3,
+    sparkPx: 8,
+    driftEdge: { px: 6, periodMs: 12000 },
+    driftDepth: { px: 4, periodMs: 9000 },
+  },
+  ring: { radius: 86, strokePx: 3, dash: 2, gap: 10, alpha: 0.5 },
+  plate: { x: 22, y: 800, width: 496, height: 132, radius: 28, emblem: { x: 20, y: 22, size: 88 }, name: { x: 124, y: 42, size: 26 }, species: { x: 124, y: 78 }, progress: { x: 124, y: 106 }, button: { x: 328, y: 38, width: 150, height: 56 }, gemPx: 26, slideMs: 200, hideMs: 150, crossfadeMs: 120 },
+  /** Покупка: туман отступает, свечение гаснет, сцена проявляется. */
+  purchase: { fogMs: 1200, glowFadeMs: 600, sceneFadeMs: 800 },
+  /** Сколько ниже верха области лежит край, когда купили всё: туман ушёл за верх. */
+  edgeGone: 160,
+} as const;

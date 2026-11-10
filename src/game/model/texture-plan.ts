@@ -3,7 +3,7 @@
 // сами SVG-строки приходят снаружи (textures/svg-sources.ts), растеризует textures/texture-store.ts.
 import type { Palette, Species } from '../../data/types';
 
-export type AssetGroup = 'bodies' | 'fx' | 'bg' | 'icons' | 'emblems';
+export type AssetGroup = 'bodies' | 'fx' | 'bg' | 'icons' | 'emblems' | 'map';
 
 /** Что растеризовать: источник (группа + имя файла без .svg), палитра, размер растра и ключ текстуры. */
 export interface TextureRequest {
@@ -116,6 +116,28 @@ export function iconRequest(name: string): TextureRequest {
 
 export function emblemRequest(name: string): TextureRequest {
   return { key: emblemKey(name), group: 'emblems', name, palette: null, width: EMBLEM_TEXTURE_PX, height: EMBLEM_TEXTURE_PX, flipY: false };
+}
+
+/**
+ * Карта галактики (STYLE «Карта галактики → Вес и память»): сцены 160 логических px, край тумана 540×160,
+ * река 540×748 (viewBox в координатах холста). Растр на DPR 2; река мягкая и может идти с масштабом < 1.
+ */
+export const MAP_SECTORS = [1, 2, 3, 4, 5] as const;
+export const mapKey = (name: string): string => `map:${name}`;
+const MAP_DPR = 2;
+/** Река мягкая (STYLE «Вес и память»): растр вполовину, ≈ −4,8 МБ; измерено в Ф13 (reports/F13.md). */
+export const MAP_RIVER_SCALE = 0.5;
+const REGION_PX = 160 * MAP_DPR;
+const FOG_EDGE_PX = [540 * MAP_DPR, 160 * MAP_DPR] as const;
+const RIVER_PX = [540 * MAP_DPR, 748 * MAP_DPR] as const;
+
+export function mapRequests(riverScale = MAP_RIVER_SCALE): TextureRequest[] {
+  const make = (name: string, width: number, height: number): TextureRequest => ({ key: mapKey(name), group: 'map', name, palette: null, width, height, flipY: false });
+  return [
+    make('river', Math.round(RIVER_PX[0] * riverScale), Math.round(RIVER_PX[1] * riverScale)),
+    make('fog-edge', FOG_EDGE_PX[0], FOG_EDGE_PX[1]),
+    ...MAP_SECTORS.map((n) => make(`region-${n}`, REGION_PX, REGION_PX)),
+  ];
 }
 
 /** Имена файлов ассетов по группам (из import.meta.glob). */

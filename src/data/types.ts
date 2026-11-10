@@ -6,6 +6,25 @@ export type Tier = 'common' | 'rare' | 'legend';
 export type PatternId = 'depth' | 'flyby' | 'fall' | 'drift';
 export type SizeClass = 'S' | 'M' | 'L';
 export type SectorId = 1 | 2 | 3 | 4 | 5;
+/** Вид полоски «до прыжка», вариант F (docs/STYLE.md, «Полоска «до прыжка»»). */
+export interface JumpBarConfig {
+  readonly fillStepMs: number;
+  readonly starsPerPop: number;
+  readonly starSizes: readonly number[];
+  readonly starDelayMs: readonly number[];
+  /** [мин, макс] подъём звезды вверх, px. */
+  readonly starRisePx: readonly number[];
+  readonly starDriftPx: number;
+  readonly starLifeMs: number;
+  readonly starPoolGuard: number;
+  readonly blinkColor: string;
+  readonly blinkPeriodSec: number;
+  /** Отступы трёх «таблеток» ореола от полоски, px. */
+  readonly haloOffsets: readonly number[];
+  readonly haloAlpha: readonly number[];
+  readonly fadeOutMs: number;
+}
+
 export type InterstitialPlacement = 'jump' | 'atlasClose' | 'themesClose' | 'travel';
 export type Lang = 'en' | 'ru';
 
@@ -153,6 +172,7 @@ export interface Config {
     readonly flashAlphaMax: number;
     readonly zoomMax: number;
     readonly texturesPerFrame: number;
+    readonly bar: JumpBarConfig;
   };
   readonly sectors: readonly SectorConfig[];
   readonly nebula: { readonly blobs: number; readonly blendMode: string; readonly driftPxPerSec: number };

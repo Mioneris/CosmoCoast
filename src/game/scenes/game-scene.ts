@@ -15,6 +15,7 @@ import { discRadius } from '../model/disc-radius';
 import { ThemeBackground } from '../view/background';
 import { BodyLayer } from '../view/body-layer';
 import { FxLayer } from '../view/fx-layer';
+import type { ParticleBudget } from '../model/particle-budget';
 import { SpaceBackdrop } from '../view/space-backdrop';
 import { attachViewport, type ViewRect } from '../view/viewport';
 import { NEBULA_FADE_MS } from '../style';
@@ -46,6 +47,11 @@ export class GameScene extends Phaser.Scene {
   private background!: ThemeBackground;
   private bodies!: BodyLayer;
   private fx!: FxLayer;
+
+  /** Общий пул частиц (звёзды полоски «до прыжка» берут из него места). */
+  get particlePool(): ParticleBudget {
+    return this.fx.pool;
+  }
   private backdrop!: SpaceBackdrop;
   private view: ViewRect | null = null;
   private readySent = false;

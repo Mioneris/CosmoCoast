@@ -1,5 +1,5 @@
 // Проверка данных вместо рантайм-валидатора (docs/architecture.md, «Данные и проверки»).
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { config, musicFile, species, themesFile } from '../src/data';
@@ -311,5 +311,47 @@ describe('music.json', () => {
   it('в бандл идут только поля игры: адресов source и author нет', () => {
     for (const tr of tracks) expect(Object.keys(tr).every((k) => ['id', 'name', 'mood', 'previewStartSec', 'key', 'tuneCents'].includes(k)), tr.id).toBe(true);
     expect(JSON.stringify(musicFile)).not.toMatch(/https?:/);
+  });
+});
+
+describe('config.json: полоска «до прыжка» (jump.bar, вариант F)', () => {
+  const bar = config.jump.bar;
+  it('звёзды: размеры и задержки на каждую, подъём [мин, макс], жизнь и защита пула в пределах пула частиц', () => {
+    expect(bar.starSizes).toHaveLength(bar.starsPerPop);
+    expect(bar.starDelayMs).toHaveLength(bar.starsPerPop);
+    expect(bar.starRisePx).toHaveLength(2);
+    expect(bar.starRisePx[0] ?? 0).toBeGreaterThan(0);
+    expect(bar.starRisePx[1] ?? 0).toBeGreaterThanOrEqual(bar.starRisePx[0] ?? 0);
+    expect(bar.starLifeMs).toBeGreaterThan(0);
+    expect(bar.starPoolGuard).toBeLessThan(config.particles.max);
+    expect(bar.fillStepMs).toBeGreaterThan(0);
+  });
+
+  it('мигание: цвет #RRGGBB, период > 0, три таблетки ореола с отступами и α, ореол не задевает чип сектора (y ≥ 146)', () => {
+    expect(bar.blinkColor).toMatch(/^#[0-9A-Fa-f]{6}$/);
+    expect(bar.blinkPeriodSec).toBeGreaterThan(0);
+    expect(bar.haloOffsets).toHaveLength(3);
+    expect(bar.haloAlpha).toHaveLength(3);
+    expect(bar.haloAlpha.every((a) => a > 0 && a <= 1)).toBe(true);
+    // полоска y=124, высота 14: нижний край 131 + максимальный отступ ≤ 146 − 1
+    expect(131 + Math.max(...bar.haloOffsets)).toBeLessThan(146);
+    expect(bar.fadeOutMs).toBeGreaterThan(0);
+  });
+});
+
+describe('assets/map: карта галактики', () => {
+  const dir = resolve(__dirname, '../assets/map');
+  const names = ['region-1', 'region-2', 'region-3', 'region-4', 'region-5', 'fog-edge', 'river'];
+  it('ровно 7 файлов: region-1..5, fog-edge, river', () => {
+    const files = readdirSync(dir).filter((f) => f.endsWith('.svg')).sort();
+    expect(files).toEqual(names.map((n) => `${n}.svg`).sort());
+  });
+  it.each(names)('%s.svg: без <text>, <image> и внешних ссылок', (name) => {
+    const svg = readFileSync(resolve(dir, `${name}.svg`), 'utf8');
+    expect(svg).toMatch(/<svg[\s>]/);
+    expect(svg).not.toMatch(/<text[\s>]/i);
+    expect(svg).not.toMatch(/<image[\s>]/i);
+    expect(svg).not.toMatch(/(?:href|src)\s*=\s*["'](?!#)/i);
+    expect(svg).not.toMatch(/https?:\/\/(?!www\.w3\.org)/i);
   });
 });

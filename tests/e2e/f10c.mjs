@@ -60,10 +60,12 @@ async function travel(firstJump) {
   await openSectorsTab(pg);
   const before = await core(pg, (c) => ({ sector: c.status().sector, bar: c.status().jumpProgress, first: c.status().flags.firstJump }));
   check(before.sector === 2 && before.bar === 30, 'старт: сектор 2, полоска 30', JSON.stringify(before));
-  const flyVisible = await scene(pg, 'atlas', (s) => s.sectorsKit.layer.list.filter((o) => o.texture && o.texture.key.includes('btn:secondary') && o.visible).length);
-  check(flyVisible === 1, 'в строке открытого не текущего сектора 1 видна кнопка «Лететь» (одна)', String(flyVisible));
+  await pg.mouse.click(185, 722); // область сектора 1 (карта галактики, Ф13)
+  await pg.waitForTimeout(500);
+  const plate = await scene(pg, 'atlas', (s) => s.galaxy.debug.plate);
+  check(plate.visible && plate.sector === 1 && plate.action === 'fly', 'плашка открытого не текущего сектора 1 с кнопкой «Лететь»', JSON.stringify(plate));
   const interBefore = logs.filter((l) => l.includes('ads] interstitial')).length;
-  await pg.mouse.click(423, 188 + 66); // строка 1: кнопка справа
+  await pg.mouse.click(425, 866); // кнопка плашки
   await pg.waitForTimeout(500);
   const mid = await core(pg, (c) => ({ jump: c.status().hyperjumping, sector: c.status().sector }));
   check(mid.jump, 'тап «Лететь» → гиперпрыжок идёт', JSON.stringify(mid));

@@ -3,7 +3,6 @@
 // sectorRows), покупка — core.buySector, «просмотрено» — core.markCardSeen, закрытие — core.closeAtlas.
 import Phaser from 'phaser';
 import type { GameEvent } from '../../core/events';
-import type { SectorRow } from '../../core/game-core';
 import type { Config, Species } from '../../data/types';
 import { t } from '../../i18n';
 import type { AdsPort } from '../../services/ports';
@@ -11,16 +10,14 @@ import { ATLAS_LAYOUT, type Box } from '../layout';
 import { atlasTotals, cardViews, chipViews, FILTER_ROWS, type AtlasData, type CardView, type FilterId } from '../model/atlas-model';
 import { edgeAlpha } from '../model/scroll-model';
 import { cellPos, gridContentHeight, visibleIndices, type GridSpec } from '../model/grid-model';
-import { pulseScale } from '../model/anim';
-import { sectorRowView } from '../model/shop-model';
 import { closeScreen } from '../screen-flow';
 import type { GameSession } from '../session';
-import { CARD_SEEN_DWELL_MS, GO_PULSE, UI_COLOR } from '../style';
+import { CARD_SEEN_DWELL_MS, UI_COLOR } from '../style';
 import { AtlasCard } from '../view/atlas-card';
 import { ContentKit } from '../view/content-kit';
 import { addIcon, kindIconName, paintImage } from '../view/icons';
 import type { TextureStore } from '../textures/texture-store';
-import { drawButton, drawRow, drawSecondaryButton } from '../view/screen-art';
+import { GalaxyMap, type PlateAction } from '../view/galaxy-map';
 import { ScreenChrome } from '../view/screen-chrome';
 import { ScrollArea } from '../view/scroll-area';
 import { attachViewport, type ViewRect } from '../view/viewport';
@@ -43,18 +40,6 @@ interface ChipWidget {
   readonly text: CrispText;
 }
 
-interface SectorItem {
-  readonly id: number;
-  readonly objects: Phaser.GameObjects.GameObject[];
-  readonly refresh: (row: SectorRow) => void;
-  /** Область кнопки в координатах контента. */
-  readonly button: Box;
-  /** Кнопка «Поехали!» показана (купленный и не посещённый сектор). */
-  goVisible: () => boolean;
-  /** Пульс кнопки «Поехали!»: масштаб вокруг центра. */
-  readonly pulse: (scale: number) => void;
-}
-
 const A = ATLAS_LAYOUT;
 const gridSpec: GridSpec = A.grid;
 
@@ -73,10 +58,9 @@ export class AtlasScene extends Phaser.Scene {
   private tab = 0;
   private newIds = new Set<string>();
   private dwell = new Map<string, number>();
-  private sectorItems: SectorItem[] = [];
+  private galaxy!: GalaxyMap;
   private showGoalLine = false;
   private closing = false;
-  private goMs = 0;
 
   constructor(private readonly deps: AtlasSceneDeps) {
     super(SceneKey.Atlas);
@@ -89,14 +73,12 @@ export class AtlasScene extends Phaser.Scene {
   create(): void {
     const { session } = this.deps;
     this.closing = false;
-    this.goMs = 0;
     this.filter = 'all';
     this.tab = 0;
     this.chips = [];
     this.pool = [];
     this.active = new Map();
     this.dwell = new Map();
-    this.sectorItems = [];
     this.speciesById = new Map(session.core.catalog.all.map((s) => [s.id, s]));
     this.newIds = new Set(session.core.unseenIds());
 
@@ -129,11 +111,7 @@ export class AtlasScene extends Phaser.Scene {
 
   override update(_time: number, delta: number): void {
     this.chrome.update(delta);
-    this.goMs += delta;
-    if (this.tab === 1) {
-      const k = pulseScale(this.goMs, Number.POSITIVE_INFINITY, GO_PULSE.periodMs, GO_PULSE.amplitude);
-      for (const item of this.sectorItems) if (item.goVisible()) item.pulse(k);
-    }
+    if (this.tab === 1) this.galaxy.update(delta);
     const area = this.tab === 0 ? this.cardsScroll : this.sectorsScroll;
     const moved = area.update(delta);
     if (this.tab === 0) {
@@ -167,76 +145,21 @@ export class AtlasScene extends Phaser.Scene {
     });
   }
 
+  /** Вкладка «Сектора» — карта галактики (view/galaxy-map.ts); прокрутки нет, область нужна для клипа и тапа. */
   private buildSectors(): void {
-    const rows = this.deps.session.core.sectorRows();
-    const R = A.sectorRow;
-    rows.forEach((row, i) => {
-      const y = i * (R.height + R.gap);
-      this.sectorItems.push(this.buildSectorRow(row, R.marginX, y));
+    const { session, store, config } = this.deps;
+    this.sectorsScroll.setContentHeight(A.sectorsArea.height, true);
+    this.galaxy = new GalaxyMap({
+      scene: this,
+      kit: this.sectorsKit,
+      store,
+      config,
+      rows: () => session.core.sectorRows(),
+      released: session.core.catalog.releasedSectors,
+      onAction: (a) => this.onPlateAction(a),
+      onTapSound: () => session.uiTap(),
     });
-    this.sectorsScroll.setContentHeight(rows.length * R.height + Math.max(0, rows.length - 1) * R.gap, true);
-  }
-
-  private buildSectorRow(row: SectorRow, x: number, y: number): SectorItem {
-    const kit = this.sectorsKit;
-    const R = A.sectorRow;
-    const sector = this.deps.config.sectors.find((s) => s.id === row.id);
-    const bg = kit.image('row', R.width, R.height, (g) => drawRow(g, R.width, R.height, R.radius, UI_COLOR.surface, false), x, y);
-    const bgHere = kit.image('row:here', R.width, R.height, (g) => drawRow(g, R.width, R.height, R.radius, UI_COLOR.surface, true), x, y);
-    const emblem = kit.emblem(sector?.emblem ?? '', x + R.emblem.x + R.emblem.size / 2, y + R.height / 2, R.emblem.size);
-    const name = kit.text(t(`sector.${row.id}`), { x: x + R.text.x, y: y + R.text.nameY, fontSize: R.text.nameSize, color: UI_COLOR.text, originX: 0 });
-    const species = kit.text('', { x: x + R.text.x, y: y + R.text.speciesY, fontSize: R.text.smallSize, color: UI_COLOR.textMuted, originX: 0 });
-    const progress = kit.text('', { x: x + R.text.x, y: y + R.text.progressY, fontSize: R.text.smallSize, color: UI_COLOR.accent, originX: 0 });
-    const bx = x + R.width - R.button.right - R.button.width;
-    const by = y + (R.height - R.button.height) / 2;
-    const buttonBox: Box = { x: bx, y: by, width: R.button.width, height: R.button.height };
-    const button = kit.image('btn:accent', R.button.width, R.button.height, (g) => drawButton(g, R.button.width, R.button.height, true), bx, by);
-    const gem = kit.icon('dust-gem', bx + 20 + R.gemPx / 2, by + R.button.height / 2, R.gemPx);
-    const price = kit.text('', { x: bx + 28 + R.gemPx + 6 + 36, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.textOnAccent });
-    const lock = kit.icon('lock', bx + R.button.width / 2, by + R.button.height / 2, 40, { tint: UI_COLOR.textMuted });
-    const label = kit.text('', { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.textMuted });
-    // «Поехали!» (вариант B): акцентная кнопка с пульсом 1→1.06 за 0.9 с; пульсирует подложка, подпись на месте
-    // «Лететь» (перелёт): вторичная кнопка, без пульса
-    const flyBg = kit.image('btn:secondary', R.button.width, R.button.height, (g) => drawSecondaryButton(g, R.button.width, R.button.height), bx, by);
-    const flyLabel = kit.text(t('ui.sector.fly'), { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.text });
-    const goBg = kit.image('btn:accent', R.button.width, R.button.height, (g) => drawButton(g, R.button.width, R.button.height, true), bx, by);
-    const goLabel = kit.text(t('ui.jump.go'), { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: R.text.smallSize + 4, color: UI_COLOR.textOnAccent });
-    let goOn = false;
-    const baseW = R.button.width + 8;
-    const baseH = R.button.height + 8;
-    const pulse = (k: number): void => {
-      goBg.setDisplaySize(baseW * k, baseH * k).setPosition(bx + R.button.width / 2 - (baseW * k) / 2, by + R.button.height / 2 - (baseH * k) / 2);
-    };
-
-    const refresh = (r: SectorRow): void => {
-      const v = sectorRowView(r);
-      bg.setVisible(v.action !== 'here');
-      bgHere.setVisible(v.action === 'here');
-      species.setContent(t('ui.sector.species', { n: v.progress.k }), kit.contentView);
-      progress.setContent(t('ui.sector.progress', { n: v.progress.n, k: v.progress.k }), kit.contentView);
-      progress.setColor(v.progress.complete ? UI_COLOR.success : UI_COLOR.accent, kit.contentView);
-      const buy = v.action === 'buy';
-      goOn = v.action === 'go';
-      goBg.setVisible(goOn);
-      goLabel.object.setVisible(goOn);
-      if (!goOn) pulse(1);
-      button.setVisible(buy);
-      button.setAlpha(v.dimmed ? 0.5 : 1);
-      gem.setVisible(buy || v.action === 'locked');
-      gem.setAlpha(v.dimmed ? 0.5 : 1);
-      price.object.setVisible(buy);
-      price.object.setAlpha(v.dimmed ? 0.5 : 1);
-      price.setContent(t('ui.price', { n: v.price }), kit.contentView);
-      lock.setVisible(v.action === 'locked');
-      gem.setVisible(buy);
-      label.object.setVisible(v.action === 'here');
-      label.setContent(t('ui.sector.here'), kit.contentView);
-      label.setColor(UI_COLOR.accent, kit.contentView);
-      flyBg.setVisible(v.action === 'fly');
-      flyLabel.object.setVisible(v.action === 'fly');
-    };
-    refresh(row);
-    return { id: row.id, objects: [bg, bgHere, emblem, name.object, species.object, progress.object, button, gem, price.object, lock, label.object, flyBg, flyLabel.object, goBg, goLabel.object], refresh, button: buttonBox, goVisible: () => goOn, pulse };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.galaxy.release());
   }
 
   // ---------- данные ----------
@@ -255,11 +178,6 @@ export class AtlasScene extends Phaser.Scene {
     this.cards = cardViews(data, this.filter);
     this.cardsScroll.setContentHeight(gridContentHeight(this.cards.length, gridSpec), resetScroll);
     this.rebindAll();
-    const rows = this.deps.session.core.sectorRows();
-    for (const item of this.sectorItems) {
-      const row = rows.find((r) => r.id === item.id);
-      if (row) item.refresh(row);
-    }
   }
 
   private paintChips(data: AtlasData): void {
@@ -390,6 +308,8 @@ export class AtlasScene extends Phaser.Scene {
     this.sectorsKit.layer.setVisible(!cards);
     this.cardsScroll.setActive(cards);
     this.sectorsScroll.setActive(!cards);
+    if (cards) this.galaxy?.leave();
+    else this.galaxy?.open();
     for (const chip of this.chips) chip.baked.image.setVisible(cards);
     for (const chip of this.chips) chip.text.object.setVisible(cards);
     for (const chip of this.chips) chip.icon?.setVisible(cards);
@@ -410,24 +330,28 @@ export class AtlasScene extends Phaser.Scene {
   }
 
   private onSectorTap(x: number, y: number): void {
-    for (const item of this.sectorItems) {
-      const b = item.button;
-      if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) continue;
-      const row = this.deps.session.core.sectorRows().find((r) => r.id === item.id);
-      const action = row ? sectorRowView(row).action : null;
-      if (action === 'buy') this.deps.session.run((core) => core.buySector(item.id));
-      else if (action === 'go') {
-        this.deps.session.uiTap();
-        this.flyToBought();
-      } else if (action === 'fly') {
-        this.deps.session.uiTap();
-        this.travelTo(item.id);
-      }
+    this.galaxy.tap(x, y);
+  }
+
+  /** Кнопка плашки: те же команды, что у строки сектора (spec «Экраны → Атлас»). */
+  private onPlateAction(a: PlateAction): void {
+    const { session } = this.deps;
+    if (a.action === 'buy') {
+      session.run((core) => core.buySector(a.sector));
+    } else if (a.action === 'go') {
+      session.uiTap();
+      this.flyToBought();
+    } else {
+      session.uiTap();
+      this.travelTo(a.sector);
     }
   }
 
   private onEvents(events: readonly GameEvent[]): void {
     if (events.some((e) => e.type === 'SectorBought' || e.type === 'DustChanged' || e.type === 'CardSeen')) this.refresh(false);
+    const bought = events.find((e) => e.type === 'SectorBought');
+    if (bought?.type === 'SectorBought') this.galaxy.onCoreChanged(bought.sector);
+    else if (events.some((e) => e.type === 'DustChanged')) this.galaxy.onCoreChanged(null);
   }
 
   private onLayout(view: ViewRect): void {

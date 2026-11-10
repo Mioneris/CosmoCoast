@@ -15,6 +15,7 @@ import type { ButtonPress } from '../model/button-press';
 import { formatTimer } from '../model/rewarded-model';
 import { hexToInt } from '../model/color';
 import { hudCommand, hudReaction, hudView, type HudButtonId, type HudEffect, type HudView, type PulseTarget } from '../model/hud-model';
+import type { ParticleBudget } from '../model/particle-budget';
 import type { JumpReadyInfo } from '../model/jump-overlay-model';
 import type { PerfStats } from '../perf-stats';
 import type { GameSession } from '../session';
@@ -22,6 +23,9 @@ import { CALM, CHARGE_RING, HAND_HINT, HYPERJUMP, UI_COLOR, UI_SURFACE } from '.
 import { iconKey } from '../model/texture-plan';
 import { addEmblem, addIcon, paintImage, setEmblem, setIcon } from '../view/icons';
 import { Baked } from '../view/baked';
+import { JumpBarFx } from '../view/jump-bar-fx';
+import { blinkRuns } from '../model/jump-bar-model';
+import type { GameScene } from './game-scene';
 import { CalmLine } from '../view/calm-line';
 import { ToastLayer } from '../view/toast-layer';
 import { CrispText } from '../view/crisp-text';
@@ -65,7 +69,7 @@ class PulseGroup {
     this.container = scene.add.container(0, 0).setDepth(DEPTH.ui);
   }
 
-  /** forever — пульс, пока не вызван stop() (полная полоска после «×»). */
+  /** forever — пульс, пока не вызван stop(). */
   start(nowMs: number, forever = false): void {
     this.startMs = nowMs;
     this.forever = forever;
@@ -102,6 +106,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private discoveryBadge!: Phaser.GameObjects.Image;
   private doubleBadge!: Phaser.GameObjects.Image;
   private bar!: Baked;
+  private barFx!: JumpBarFx;
+  /** Экран (атлас, «Темы») закрывает HUD: мигание стоит. */
+  private covered = false;
   private chip!: Baked;
   private chipText!: CrispText;
   private atlas!: Baked;
@@ -186,7 +193,25 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.updateHint(now);
     this.updateDoubleTimer(delta);
     this.updateHyperjump();
+    this.updateBar(delta);
     this.updateDevStats(delta);
+  }
+
+  /** Пул частиц сцены игры: звёзды полоски берут из него места (STYLE, «Полоска «до прыжка»»). */
+  private gamePool(): ParticleBudget | null {
+    const game = this.scene.get(SceneKey.Game) as GameScene | undefined;
+    return game?.particlePool ?? null;
+  }
+
+  private updateBar(delta: number): void {
+    const plugin = this.scene;
+    const running = blinkRuns({
+      gamePaused: plugin.isPaused(SceneKey.Game) || !plugin.isActive(SceneKey.Game),
+      covered: this.covered,
+      overlayOpen: plugin.isActive(SceneKey.Jump),
+      adBusy: this.adBusy,
+    });
+    this.barFx.update(Math.min(delta, MAX_FRAME_MS), running);
   }
 
   // ---------- построение ----------
@@ -224,6 +249,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const group = new PulseGroup(this, b.cx, b.cy, this.deps.config.onboarding.hints.pulseCount);
     this.bar = this.bake(centered(b.cx, b.cy, b.width, b.height), () => undefined);
     group.container.add(this.bar.image);
+    this.barFx = new JumpBarFx(this, b, this.deps.config.jump.bar, group.container, () => this.gamePool());
+    this.barFx.setState(0, false);
     this.pulses = { jumpBar: group } as Record<PulseTarget, PulseGroup>;
   }
 
@@ -396,6 +423,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   /** Экран поверх игры (атлас, «Темы»): HUD не рисуется и не ловит ввод. */
   setCovered(covered: boolean): void {
+    this.covered = covered;
     this.press.cancel();
     this.scene.setVisible(!covered);
     this.input.enabled = !covered;
@@ -412,6 +440,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   private onEvents(events: readonly GameEvent[]): void {
     for (const e of events) {
+      if (e.type === 'JumpProgressChanged') this.barFx.onProgress(e.progress);
       if (e.type === 'JumpStarted') {
         this.arrival.setContent(t('ui.jump.arrival', { n: e.to, name: t(`sector.${e.to}`) }), this.view);
         // момент остановки: фраза под надписью прибытия; фраза полёта уступает место
@@ -438,9 +467,6 @@ export class HudScene extends Phaser.Scene implements Coverable {
         break;
       case 'pulse':
         for (const target of effect.targets) this.pulses[target].start(this.nowMs);
-        break;
-      case 'pulseHold':
-        for (const target of effect.targets) this.pulses[target].start(this.nowMs, true);
         break;
       case 'pulseStop':
         for (const target of effect.targets) this.pulses[target].stop();
@@ -472,9 +498,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const b = L.jumpBar;
     this.bar.redraw((g) => {
       g.fillStyle(0xffffff, b.trackAlpha).fillRoundedRect(b.cx - b.width / 2, b.cy - b.height / 2, b.width, b.height, b.radius);
-      const w = b.width * h.jumpRatio;
-      if (w > 0) g.fillStyle(hexToInt(UI_COLOR.accent), 1).fillRoundedRect(b.cx - b.width / 2, b.cy - b.height / 2, Math.max(w, b.height), b.height, b.radius);
     });
+    this.barFx.setState(h.jumpRatio, h.jumpFull);
 
     const c = L.sectorChip;
     const sector = this.deps.config.sectors.find((s) => s.id === h.chip.sector);

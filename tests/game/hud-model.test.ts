@@ -69,8 +69,8 @@ describe('hudReaction', () => {
 });
 
 describe('hudReaction: прыжок', () => {
-  it('«×» оверлея → полоска пульсирует, пока её не откроют; старт прыжка гасит пульс', () => {
-    expect(hudReaction([{ type: 'JumpOverlayClosed' }]).effects).toEqual([{ kind: 'pulseHold', targets: ['jumpBar'] }]);
+  it('«×» оверлея → пульса scale нет (полная полоска мигает сама, вариант F); старт прыжка гасит пульс', () => {
+    expect(hudReaction([{ type: 'JumpOverlayClosed' }]).effects).toEqual([]);
     expect(hudReaction([{ type: 'JumpOverlayClosed' }]).refresh).toBe(true);
     const start = hudReaction([{ type: 'JumpStarted', from: 1, to: 2, via: 'bar', clearedIds: [] }]);
     expect(start.effects).toEqual([{ kind: 'pulseStop', targets: ['jumpBar'] }]);

@@ -78,6 +78,14 @@ export class RasterQueue<Req, Src> {
     return count;
   }
 
+  /** Забыть ключ (текстура выгружена): его можно поставить заново. Задача, ещё не собранная, отменяется. */
+  forget(key: string): void {
+    this.known.delete(key);
+    this.done.delete(key);
+    this.decoded.delete(key);
+    this.removeWaiting(key);
+  }
+
   private raise(key: string, priority: number): void {
     const job = this.waiting.find((j) => j.key === key);
     if (job && priority < job.priority) job.priority = priority;

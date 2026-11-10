@@ -47,8 +47,6 @@ export type HudEffect =
   | { readonly kind: 'pulse'; readonly targets: readonly PulseTarget[] }
   | { readonly kind: 'pulseStop'; readonly targets: readonly PulseTarget[] }
   | { readonly kind: 'tapHint'; readonly show: boolean }
-  /** Полоска пульсирует, пока игрок не откроет оверлей (после «×», spec «Прыжок»). */
-  | { readonly kind: 'pulseHold'; readonly targets: readonly PulseTarget[] }
   /** Открыть оверлей прыжка. */
   | { readonly kind: 'openJumpOverlay'; readonly info: JumpReadyInfo };
 
@@ -103,7 +101,7 @@ export function hudReaction(events: readonly GameEvent[]): HudReaction {
         effects.push({ kind: 'pulseStop', targets: ['jumpBar'] }, { kind: 'openJumpOverlay', info: jumpInfoOf(e) });
         break;
       case 'JumpOverlayClosed':
-        effects.push({ kind: 'pulseHold', targets: ['jumpBar'] });
+        // полная полоска и так мигает (jump-bar-fx.ts); пульса scale больше нет
         break;
       case 'JumpStarted':
         effects.push({ kind: 'pulseStop', targets: ['jumpBar'] });

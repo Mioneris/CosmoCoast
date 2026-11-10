@@ -24,6 +24,7 @@ async function decodeSvg(request: TextureRequest): Promise<HTMLImageElement> {
 export class TextureStore {
   private readonly queue: RasterQueue<TextureRequest, HTMLImageElement>;
   private bytes = 0;
+  private readonly sizes = new Map<string, number>();
   private registered = 0;
 
   /** Бюджет регистрации за кадр: spec «не больше 4 за кадр», фоновых — вдвое меньше. */
@@ -76,6 +77,24 @@ export class TextureStore {
     return this.queue.pump(this.budget.perFrame, this.budget.background);
   }
 
+  /**
+   * Выгрузить текстуры по ключам (карта галактики освобождается при закрытии атласа). Не-собранные задачи
+   * отменяются. Тексты спрайтов, всё ещё показывающих их, должен убрать вызывающий до выгрузки.
+   */
+  release(keys: readonly string[]): void {
+    const textures = this.getTextures();
+    for (const key of keys) {
+      if (textures.exists(key)) textures.remove(key);
+      this.queue.forget(key);
+      const size = this.sizes.get(key);
+      if (size !== undefined) {
+        this.bytes -= size;
+        this.registered -= 1;
+        this.sizes.delete(key);
+      }
+    }
+  }
+
   /** Число и оценка памяти текстур, собранных из SVG. */
   stats(): TextureStats {
     return { count: this.registered, bytes: this.bytes };
@@ -96,6 +115,8 @@ export class TextureStore {
     }
     texture.refresh();
     this.registered += 1;
-    this.bytes += textureBytes(request.width, request.height);
+    const size = textureBytes(request.width, request.height);
+    this.sizes.set(key, size);
+    this.bytes += size;
   }
 }

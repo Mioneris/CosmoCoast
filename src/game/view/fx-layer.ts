@@ -97,6 +97,11 @@ export class FxLayer {
     this.vignette = scene.add.image(0, 0, TEX.vignette).setOrigin(0, 0).setDepth(DEPTH.vignette).setVisible(false);
   }
 
+  /** Общий пул частиц: им пользуются и звёзды полоски (view/jump-bar-fx.ts). */
+  get pool(): ParticleBudget {
+    return this.budget;
+  }
+
   get particlesInUse(): number {
     return this.budget.inUse;
   }

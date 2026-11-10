@@ -256,11 +256,13 @@ try {
   // сектора (вариант B): «Купить» у сектора 4 (1500); закрытие «×» не прыгает и рекламы нет; «Поехали!» в строке → гиперпрыжок
   await b.mouse.click(396, 144);
   await b.waitForTimeout(400);
-  await b.mouse.click(423, 686); // строка 4: y = 188 + 3·144 + 38 .. 94
+  await b.mouse.click(355, 368); // область сектора 4 (карта галактики, Ф13) → плашка с «Купить»
+  await b.waitForTimeout(500);
+  await b.mouse.click(425, 866); // кнопка плашки
   await b.waitForTimeout(200);
   const bought = await core(b, (c) => ({ dust: c.status().dust, max: c.status().maxSector }));
   check(bought.dust === 2500 && bought.max === 4, 'Ф5: покупка сектора списала пыль и открыла сектор', JSON.stringify(bought));
-  check(await scene(b, 'atlas', (s) => s.sectorItems[3].goVisible()), 'Ф6: в строке купленного сектора кнопка «Поехали!»');
+  check((await scene(b, 'atlas', (s) => s.galaxy.debug.plate)).action === 'go', 'Ф6: на плашке купленного сектора кнопка «Поехали!»');
   const inter1 = logs.filter((l) => l.includes('ads] interstitial')).length;
   await b.mouse.click(478, 56);
   await b.waitForTimeout(600);
@@ -273,15 +275,18 @@ try {
   await b.waitForTimeout(600);
   await b.mouse.click(396, 144);
   await b.waitForTimeout(400);
-  check(await scene(b, 'atlas', (s) => s.sectorItems[3].goVisible()), 'Ф6: в повторно открытом атласе кнопка «Поехали!» на месте');
+  check((await scene(b, 'atlas', (s) => s.galaxy.debug.selected)) === null, 'Ф13: при открытии вкладки плашки нет');
+  await b.mouse.click(355, 368);
+  await b.waitForTimeout(500);
+  check((await scene(b, 'atlas', (s) => s.galaxy.debug.plate)).action === 'go', 'Ф6: в повторно открытом атласе у купленного сектора «Поехали!» на месте');
   const pulsed = [];
   for (let i = 0; i < 12; i++) {
-    pulsed.push(await scene(b, 'atlas', (s) => s.children.list.length && s.sectorsKit.layer.list.filter((o) => o.texture && o.texture.key.includes('btn:accent') && o.visible).map((o) => o.displayWidth)[0]));
+    pulsed.push(await scene(b, 'atlas', (s) => s.galaxy.debug.plate.goWidth));
     await b.waitForTimeout(80);
   }
   const pulseW = pulsed.filter((x) => typeof x === 'number');
   check(pulseW.length > 0 && Math.max(...pulseW) - Math.min(...pulseW) > 1, 'Ф6: кнопка «Поехали!» пульсирует', pulseW.map((x) => x.toFixed(1)).join(' '));
-  await b.mouse.click(423, 686);
+  await b.mouse.click(425, 866);
   await b.waitForTimeout(500);
   check(!(await b.evaluate(() => window.__cosmoGame.scene.isActive('atlas'))), 'Ф6: «Поехали!» закрыла атлас');
   check(await core(b, (c) => c.status().hyperjumping), 'Ф6: после «Поехали!» идёт гиперпрыжок (JumpStarted purchase)');
@@ -424,17 +429,18 @@ try {
     return { active: g.scene.isActive('jump'), gamePaused: g.scene.isPaused('game'), open: st.jumpOverlayOpen, bar: st.jumpProgress, full: st.jumpBarFull };
   });
   check(!closed.active && !closed.gamePaused && !closed.open && closed.full && closed.bar === 60, 'Ф6: «×» закрыл оверлей, полёт идёт, полоска остаётся полной', JSON.stringify(closed));
-  let maxPulse = 1;
+  let maxBlink = 0;
   for (let i = 0; i < 14; i++) {
-    maxPulse = Math.max(maxPulse, await scene(j, 'hud', (h) => h.pulses.jumpBar.container.scale));
+    maxBlink = Math.max(maxBlink, await scene(j, 'hud', (h) => h.barFx.debug.overlayAlpha));
     await j.waitForTimeout(80);
   }
-  check(maxPulse > 1.02, 'Ф6: после «×» полоска пульсирует', maxPulse.toFixed(3));
+  check(maxBlink > 0.3, 'Ф6/Ф13: после «×» полная полоска мигает (вариант F), пульса scale нет', maxBlink.toFixed(3));
+  check((await scene(j, 'hud', (h) => h.pulses.jumpBar.container.scale)) === 1, 'Ф13: у полной полоски scale не меняется');
   await j.waitForTimeout(400);
   await j.mouse.click(270, 124); // тап по полной полоске
   await j.waitForTimeout(500);
   check(await j.evaluate(() => window.__cosmoGame.scene.isActive('jump')), 'Ф6: тап по полной полоске снова открывает оверлей');
-  check((await scene(j, 'hud', (h) => h.pulses.jumpBar.container.scale)) === 1, 'Ф6: при открытом оверлее пульс полоски остановлен');
+  check((await scene(j, 'hud', (h) => h.pulses.jumpBar.container.scale)) === 1, 'Ф6: при открытом оверлее scale полоски 1');
   const interJ = logs.filter((l) => l.includes('ads] interstitial jump')).length;
   await j.waitForTimeout(300);
   await j.mouse.click(270, 572); // «Поехали!»

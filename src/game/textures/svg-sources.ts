@@ -10,6 +10,8 @@ const bg: Modules = import.meta.glob('../../../assets/bg/*.svg', { query: '?raw'
 const icons: Modules = import.meta.glob('../../../assets/icons/*.svg', { query: '?raw', import: 'default', eager: true });
 const emblems: Modules = import.meta.glob('../../../assets/emblems/*.svg', { query: '?raw', import: 'default', eager: true });
 
+const map: Modules = import.meta.glob('../../../assets/map/*.svg', { query: '?raw', import: 'default', eager: true });
+
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1, -'.svg'.length);
 
 function byName(modules: Modules): ReadonlyMap<string, string> {
@@ -22,6 +24,7 @@ const GROUPS: Readonly<Record<AssetGroup, ReadonlyMap<string, string>>> = {
   bg: byName(bg),
   icons: byName(icons),
   emblems: byName(emblems),
+  map: byName(map),
 };
 
 /** SVG-текст файла assets/<group>/<name>.svg. */
@@ -38,4 +41,5 @@ export const ASSET_NAMES: AssetNames = {
   bg: [...GROUPS.bg.keys()],
   icons: [...GROUPS.icons.keys()],
   emblems: [...GROUPS.emblems.keys()],
+  map: [...GROUPS.map.keys()],
 };
