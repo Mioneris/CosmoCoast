@@ -26,7 +26,7 @@
 | `config.json`, `themes.json` | штаб (числа из spec); Claude Code только читает |
 | `music.json` | штаб (структура); «Звук» дописывает новые треки в конец (цены берутся из лестницы в `config.json`, существующие записи не править) |
 | `locales/**` | штаб (тексты EN и RU); Claude Code только читает |
-| `assets/**`, `tools/assets-gen/**` | «Рисование» |
+| `assets/**`, `tools/assets-gen/**` | «Рисование» (исключение 10.11: `assets/map/` выгрузил штаб из эскизов «Стиля», `docs/labs/style-map/export_map_assets.py`) |
 | `assets/audio/**`, `docs/requests/to-hq-audio.md`, `docs/labs/audio.md` | сессия «Звук» (запросы `docs/requests/to-audio.md` и `to-audio-3.md`) |
 | `src/**`, `tests/**`, `package.json`, конфиги сборки и линтера | Claude Code |
 | `tools/check-urls.mjs`, `tools/sim/**`, `tools/release-audit/**` (dev-инструменты из Ф2, Ф3, Ф10) | Claude Code |
