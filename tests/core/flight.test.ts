@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bodyFrame } from '../../src/core/flight/body-frame';
 import { alphaAt, depthFromShare, depthShare, depthShareRate, pathShare, positionAt, scaleAt } from '../../src/core/flight/depth';
+import { DEPTH_EXIT_FADE_MS, exitFade } from '../../src/core/flight/patterns/depth';
 import { isInEndZone, pickEndPoint } from '../../src/core/flight/end-point';
 import { pickHit } from '../../src/core/flight/hit-test';
 import { createSeededRng } from '../../src/core/random';
@@ -144,5 +145,31 @@ describe('движение «из глубины»: рывок, затем кр�
     expect(f.y).toBeCloseTo(700);
     expect(f.z).toBeCloseTo(1);
     expect(f.vx).toBeCloseTo((470 - 270) * depthShareRate(1, m));
+  });
+});
+
+describe('угасание «из глубины» внутри жизни (STYLE «Холст и глубина z», с Ф17)', () => {
+  const life = 5;
+  const frameAt = (ageMs: number) => bodyFrame({ spec: spec({ lifeSec: life }), ageMs }, speciesById('planet-rock'), flight, config.hit.minRadiusPx);
+
+  it('alpha на u=1 равна 0, до последних exitFadeMs — как без угасания', () => {
+    expect(frameAt(life * 1000).alpha).toBe(0);
+    const mid = frameAt(life * 500);
+    expect(mid.alpha).toBeCloseTo(alphaAt(mid.z, flight.alpha), 12);
+    expect(exitFade(1 - DEPTH_EXIT_FADE_MS / (life * 1000), life)).toBeCloseTo(1, 12);
+  });
+  it('спад монотонный на последних 500 мс', () => {
+    let prev = Infinity;
+    for (let ms = life * 1000 - DEPTH_EXIT_FADE_MS; ms <= life * 1000; ms += 25) {
+      const a = frameAt(ms).alpha;
+      expect(a).toBeLessThanOrEqual(prev + 1e-12);
+      prev = a;
+    }
+  });
+  it('на всём интервале жизни тело в кадрах и pickHit его находит по своей позиции', () => {
+    for (let ms = 0; ms < life * 1000; ms += 20) {
+      const f = frameAt(ms);
+      expect(pickHit([f], f.x, f.y)?.id).toBe(f.id);
+    }
   });
 });

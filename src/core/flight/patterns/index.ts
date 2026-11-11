@@ -29,11 +29,11 @@ export function planPath(rng: Rng, pattern: PatternId, flight: Flight, vanish: P
   }
 }
 
-/** Кадр пути по прогрессу u = возраст / жизнь. Для depth u > 1 допустим (пролёт за край у вида). */
+/** Кадр пути по прогрессу u = возраст / жизнь. Для depth u ≤ 1 (на u = 1 тело погасло и снято ядром); u > 1 вычисляется, но не рисуется. */
 export function pathFrame(path: PathParams, u: number, lifeSec: number, flight: Flight): PathFrame {
   switch (path.pattern) {
     case 'depth':
-      return frameDepth(path, u, flight);
+      return frameDepth(path, u, lifeSec, flight);
     case 'flyby':
       return frameFlyby(path, u, lifeSec, flight);
     case 'fall':

@@ -1,9 +1,10 @@
 // Тела на экране: рисует по core.frames() (позиция, масштаб, alpha, порядок по z), вращение и спутники.
 // Механику не считает: траекторию, z и зону попадания даёт ядро. Хвост кометы и метеора (вид с головой hx,hy)
-// повёрнут против вектора движения кадра. После BodyExpired тело в ядре снято: depth-тело вид дотягивает
-// за край той же формулой пути и гасит; боковые траектории кончаются за краем сами (STYLE, «Холст и глубина z»).
+// повёрнут против вектора движения кадра. Видимое тело всегда кликабельно: угасание идёт внутри жизни (alpha кадра),
+// после BodyExpired спрайт исчезает сразу (STYLE, «Холст и глубина z», с Ф17).
 import type Phaser from 'phaser';
-import { bodyFrame, type BodyFrame } from '../../core/flight/body-frame';
+import type { BodyFrame } from '../../core/flight/body-frame';
+import { exitFade } from '../../core/flight/patterns/depth';
 import type { BodySpec } from '../../core/spawn/body-spec';
 import type { Config, Species } from '../../data/types';
 import { DEPTH } from '../layout';
@@ -38,7 +39,6 @@ interface BodyView {
   textured: boolean;
   ageMs: number;
   /** Время после BodyExpired; null — тело ещё в ядре. */
-  exitMs: number | null;
 }
 
 export interface BodyLayerDeps {
@@ -77,7 +77,7 @@ export class BodyLayer {
     });
     const rewarded = spec.forced === 'rareFind' || spec.forced === 'discovery';
     const ring = rewarded ? this.scene.add.image(spec.end.x, spec.end.y, TEX.ringShock).setTint(hexToInt(BODY_LOOK.highlight.color)).setBlendMode(BLEND_ADD).setVisible(false) : null;
-    this.views.set(spec.id, { spec, species, image, moons, ring, textureKey: request.key, textured, ageMs: 0, exitMs: null });
+    this.views.set(spec.id, { spec, species, image, moons, ring, textureKey: request.key, textured, ageMs: 0 });
   }
 
   /** Id тел с видимым кольцом-подсветкой (для e2e). */
@@ -105,12 +105,9 @@ export class BodyLayer {
     return { color: hexToInt(palette?.base ?? '#FFFFFF'), boxSidePx: image.displayWidth, rotation: image.rotation };
   }
 
-  /** Ядро сняло тело (z ≥ 1): дальше только визуальный пролёт за край с fade. */
+  /** Ядро сняло тело (жизнь кончилась, оно уже погасло): спрайт исчезает сразу — видимое тело всегда кликабельно. */
   expire(id: number): void {
-    const view = this.views.get(id);
-    if (!view) return;
-    if (view.spec.path.pattern === 'depth') view.exitMs = 0;
-    else this.destroy(id);
+    this.destroy(id);
   }
 
   /** Все тела сразу (гиперпрыжок, Ф6): убрать без анимации. */
@@ -122,33 +119,28 @@ export class BodyLayer {
     const byId = new Map(frames.map((f) => [f.id, f]));
     for (const [id, view] of this.views) {
       view.ageMs += dtMs;
-      if (view.exitMs !== null) view.exitMs += dtMs;
       if (!view.textured) {
         if (!this.deps.store.ready(view.textureKey)) {
           // тело ещё не нарисовано: полёт идёт в ядре, на экране его пока нет
-          if (!byId.has(id) && view.exitMs === null) this.destroy(id);
+          if (!byId.has(id)) this.destroy(id);
           continue;
         }
         view.textured = true;
         view.image.setTexture(view.textureKey).setVisible(true);
       }
-      const frame = view.exitMs === null ? byId.get(id) : this.exitFrame(view);
-      if (!frame || (view.exitMs !== null && view.exitMs >= BODY_LOOK.exitFadeMs)) {
+      const frame = byId.get(id);
+      if (!frame) {
         this.destroy(id);
         continue;
       }
-      this.draw(view, frame, view.exitMs === null ? 1 : 1 - view.exitMs / BODY_LOOK.exitFadeMs);
+      this.draw(view, frame);
     }
   }
 
-  private exitFrame(view: BodyView): BodyFrame {
-    return bodyFrame({ spec: view.spec, ageMs: view.ageMs }, view.species, this.deps.flight, 0);
-  }
-
-  private draw(view: BodyView, frame: BodyFrame, fade: number): void {
+  private draw(view: BodyView, frame: BodyFrame): void {
     const { image, spec } = view;
     const depth = DEPTH.bodies + frame.z * Z_DEPTH_STEP;
-    image.setPosition(frame.x, frame.y).setDisplaySize(frame.boxSidePx, frame.boxSidePx).setAlpha(frame.alpha * fade).setDepth(depth);
+    image.setPosition(frame.x, frame.y).setDisplaySize(frame.boxSidePx, frame.boxSidePx).setAlpha(frame.alpha).setDepth(depth);
     if (view.species.hx !== null) {
       // хвост против движения: rotation = atan2(−v) − 225°
       image.setRotation(Math.atan2(-frame.vy, -frame.vx) - BODY_LOOK.tailTextureDeg * DEG);
@@ -163,7 +155,7 @@ export class BodyLayer {
         .setVisible(true)
         .setPosition(frame.x, frame.y)
         .setDisplaySize(side, side)
-        .setAlpha((h.alpha.max - (h.alpha.max - h.alpha.min) * k) * fade)
+        .setAlpha((h.alpha.max - (h.alpha.max - h.alpha.min) * k) * (spec.path.pattern === 'depth' ? exitFade(frame.u, spec.lifeSec) : 1))
         .setDepth(depth - 0.75);
     }
     const unit = frame.boxSidePx / BOX_UNITS;
@@ -175,7 +167,7 @@ export class BodyLayer {
       m.image
         .setPosition(frame.x + Math.cos(a) * m.orbit * unit, frame.y + Math.sin(a) * m.orbit * unit * 0.35)
         .setDisplaySize(moonSide, moonSide)
-        .setAlpha(frame.alpha * fade)
+        .setAlpha(frame.alpha)
         .setDepth(depth + (behind ? -0.5 : 0.5));
     }
   }

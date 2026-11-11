@@ -151,11 +151,63 @@ async function preview(lang) {
   await pg.close();
 }
 
+// ---------- 3. Видимое тело всегда кликабельно ----------
+async function clickable() {
+  const { pg } = await open('seed=11', 'ru');
+  await pg.evaluate(() => {
+    const c = window.__cosmoGame.scene.getScene('game').deps.session.core;
+    const tap = c.tap.bind(c);
+    window.__taps = [];
+    c.tap = (x, y) => {
+      const ev = tap(x, y);
+      window.__taps.push(ev.some((e) => e.type === 'BodyPopped'));
+      return ev;
+    };
+  });
+  // первое тело сессии закреплено: лопаем его, дальше идут обычные
+  const first = await pg.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.core.frames()[0]);
+  await pg.mouse.click(first.x, first.y);
+  // тело «из глубины» в последние 120..280 мс жизни: ждём опросом, возвращаем id и координаты
+  const lastWindow = (skip) =>
+    pg.waitForFunction(
+      (skipIds) => {
+        const c = window.__cosmoGame.scene.getScene('game').deps.session.core;
+        const specs = new Map(c.bodySpecs().map((b) => [b.id, b]));
+        for (const f of c.frames()) {
+          const sp = specs.get(f.id);
+          if (!sp || sp.pinned || sp.path.pattern !== 'depth' || skipIds.includes(f.id)) continue;
+          const left = (1 - f.u) * sp.lifeSec * 1000;
+          if (left > 120 && left < 280) return { id: f.id, x: f.x, y: f.y, alpha: f.alpha, left };
+        }
+        return null;
+      },
+      skip,
+      { timeout: 30000, polling: 'raf' },
+    );
+  // A: не трогаем — после BodyExpired спрайта нет
+  const aHandle = await lastWindow([]);
+  const a = await aHandle.jsonValue();
+  check(a.alpha > 0 && a.alpha < 0.6, 'тело «из глубины» на последних 300 мс видно и гаснет', `alpha ${a.alpha.toFixed(2)}, осталось ${Math.round(a.left)} мс`);
+  await pg.waitForFunction((id) => !window.__cosmoGame.scene.getScene('game').deps.session.core.bodySpecs().some((b) => b.id === id), a.id, { timeout: 3000 });
+  await pg.waitForTimeout(100);
+  const sprite = await pg.evaluate((id) => window.__cosmoGame.scene.getScene('game').bodies.views.has(id), a.id);
+  check(!sprite, 'после BodyExpired спрайта нет (нет дотягивания)');
+  // B: тап на последних 300 мс — лопается
+  const bHandle = await lastWindow([a.id]);
+  const b = await bHandle.jsonValue();
+  await pg.mouse.click(b.x, b.y);
+  await pg.waitForTimeout(80);
+  const taps = await pg.evaluate(() => window.__taps);
+  check(taps[taps.length - 1] === true && taps.length >= 2, 'тап по телу «из глубины» на последних 300 мс лопает его', `alpha ${b.alpha.toFixed(2)}, осталось ${Math.round(b.left)} мс`);
+  await pg.close();
+}
+
 try {
   await doubleButton('ru');
   await doubleButton('en');
   await preview('ru');
   await preview('en');
+  await clickable();
   check(errors.length === 0, 'итого: ошибок страницы нет', errors.slice(0, 3).join(' | '));
 } finally {
   await browser.close();
