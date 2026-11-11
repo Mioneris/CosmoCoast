@@ -536,7 +536,7 @@ try {
 
   // --- «Новый вид», ×2, «Редкая находка» с ?ads=ok ---
   const r = await open('ads=ok&charge=100');
-  const hudR = await scene(r, 'hud', (h) => ({ vis: h.discoveryGroup.container.visible, zone: h.zones.get('discovery').input.enabled, full: h.hud.rewarded.discoveryReady, doubleVisible: h.double.image.visible, doubleText: h.doubleText.object.text, doubleZone: h.zones.get('double').input.enabled }));
+  const hudR = await scene(r, 'hud', (h) => ({ vis: h.discoveryGroup.container.visible, zone: h.zones.get('discovery').input.enabled, full: h.hud.rewarded.discoveryReady, doubleVisible: h.double.image.visible, doubleText: `${h.doubleHead.object.text} ${h.doubleText.object.text}`, doubleZone: h.zones.get('double').input.enabled }));
   check(hudR.vis && hudR.zone && hudR.full, 'Ф6: с ?ads=ok и полным зарядом кнопка «Новый вид» видна и готова', JSON.stringify(hudR));
   check(hudR.doubleVisible && hudR.doubleText === 'Реклама ×2' && hudR.doubleZone, 'Ф6: кнопка «Реклама ×2» видна', hudR.doubleText);
   let maxSn = 1;

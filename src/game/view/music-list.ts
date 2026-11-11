@@ -4,9 +4,11 @@
 // Строки строятся лениво: только те, что попадают в окно прокрутки (с запасом), остальные — при прокрутке.
 import type Phaser from 'phaser';
 import type { MusicTrack } from '../../data/types';
+import { config } from '../../data';
 import { getLanguage, t } from '../../i18n';
 import type { AudioPort } from '../../services/ports';
 import { THEMES_LAYOUT, type Box } from '../layout';
+import { PREVIEW_IDLE, previewView, type PreviewView } from '../model/preview-view';
 import { itemView, trackAction, trackRowView, type ItemView, type TrackAction, type TrackTarget } from '../model/shop-model';
 import { eqBarCenter, ellipsize, fitLines, marqueeOffset, trackRowGeometry, trackTextX } from '../model/track-row-model';
 import { RewardedGrant } from '../rewarded-grant';
@@ -51,6 +53,10 @@ interface RowWidget {
 export class MusicList {
   private readonly rows = new Map<number, RowWidget>();
   private previewId: string | null = null;
+  /** Игровые часы списка (сумма dt): отсчёт превью замирает вместе с кадром, как отсчёт микшера. */
+  private clockMs = 0;
+  /** Момент (по clockMs), когда звук превью реально пошёл; null — буферизация или превью нет. */
+  private previewStartedAt: number | null = null;
 
   constructor(private readonly deps: MusicListDeps) {}
 
@@ -80,9 +86,28 @@ export class MusicList {
   }
 
   tick(dtMs: number): void {
+    this.clockMs += dtMs;
+    this.trackPreviewStart();
     for (const row of this.rows.values()) row.tick(dtMs);
     // превью гаснет само (audio.musicPreviewMs считает адаптер звука) или из-за ошибки сети
-    if (this.previewId !== null && this.deps.audio.previewStatus().trackId !== this.previewId) this.previewId = null;
+    if (this.previewId !== null && this.deps.audio.previewStatus().trackId !== this.previewId) this.dropPreview();
+  }
+
+  /** Старт отсчёта — первый кадр, где адаптер звука сообщает state 'playing' для нашего превью. */
+  private trackPreviewStart(): void {
+    if (this.previewId === null || this.previewStartedAt !== null) return;
+    const status = this.deps.audio.previewStatus();
+    if (status.trackId === this.previewId && status.state === 'playing') this.previewStartedAt = this.clockMs;
+  }
+
+  private dropPreview(): void {
+    this.previewId = null;
+    this.previewStartedAt = null;
+  }
+
+  private previewOf(id: string): PreviewView {
+    if (this.previewId !== id) return PREVIEW_IDLE;
+    return previewView(this.previewStartedAt, this.clockMs, config.audio.musicPreviewMs);
   }
 
   /** Тап в координатах содержимого. */
@@ -102,12 +127,18 @@ export class MusicList {
 
   stopPreview(): void {
     if (this.previewId === null) return;
-    this.previewId = null;
+    this.dropPreview();
     this.deps.audio.stopPreview();
   }
 
   get previewing(): string | null {
     return this.previewId;
+  }
+
+  /** Состояние превью для e2e и отладки: id, отсчёт и дуга (неактивно — нули). */
+  get previewDebug(): { readonly id: string | null; readonly secondsLeft: number; readonly arc: number } {
+    const v = this.previewId === null ? PREVIEW_IDLE : this.previewOf(this.previewId);
+    return { id: this.previewId, secondsLeft: v.secondsLeft, arc: v.arc };
   }
 
   // ---------- строка ----------
@@ -148,6 +179,7 @@ export class MusicList {
 
   private startPreview(id: string): void {
     this.previewId = id;
+    this.previewStartedAt = null;
     this.deps.audio.previewMusic(id);
   }
 
@@ -186,6 +218,17 @@ export class MusicList {
     let marqueeOverflow = 0;
     let marqueeWindow = 0;
     let fittedWidth = Number.NaN;
+    let textWidth = 0;
+    /** Что показано на метке: -1 — настроение, иначе секунды превью; undefined — перерисовать. */
+    let moodKey: number | undefined;
+    const showMood = (secondsLeft: number): void => {
+      const key = secondsLeft > 0 ? secondsLeft : -1;
+      if (key === moodKey) return;
+      moodKey = key;
+      const content = key > 0 ? t('ui.preview', { s: key }) : track.mood[lang];
+      mood.setColor(key > 0 ? UI_COLOR.accent : SCREEN_COLOR.trackMood, kit.contentView);
+      mood.setContent(ellipsize(content, textWidth, R.moodSize, measureText), kit.contentView);
+    };
 
     const refresh = (): void => {
       const v = trackRowView(this.view(track.id), this.loading(track.id));
@@ -194,7 +237,9 @@ export class MusicList {
       if (geo.textWidth !== fittedWidth) {
         fittedWidth = geo.textWidth;
         name.setContent(fitLines(track.name[lang], geo.textWidth, 2, R.nameSize, measureText).join('\n'), kit.contentView);
-        mood.setContent(ellipsize(track.mood[lang], geo.textWidth, R.moodSize, measureText), kit.contentView);
+        textWidth = geo.textWidth;
+        moodKey = undefined;
+        showMood(this.previewOf(track.id).secondsLeft);
       }
       const pl = geo.playing;
       if (pl) {
@@ -232,11 +277,16 @@ export class MusicList {
       }
       arc.clear();
       const loading = this.loading(track.id);
+      const pv = this.previewOf(track.id);
+      showMood(pv.secondsLeft);
       note.setVisible(!loading);
       if (loading) {
         spinMs += dt;
         const a = (spinMs / 600) * Math.PI * 2;
         arc.lineStyle(4, 0x7ee8ff, 1).beginPath().arc(cx, cy, 16, a, a + Math.PI * 1.3).strokePath();
+      } else if (pv.active) {
+        const start = -Math.PI / 2;
+        arc.lineStyle(4, 0x7ee8ff, 1).beginPath().arc(cx, cy, R.circle / 2 - 2, start, start + Math.PI * 2 * pv.arc).strokePath();
       }
     };
     refresh();

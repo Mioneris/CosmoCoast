@@ -12,6 +12,7 @@ import type { AdsPort, Insets } from '../../services/ports';
 import { DEPTH, HUD_LAYOUT, ZONE, centered, dustGemCenter, hudButtonBoxes, type Box } from '../layout';
 import { handOffsetY, pulseScale, rippleProgress } from '../model/anim';
 import type { ButtonPress } from '../model/button-press';
+import { doubleOfferLayout, splitDoubleLabel } from '../model/double-layout';
 import { centeredGroup } from '../model/group-layout';
 import { formatTimer } from '../model/rewarded-model';
 import { hexToInt } from '../model/color';
@@ -121,6 +122,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private discoveryLabel!: CrispText;
   private double!: Baked;
   private doubleText!: CrispText;
+  /** Первое слово подписи неактивной кнопки («Реклама»), до иконки пыли. */
+  private doubleHead!: CrispText;
   private doubleTimerMs = 0;
   private adBusy = false;
   private flash!: Phaser.GameObjects.Rectangle;
@@ -297,8 +300,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private buildDouble(): void {
     const d = HUD_LAYOUT.double;
     this.double = this.bake(centered(d.cx, d.cy, d.width, d.height), () => undefined);
-    this.doubleBadge = addIcon(this, 'rewarded-badge', d.cx - d.width / 2 + d.padding + d.badgePx / 2, d.cy, d.badgePx).setDepth(DEPTH.ui);
+    this.doubleBadge = addIcon(this, 'rewarded-badge', d.cx, d.cy, d.badgePx).setDepth(DEPTH.ui);
     this.doubleGem = addIcon(this, 'dust-gem', d.cx, d.cy, d.gemPx).setDepth(DEPTH.ui).setVisible(false);
+    this.doubleHead = this.text('', { x: d.cx, y: d.cy, fontSize: d.fontSize, color: UI_COLOR.text });
     this.doubleText = this.text('', { x: d.cx, y: d.cy, fontSize: d.fontSize, color: UI_COLOR.text });
   }
 
@@ -558,8 +562,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const visible = h.doubleOffer || h.doubleActive;
     this.double.image.setVisible(visible);
     this.doubleBadge.setVisible(h.doubleOffer);
-    this.doubleGem.setVisible(h.doubleActive && !h.doubleOffer);
+    this.doubleGem.setVisible(visible);
     this.doubleText.object.setVisible(visible);
+    this.doubleHead.object.setVisible(h.doubleOffer);
     this.setZoneEnabled('double', h.doubleOffer);
     if (!visible) return;
     const left = d.cx - d.width / 2;
@@ -568,14 +573,27 @@ export class HudScene extends Phaser.Scene implements Coverable {
       if (!h.doubleOffer) g.lineStyle(UI_SURFACE.strokePx, hexToInt(UI_COLOR.dust), 1).strokeRoundedRect(left, d.cy - d.height / 2, d.width, d.height, d.height / 2);
     });
     if (h.doubleOffer) {
-      const textLeft = left + d.padding + d.badgePx + 8;
-      this.doubleText.setColor(UI_COLOR.text, this.view);
-      this.doubleText.setContent(t('ui.rewarded.doubleShort'), this.view);
-      this.doubleText.moveTo((textLeft + left + d.width - d.padding) / 2, d.cy, this.view);
+      this.layoutDoubleOffer();
     } else {
       this.doubleText.setColor(UI_COLOR.dust, this.view);
       this.setDoubleActiveText();
     }
+  }
+
+  /** Неактивное «×2»: значок + «Реклама» + иконка пыли + «×2» одной группой по центру (STYLE «UI», строка «×2»). */
+  private layoutDoubleOffer(): void {
+    const d = HUD_LAYOUT.double;
+    const { head, tail } = splitDoubleLabel(t('ui.rewarded.doubleShort'));
+    this.doubleHead.setContent(head, this.view);
+    this.doubleText.setContent(tail, this.view);
+    this.doubleHead.setColor(UI_COLOR.text, this.view);
+    this.doubleText.setColor(UI_COLOR.text, this.view);
+    const l = doubleOfferLayout({ cx: d.cx, badgePx: d.badgePx, gemPx: d.gemPx, gap: d.gemGap }, head ? this.doubleHead.width : 0, this.doubleText.width);
+    this.doubleBadge.setPosition(l.badge, d.cy);
+    this.doubleGem.setPosition(l.gem, d.cy);
+    this.doubleHead.object.setVisible(l.head !== null);
+    if (l.head !== null) this.doubleHead.moveTo(l.head, d.cy, this.view);
+    this.doubleText.moveTo(l.tail, d.cy, this.view);
   }
 
   /** Активное «×2»: иконка пыли + «×2 m:ss» одной группой по центру таблетки (STYLE «UI», строка «×2»). */

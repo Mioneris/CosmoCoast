@@ -42,8 +42,11 @@ export const HUD_LAYOUT = {
   sound: { cx: 478, cy: 56, size: 64, iconPx: 44 },
   jumpBar: { cx: ZONE.centerX, cy: 124, width: 340, height: 14, radius: 7, trackAlpha: 0.15, hitHeight: 40 },
   sectorChip: { x: 24, y: 146, width: 152, height: 36, emblemPx: 24, checkPx: 20, padding: 10, fontSize: FONT_SIZE.S },
-  /** «×2»: x 340..516, y 162..218 (STYLE, «UI»). */
-  double: { cx: 428, cy: 190, width: 176, height: 56, badgePx: 28, padding: 14, fontSize: FONT_SIZE.S, gemPx: 28, gemGap: 8 },
+  /**
+   * «×2»: правый край 516, y 162..218 (STYLE, «UI»). Ширина 208 (x 308..516), а не 176: группа «значок + Реклама + пыль + ×2»
+   * в RU = 28+85+28+24 + 3 зазора = 183 px при полях 12 > 152 (живой Nunito 800, замер Ф17); одна ширина для обоих состояний.
+   */
+  double: { cx: 412, cy: 190, width: 208, height: 56, badgePx: 28, padding: 12, fontSize: FONT_SIZE.S, gemPx: 28, gemGap: 6 },
   atlas: { cx: 100, cy: 850, size: 112, radius: 28, iconPx: 48, fontSize: FONT_SIZE.S },
   /** «Новый вид»: круг заряда с иконкой question; подпись rewarded под кругом при полном заряде. */
   discovery: { cx: ZONE.centerX, cy: 850, size: 150, ringPx: 12, discPx: 120, iconPx: 56, labelDy: 90, labelFontSize: FONT_SIZE.S },
