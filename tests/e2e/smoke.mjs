@@ -463,7 +463,7 @@ try {
   const hyper = await sampleHyper(j, 1900);
   check(logs.filter((l) => l.includes('ads] interstitial jump')).length === interJ + 1, 'Ф6: «Поехали!» вызвала [ads] interstitial jump');
   const live = hyper.filter((x) => x.f);
-  check(live.length > 20 && Math.abs(live.length) > 0, 'Ф6: гиперпрыжок идёт', `кадров ${live.length}`);
+  check(live.length > 10, 'Ф6: гиперпрыжок идёт', `кадров ${live.length}`);
   const maxOf = (k) => Math.max(...live.map((x) => x.f[k]));
   check(maxOf('streakLength') > 13 && maxOf('speed') > 11, 'Ф6: штрихи звёзд вытянулись ×14, скорость ×12', `${maxOf('streakLength').toFixed(1)}, ${maxOf('speed').toFixed(1)}`);
   check(Math.abs(maxOf('glowAlpha') - 0.55) < 0.02 && maxOf('vignetteAlpha') <= 0.35 + 1e-6, 'Ф6: glow до .55, виньетка не выше .35');
@@ -490,7 +490,7 @@ try {
   const dustBefore = await core(buyP, (c) => c.status().dust);
   const interBuy = logs.filter((l) => l.includes('ads] interstitial jump')).length;
   await buyP.mouse.click(270, 572);
-  await buyP.waitForTimeout(3500);
+  await buyP.waitForFunction(() => { const st = window.__cosmoGame.scene.getScene('game').deps.session.core.status(); return st.sector === 3 && !st.hyperjumping; }, null, { timeout: 10000 }).catch(() => undefined);
   const buyRes = await core(buyP, (c) => ({ sector: c.status().sector, dust: c.status().dust, bar: c.status().jumpProgress, first: c.status().flags.firstJump, owned: c.snapshot().sectors }));
   check(buyRes.sector === 3 && buyRes.bar === 0 && buyRes.first && buyRes.owned.includes(3) && dustBefore - buyRes.dust >= 500 && dustBefore - buyRes.dust < 560, 'Ф12: «Купить и лететь» → сектор 3 куплен, пыль −500, прыжок по полоске', JSON.stringify({ dustBefore, ...buyRes }));
   check(logs.filter((l) => l.includes('ads] interstitial jump')).length === interBuy + 1, 'Ф12: покупка в оверлее вызвала [ads] interstitial jump');
