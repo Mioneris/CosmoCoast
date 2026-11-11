@@ -8,7 +8,7 @@
     "spawnIntervalSec": { "min": 0.8, "max": 1.2 },
     "maxBodies": 7,
     "lifeSec": { "min": 4, "max": 6 },
-    "positionExponent": 1.5, "depthMotion": { "burstTimeShare": 0.2, "burstPathShare": 0.35, "exitFadeMs": 500 },
+    "positionExponent": 1.5, "tailAnim": { "ropePoints": 12, "waveAmp": 0.12, "waveLength": 0.8, "wavePeriodMs": 1100, "stretch": 0.07, "stretchPeriodMs": 1600, "flicker": { "min": 0.82, "max": 1.0, "periodMs": 700 }, "meteorAmpFactor": 0.35 }, "depthMotion": { "burstTimeShare": 0.2, "burstPathShare": 0.35, "exitFadeMs": 500 },
     "scale": { "base": 0.12, "gain": 0.88, "exponent": 1.6 },
     "alpha": { "base": 0.35, "gain": 0.65, "smoothstepTo": 0.55 },
     "endZone": {
