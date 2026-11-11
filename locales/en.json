@@ -31,8 +31,6 @@
   "ui.sector.here": "Here",
   "ui.sector.fly": "Fly",
   "ui.themes.title": "Themes",
-  "ui.themes.tab.themes": "Themes",
-  "ui.themes.tab.music": "Music",
   "ui.jump.title": "Jump to the {name} sector",
   "ui.jump.go": "Go!",
   "ui.jump.arrival": "Sector {n} · {name}",
