@@ -2,6 +2,7 @@
 // а их содержимое строится в фоне порциями — не дольше WARMUP_BUDGET_MS работы за кадр. Очередь текстур тел (store.pending)
 // важнее: пока она не пуста, прогрев ждёт, а game_ready он не задерживает вовсе (стартует после него).
 import type Phaser from 'phaser';
+import { sceneState } from './model/screen-rules';
 import { WARMUP_BUDGET_MS } from './model/warmup-queue';
 
 /** Экран, который умеет собираться порциями. */
@@ -47,7 +48,9 @@ export class ScreenWarmup {
     if (this.phase === 'waiting') {
       if (!this.deps.bodiesLoaded()) return;
       // запуск и сон в одной очереди менеджера сцен: экран создаётся и в этом же кадре засыпает, не показавшись
+      // экран, который игрок успел открыть раньше (холодный запуск), уже собран и идёт: второй запуск перезапустил бы его
       for (const { key } of this.deps.screens) {
+        if (sceneState(this.deps.manager.getScene(key)?.sys.getStatus()) !== 'absent') continue;
         this.deps.manager.run(key, { warm: true });
         this.deps.manager.sleep(key);
       }

@@ -106,6 +106,17 @@ try {
     const [t0x, t0y] = await tabCenter('atlas', 0);
     row(p.id, 'атлас, назад на «Карточки»', await measure(pg, () => click(t0x, t0y), null));
     row(p.id, 'атлас, «Сектора» повторно', await measure(pg, () => click(t1x, t1y), null));
+    // третья вкладка (Ф14); до Ф14 её в атласе нет — тогда пропускаем
+    const hasMusic = await sceneEval(pg, 'atlas', '(s) => s.chrome.tabCount >= 3');
+    if (hasMusic) {
+      const [t2x, t2y] = await tabCenter('atlas', 2);
+      row(p.id, 'атлас, вкладка «Музыка» (первая)', await measure(pg, () => click(t2x, t2y), null));
+      row(p.id, 'атлас, «Музыка» повторно', await measure(pg, async () => {
+        await click(t0x, t0y);
+        await pg.waitForTimeout(300);
+        await click(t2x, t2y);
+      }, null));
+    }
     await closeAtlas();
     row(p.id, 'атлас, повторное открытие', await measure(pg, () => click(...atlasBtn), 'atlas'));
     await closeAtlas();
