@@ -12,6 +12,7 @@ import type { AdsPort, Insets } from '../../services/ports';
 import { DEPTH, HUD_LAYOUT, ZONE, centered, dustGemCenter, hudButtonBoxes, type Box } from '../layout';
 import { handOffsetY, pulseScale, rippleProgress } from '../model/anim';
 import type { ButtonPress } from '../model/button-press';
+import { centeredGroup } from '../model/group-layout';
 import { formatTimer } from '../model/rewarded-model';
 import { hexToInt } from '../model/color';
 import { hudCommand, hudReaction, hudView, type HudButtonId, type HudEffect, type HudView, type PulseTarget } from '../model/hud-model';
@@ -105,6 +106,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private discoveryIcon!: Phaser.GameObjects.Image;
   private discoveryBadge!: Phaser.GameObjects.Image;
   private doubleBadge!: Phaser.GameObjects.Image;
+  private doubleGem!: Phaser.GameObjects.Image;
   private bar!: Baked;
   private barFx!: JumpBarFx;
   /** Экран (атлас, «Темы») закрывает HUD: мигание стоит. */
@@ -296,6 +298,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const d = HUD_LAYOUT.double;
     this.double = this.bake(centered(d.cx, d.cy, d.width, d.height), () => undefined);
     this.doubleBadge = addIcon(this, 'rewarded-badge', d.cx - d.width / 2 + d.padding + d.badgePx / 2, d.cy, d.badgePx).setDepth(DEPTH.ui);
+    this.doubleGem = addIcon(this, 'dust-gem', d.cx, d.cy, d.gemPx).setDepth(DEPTH.ui).setVisible(false);
     this.doubleText = this.text('', { x: d.cx, y: d.cy, fontSize: d.fontSize, color: UI_COLOR.text });
   }
 
@@ -553,6 +556,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
     const visible = h.doubleOffer || h.doubleActive;
     this.double.image.setVisible(visible);
     this.doubleBadge.setVisible(h.doubleOffer);
+    this.doubleGem.setVisible(h.doubleActive && !h.doubleOffer);
     this.doubleText.object.setVisible(visible);
     this.setZoneEnabled('double', h.doubleOffer);
     if (!visible) return;
@@ -568,15 +572,25 @@ export class HudScene extends Phaser.Scene implements Coverable {
       this.doubleText.moveTo((textLeft + left + d.width - d.padding) / 2, d.cy, this.view);
     } else {
       this.doubleText.setColor(UI_COLOR.dust, this.view);
-      this.doubleText.moveTo(d.cx, d.cy, this.view);
       this.setDoubleActiveText();
     }
+  }
+
+  /** Активное «×2»: иконка пыли + «×2 m:ss» одной группой по центру таблетки (STYLE «UI», строка «×2»). */
+  private layoutDoubleActive(): void {
+    const d = HUD_LAYOUT.double;
+    const group = centeredGroup(d.cx, [d.gemPx, this.doubleText.width], d.gemGap);
+    const [gem, text] = group.slots;
+    if (!gem || !text) return;
+    this.doubleGem.setPosition(gem.center, d.cy);
+    this.doubleText.moveTo(text.center, d.cy, this.view);
   }
 
   /** «×2 m:ss» — ключ ui.hud.doubleActive, время игровое (ядро). */
   private setDoubleActiveText(): void {
     const { doubleDust } = this.deps.session.core.status();
     this.doubleText.setContent(t('ui.hud.doubleActive', { time: formatTimer(doubleDust.remainingMs) }), this.view);
+    this.layoutDoubleActive();
   }
 
   /** Таймер ×2 перечитывается 5 раз в секунду; ядро считает время только при tick сцены игры. */

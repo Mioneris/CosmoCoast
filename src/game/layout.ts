@@ -43,7 +43,7 @@ export const HUD_LAYOUT = {
   jumpBar: { cx: ZONE.centerX, cy: 124, width: 340, height: 14, radius: 7, trackAlpha: 0.15, hitHeight: 40 },
   sectorChip: { x: 24, y: 146, width: 152, height: 36, emblemPx: 24, checkPx: 20, padding: 10, fontSize: FONT_SIZE.S },
   /** «×2»: x 340..516, y 162..218 (STYLE, «UI»). */
-  double: { cx: 428, cy: 190, width: 176, height: 56, badgePx: 28, padding: 14, fontSize: FONT_SIZE.S },
+  double: { cx: 428, cy: 190, width: 176, height: 56, badgePx: 28, padding: 14, fontSize: FONT_SIZE.S, gemPx: 28, gemGap: 8 },
   atlas: { cx: 100, cy: 850, size: 112, radius: 28, iconPx: 48, fontSize: FONT_SIZE.S },
   /** «Новый вид»: круг заряда с иконкой question; подпись rewarded под кругом при полном заряде. */
   discovery: { cx: ZONE.centerX, cy: 850, size: 150, ringPx: 12, discPx: 120, iconPx: 56, labelDy: 90, labelFontSize: FONT_SIZE.S },

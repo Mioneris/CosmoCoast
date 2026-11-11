@@ -5,6 +5,8 @@ import type { GameEvent } from '../../src/core/events';
 import type { GameCore } from '../../src/core/game-core';
 import { createSeededRng } from '../../src/core/random';
 import { rollDiscoveryTier } from '../../src/core/spawn/tier-roll';
+import { pathLength } from '../../src/core/flight/patterns';
+import { tempoFor } from '../../src/core/tempo/tempo';
 import { Spawner, type SpawnContext } from '../../src/core/spawn/spawner';
 import type { Tier } from '../../src/data/types';
 import { catalog, config, data, has, makeCore, must, ofType, popBody, saveJson, speciesById, speciesUpTo, tickUntil, withConfig, ZONE_VIEW } from './helpers';
@@ -24,32 +26,52 @@ const ctx = (maxSector: number, discovered: ReadonlySet<string>): SpawnContext =
 });
 
 describe('«Новый вид»: выбор вида', () => {
-  it('только неоткрытые виды пула максимального сектора, на траектории depth, жизнь × discovery.lifeFactor', () => {
+  it('только неоткрытые виды пула максимального сектора, траектория по типу вида', () => {
     for (const maxSector of [1, 3, 5]) {
       const discovered = new Set(catalog.pool(maxSector).filter((_, i) => i % 2 === 0).map((s) => s.id));
       const spawner = new Spawner(config, catalog, createSeededRng(maxSector));
-      const { lifeSec } = config.flight;
       for (let i = 0; i < 400; i++) {
         const body = spawner.spawn(ctx(maxSector, discovered));
         expect(body.forced).toBe('discovery');
         expect(discovered.has(body.speciesId)).toBe(false);
         expect(speciesById(body.speciesId).sector).toBeLessThanOrEqual(maxSector);
-        expect(body.path.pattern).toBe('depth');
-        // принудительный спавн идёт по темпу сектора 1 (spec, «Темп секторов»)
-        expect(body.lifeSec).toBeGreaterThanOrEqual(lifeSec.min * config.discovery.lifeFactor - 1e-9);
-        expect(body.lifeSec).toBeLessThanOrEqual(lifeSec.max * config.discovery.lifeFactor + 1e-9);
+        expect(body.path.pattern).toBe(config.flight.patternByKind[body.kind]);
       }
     }
   });
 
-  it('комета, метеор и астероид тоже летят из глубины', () => {
-    const only = (id: string) => new Set(catalog.pool(1).filter((s) => s.id !== id).map((s) => s.id));
+  it('траектория по типу: комета — flyby, метеор — fall, астероид — drift, планета — depth', () => {
+    const expected = { comet: 'flyby', meteor: 'fall', asteroid: 'drift', planet: 'depth' } as const;
+    for (const [kind, pattern] of Object.entries(expected)) {
+      const s = catalog.pool(1).find((x) => x.kind === kind);
+      expect(s, kind).toBeDefined();
+      const only = new Set(catalog.pool(1).filter((x) => x.id !== s?.id).map((x) => x.id));
+      expect(new Spawner(config, catalog, createSeededRng(3)).spawn(ctx(1, only)).path.pattern).toBe(pattern);
+    }
+  });
+
+  it('жизнь depth-награды × lifeFactor; скорость боковой в lifeFactor раз ниже обычной того же вида', () => {
+    const f = config.discovery.lifeFactor;
+    const base = tempoFor(1, config.sectorTempo).lifeFactor;
     const sideways = catalog.pool(1).filter((s) => config.flight.patternByKind[s.kind] !== 'depth');
     expect(sideways.length).toBeGreaterThan(0);
-    for (const s of sideways) {
-      const body = new Spawner(config, catalog, createSeededRng(3)).spawn(ctx(1, only(s.id)));
-      expect(body.speciesId).toBe(s.id);
-      expect(body.path.pattern).toBe('depth');
+    for (const s of catalog.pool(1)) {
+      const only = new Set(catalog.pool(1).filter((x) => x.id !== s.id).map((x) => x.id));
+      const pattern = config.flight.patternByKind[s.kind];
+      for (let seed = 1; seed <= 30; seed++) {
+        const body = new Spawner(config, catalog, createSeededRng(seed)).spawn(ctx(1, only));
+        if (pattern === 'depth') {
+          const { lifeSec } = config.flight;
+          const k = config.flight.patterns.depth.lifeFactor * base * f;
+          expect(body.lifeSec).toBeGreaterThanOrEqual(lifeSec.min * k - 1e-9);
+          expect(body.lifeSec).toBeLessThanOrEqual(lifeSec.max * k + 1e-9);
+        } else {
+          const speed = pathLength(body.path) / body.lifeSec;
+          const { min, max } = config.flight.patterns[pattern].speedPxPerSec;
+          expect(speed).toBeGreaterThanOrEqual((min / f) / base - 1e-6);
+          expect(speed).toBeLessThanOrEqual((max / f) / base + 1e-6);
+        }
+      }
     }
   });
 

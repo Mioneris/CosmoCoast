@@ -93,8 +93,9 @@ export class Spawner {
     const { species, forced } = this.chooseSpecies(ctx);
     this.countSpawn(species, ctx.maxSector);
     const tempo = forced !== null ? this.referenceTempo : this.tempo(ctx.maxSector);
-    // «Новый вид»: из глубины при любом типе и дольше на экране (discovery.lifeFactor)
-    const discovery = forced === 'discovery' ? { pattern: 'depth' as const, lifeFactor: this.config.discovery.lifeFactor } : {};
+    // «Новый вид»: траектория своего типа (patternByKind), но дольше на экране: жизнь × discovery.lifeFactor
+    // (у depth — дольше lifeSec, у боковых скорость px/с ÷ lifeFactor: жизнь = путь / скорость)
+    const discovery = forced === 'discovery' ? { lifeFactor: this.config.discovery.lifeFactor } : {};
     return makeBodySpec(this.rng, { id: this.nextId++, species, tempo, flight: this.config.flight, forced, vanish: ctx.vanish, view: ctx.view, ...discovery });
   }
 

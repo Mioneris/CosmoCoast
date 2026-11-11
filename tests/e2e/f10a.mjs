@@ -18,6 +18,7 @@ const only = process.argv[2] ?? null;
 const config = JSON.parse(readFileSync(new URL('../../config.json', import.meta.url), 'utf8'));
 const ru = JSON.parse(readFileSync(new URL('../../locales/ru.json', import.meta.url), 'utf8'));
 
+const cfgPattern = (kind) => config.flight.patternByKind[kind];
 let failed = 0;
 const check = (ok, name, extra = '') => {
   if (!ok) failed += 1;
@@ -155,7 +156,7 @@ async function discovery() {
   const granted = await core(pg, (c) => ({ charge: c.status().charge, pending: c.snapshot().discoveryPending === true, body: c.bodySpecs().find((b) => b.forced === 'discovery') ?? null }));
   check(logs.filter((l) => l.includes('[ads] rewarded discovery')).length === 1 && logs.filter((l) => l.includes('[ads] rewarded')).length === rewardedBefore + 1, '«Новый вид»: тап → rewarded с местом discovery');
   check(granted.charge === 0 && granted.pending, '«Новый вид»: заряд обнулён, discoveryPending в сейве', JSON.stringify({ charge: granted.charge, pending: granted.pending }));
-  check(granted.body !== null && !before.species.includes(granted.body.speciesId) && granted.body.path.pattern === 'depth', '«Новый вид»: тело — неоткрытый вид на траектории depth', JSON.stringify(granted.body && { id: granted.body.speciesId, pattern: granted.body.path.pattern, life: granted.body.lifeSec }));
+  check(granted.body !== null && !before.species.includes(granted.body.speciesId) && granted.body.path.pattern === cfgPattern(granted.body.kind), '«Новый вид»: тело — неоткрытый вид на траектории своего типа', JSON.stringify(granted.body && { id: granted.body.speciesId, pattern: granted.body.path.pattern, life: granted.body.lifeSec }));
   const ring = await scene(pg, 'game', (g) => g.bodies.highlighted());
   check(granted.body !== null && ring.includes(granted.body.id), '«Новый вид»: тело подсвечено кольцом', JSON.stringify(ring));
   h = await hud();

@@ -20,9 +20,9 @@ export interface BodyParamsInput {
   readonly vanish: Point;
   /** Видимая область окна: от неё считаются края боковых тел. */
   readonly view: VisibleArea;
-  /** Траектория мимо flight.patternByKind (тело «Нового вида» всегда летит из глубины). */
+  /** Траектория мимо flight.patternByKind (по умолчанию — по типу вида). */
   readonly pattern?: PatternId;
-  /** Дополнительный множитель жизни (discovery.lifeFactor), по умолчанию 1. */
+  /** Дополнительный множитель жизни (discovery.lifeFactor), по умолчанию 1: у боковых тел то же, что скорость ÷ множитель. */
   readonly lifeFactor?: number;
   /** Закреплённое тело (первое тело сессии): позиция и размер заданы. */
   readonly pinned?: { readonly at: Point; readonly size: SizeClass };
