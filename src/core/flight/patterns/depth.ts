@@ -24,18 +24,15 @@ export function planDepth(rng: Rng, flight: Flight, vanish: Point): DepthPath {
 }
 
 /**
- * Угасание «из глубины» внутри жизни (STYLE «Холст и глубина z», с Ф17): последние DEPTH_EXIT_FADE_MS жизни alpha → 0
- * на конце пути; на u = 1 тело невидимо, и ядро снимает его (BodyExpired). Допущение: число живёт здесь, пока штаб не
- * перенесёт его в config (раньше это был BODY_LOOK.exitFadeMs в style.ts, ядро его читать не может).
+ * Угасание «из глубины» внутри жизни (STYLE «Холст и глубина z», с Ф17): последние fadeMs (flight.depthMotion.exitFadeMs)
+ * жизни alpha линейно → 0; на u = 1 тело невидимо, и ядро снимает его (BodyExpired).
  */
-export const DEPTH_EXIT_FADE_MS = 500;
-
-export function exitFade(u: number, lifeSec: number): number {
-  const fadeU = DEPTH_EXIT_FADE_MS / (lifeSec * 1000);
+export function exitFade(u: number, lifeSec: number, fadeMs: number): number {
+  const fadeU = fadeMs / (lifeSec * 1000);
   return Math.max(0, Math.min(1, (1 - u) / fadeU));
 }
 
-/** P — по доле пути s(u), z = s^(1/exponent); alpha гаснет на последних DEPTH_EXIT_FADE_MS жизни. */
+/** P — по доле пути s(u), z = s^(1/exponent); alpha гаснет на последних exitFadeMs жизни. */
 export function frameDepth(path: DepthPath, u: number, lifeSec: number, flight: Flight): PathFrame {
   const s = depthShare(u, flight.depthMotion);
   const z = depthFromShare(s, flight.positionExponent);
@@ -46,7 +43,7 @@ export function frameDepth(path: DepthPath, u: number, lifeSec: number, flight: 
     y: p.y,
     z,
     scale: scaleAt(z, flight.scale),
-    alpha: alphaAt(z, flight.alpha) * exitFade(u, lifeSec),
+    alpha: alphaAt(z, flight.alpha) * exitFade(u, lifeSec, flight.depthMotion.exitFadeMs),
     vx: (path.end.x - path.start.x) * rate,
     vy: (path.end.y - path.start.y) * rate,
   };

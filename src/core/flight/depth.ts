@@ -15,22 +15,30 @@ export function pathShare(z: number, exponent: number): number {
   return Math.max(0, z) ** exponent;
 }
 
+/** Скорость круиза c = (1 − P)/(1 − T) в долях пути на долю жизни. */
+function cruiseRate(motion: Config['flight']['depthMotion']): number {
+  return (1 - motion.burstPathShare) / (1 - motion.burstTimeShare);
+}
+
 /**
- * Доля пути s(u) тела «из глубины» (spec «Траектории», Ф17): за burstTimeShare жизни — burstPathShare пути с
- * квадратичным замедлением, дальше линейно до 1. u > 1 продолжает круиз с тем же наклоном (вид дотягивает пролёт).
+ * Доля пути s(u) тела «из глубины» (spec «Траектории», «Стык без толчка», Ф17б): T = burstTimeShare, P = burstPathShare,
+ * c = (1 − P)/(1 − T). При u ≤ T: s = c·u + (P − c·T)·(1 − (1 − u/T)²) — рывок с замедлением до скорости круиза;
+ * при u > T: s = P + c·(u − T). u > 1 продолжает круиз с тем же наклоном (вид дотягивает пролёт).
  */
 export function depthShare(u: number, motion: Config['flight']['depthMotion']): number {
   const { burstTimeShare: tb, burstPathShare: sb } = motion;
+  const c = cruiseRate(motion);
   const t = Math.max(0, u);
-  if (t <= tb) return sb * (1 - (1 - t / tb) ** 2);
-  return sb + ((1 - sb) * (t - tb)) / (1 - tb);
+  if (t <= tb) return c * t + (sb - c * tb) * (1 - (1 - t / tb) ** 2);
+  return sb + c * (t - tb);
 }
 
-/** Скорость ds/du: на старте 2·sb/tb, в круизе (1−sb)/(1−tb). */
+/** Скорость ds/du: на старте c + 2(P − c·T)/T, линейно падает до c на u = T, дальше постоянна (c). */
 export function depthShareRate(u: number, motion: Config['flight']['depthMotion']): number {
   const { burstTimeShare: tb, burstPathShare: sb } = motion;
+  const c = cruiseRate(motion);
   const t = Math.max(0, u);
-  return t <= tb ? (2 * sb * (1 - t / tb)) / tb : (1 - sb) / (1 - tb);
+  return t <= tb ? c + (2 * (sb - c * tb) * (1 - t / tb)) / tb : c;
 }
 
 /** Глубина z по доле пути s: обратная к pathShare (s = z^positionExponent). */

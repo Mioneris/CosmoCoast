@@ -60,6 +60,14 @@ export class MusicPlayer {
     });
   }
 
+  /** Сколько мс превью сыграно: currentTime деки трека минус место старта; null — трек не готов на деке. */
+  playedMs(trackId: string): number | null {
+    const index = this.decks.findIndex((d) => d.track === trackId);
+    const deck = this.decks[index];
+    if (!deck || !this.deps.mixer.isReady(index as DeckIndex, trackId)) return null;
+    return Math.max(0, (deck.el.currentTime - deck.startSec) * 1000);
+  }
+
   get elementCount(): number {
     return this.decks.length;
   }

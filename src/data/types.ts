@@ -82,7 +82,7 @@ export interface Config {
     readonly lifeSec: Range;
     readonly positionExponent: number;
     /** Движение «из глубины»: рывок за burstTimeShare жизни на burstPathShare пути, затем круиз (spec «Траектории»). */
-    readonly depthMotion: { readonly burstTimeShare: number; readonly burstPathShare: number };
+    readonly depthMotion: { readonly burstTimeShare: number; readonly burstPathShare: number; readonly exitFadeMs: number };
     readonly scale: { readonly base: number; readonly gain: number; readonly exponent: number };
     readonly alpha: { readonly base: number; readonly gain: number; readonly smoothstepTo: number };
     readonly endZone: {

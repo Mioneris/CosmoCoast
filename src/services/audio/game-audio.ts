@@ -99,7 +99,7 @@ export class GameAudio implements AudioPort {
   /** Кадр игры (реальное время): кроссфейды, повтор, превью. */
   tick(dtMs: number): void {
     if (!this.player) return;
-    this.applyMusic(this.mixer.tick(dtMs));
+    this.applyMusic(this.mixer.tick(dtMs, this.previewPlayedMs()));
     this.player.tick(this.canPlay());
   }
 
@@ -145,7 +145,16 @@ export class GameAudio implements AudioPort {
   }
 
   previewStatus(): PreviewStatus {
-    return this.mixer.previewStatus();
+    const status = this.mixer.previewStatus();
+    if (status.trackId === null || status.state !== 'playing') return { ...status, elapsedMs: 0 };
+    return { ...status, elapsedMs: this.player?.playedMs(status.trackId) ?? 0 };
+  }
+
+  /** Сыгранное превью по времени аудиоэлемента; null — звук не идёт (тишина) или превью нет: тогда отсчёт по dt. */
+  private previewPlayedMs(): number | null {
+    const { trackId, state } = this.mixer.previewStatus();
+    if (trackId === null || state !== 'playing' || !this.canPlay()) return null;
+    return this.player?.playedMs(trackId) ?? null;
   }
 
   setMuted(muted: boolean): void {
@@ -177,7 +186,7 @@ export class GameAudio implements AudioPort {
       lastNote: this.lastNote,
       elements: this.player?.elementCount ?? 0,
       current: this.mixer.currentTrack,
-      preview: this.mixer.previewStatus(),
+      preview: this.previewStatus(),
       decks: this.player?.debug() ?? [],
     };
   }

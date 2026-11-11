@@ -155,7 +155,7 @@ export class BodyLayer {
         .setVisible(true)
         .setPosition(frame.x, frame.y)
         .setDisplaySize(side, side)
-        .setAlpha((h.alpha.max - (h.alpha.max - h.alpha.min) * k) * (spec.path.pattern === 'depth' ? exitFade(frame.u, spec.lifeSec) : 1))
+        .setAlpha((h.alpha.max - (h.alpha.max - h.alpha.min) * k) * (spec.path.pattern === 'depth' ? exitFade(frame.u, spec.lifeSec, this.deps.flight.depthMotion.exitFadeMs) : 1))
         .setDepth(depth - 0.75);
     }
     const unit = frame.boxSidePx / BOX_UNITS;

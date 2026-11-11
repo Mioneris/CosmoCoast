@@ -12,25 +12,39 @@ const R = THEMES_LAYOUT.track;
 
 describe('previewView', () => {
   it('до старта звука (буферизация) не активно', () => {
-    expect(previewView(null, 5000, MS)).toEqual(PREVIEW_IDLE);
+    expect(previewView(null, MS)).toEqual(PREVIEW_IDLE);
   });
   it('сразу после старта: полная дуга и previewMs/1000 с', () => {
-    expect(previewView(1000, 1000, MS)).toEqual({ active: true, secondsLeft: MS / 1000, arc: 1 });
+    expect(previewView(0, MS)).toEqual({ active: true, secondsLeft: MS / 1000, arc: 1 });
   });
   it('секунды округляются вверх, дуга убывает линейно', () => {
-    const v = previewView(0, 3200, MS);
+    const v = previewView(3200, MS);
     expect(v.secondsLeft).toBe(Math.ceil((MS - 3200) / 1000));
     expect(v.arc).toBeCloseTo((MS - 3200) / MS, 12);
-    const mid = previewView(0, MS / 2, MS);
-    expect(mid.arc).toBeCloseTo(0.5, 12);
-    expect(previewView(0, MS - 1, MS).secondsLeft).toBe(1);
+    expect(previewView(MS / 2, MS).arc).toBeCloseTo(0.5, 12);
+    expect(previewView(MS - 1, MS).secondsLeft).toBe(1);
   });
   it('конец и дальше: не активно', () => {
-    expect(previewView(0, MS, MS)).toEqual(PREVIEW_IDLE);
-    expect(previewView(0, MS + 500, MS)).toEqual(PREVIEW_IDLE);
+    expect(previewView(MS, MS)).toEqual(PREVIEW_IDLE);
+    expect(previewView(MS + 500, MS)).toEqual(PREVIEW_IDLE);
   });
-  it('часы раньше старта не дают больше полной дуги', () => {
-    expect(previewView(1000, 500, MS).arc).toBe(1);
+  it('отрицательное сыгранное время не даёт больше полной дуги', () => {
+    expect(previewView(-500, MS).arc).toBe(1);
+  });
+  it('медленные кадры: dt обрезан до 50 мс, а звук идёт по реальному времени — отсчёт следует звуку', () => {
+    // реальный кадр 120 мс, игровой dt = min(120, 50); аудиоэлемент накапливает 120 мс за кадр
+    const frames = 25;
+    let gameMs = 0;
+    let audioMs = 0;
+    for (let i = 0; i < frames; i++) {
+      gameMs += Math.min(120, 50);
+      audioMs += 120;
+    }
+    expect(audioMs).toBe(3000);
+    expect(previewView(audioMs, MS).secondsLeft).toBe(Math.ceil((MS - 3000) / 1000));
+    expect(previewView(audioMs, MS).arc).toBeCloseTo(1 - 3000 / MS, 12);
+    // игровые часы отстали бы: 1250 мс вместо 3000
+    expect(previewView(gameMs, MS).arc).toBeGreaterThan(previewView(audioMs, MS).arc + 0.1);
   });
 });
 

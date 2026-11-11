@@ -189,6 +189,22 @@ describe('MusicMixer', () => {
     expect(m.level(0)).toBe(1);
   });
 
+  it('превью по времени звука: кадры с обрезанным dt не продлевают его, конец — когда сыграно previewMs', () => {
+    const m = mixer();
+    m.setCurrent('a');
+    settle(m, 2000);
+    m.startPreview('p');
+    m.tick(5000);
+    m.onReady(1, 'p');
+    // кадры по 50 мс, а звук прошёл за них по 120 мс
+    for (let played = 0; played < timing.previewMs - 120; played += 120) m.tick(50, played);
+    expect(m.previewStatus().state).toBe('playing');
+    m.tick(50, timing.previewMs - 1);
+    expect(m.previewStatus().state).toBe('playing');
+    m.tick(50, timing.previewMs);
+    expect(m.previewStatus().state).toBe('idle');
+  });
+
   it('ошибка сети при превью: тихий возврат к прежнему фону', () => {
     const m = mixer();
     m.setCurrent('a');

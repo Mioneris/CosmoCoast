@@ -3,6 +3,8 @@
 // звучит как была (ошибка сети = тихий возврат к прежнему фону). Превью живёт audio.musicPreviewMs
 // с момента готовности, затем возврат к текущему треку; дека текущего трека на время превью не
 // освобождается и продолжает с того же места. Дек всегда две: переключения не копят элементы.
+import type { PreviewStatus } from '../ports';
+
 export type DeckIndex = 0 | 1;
 
 export type MixerAction =
@@ -83,8 +85,12 @@ export class MusicMixer {
     return actions;
   }
 
-  /** Шаг времени: уровни дек, отсчёт превью, освобождение затихших дек. */
-  tick(dtMs: number): MixerAction[] {
+  /**
+   * Шаг времени: уровни дек, отсчёт превью, освобождение затихших дек. previewPlayedMs — сколько превью реально сыграно
+   * по времени аудиоэлемента (Ф17б): конец превью по нему, а не по сумме dt кадров (на медленной машине dt обрезан).
+   * null — звука нет (тишина, тесты): отсчёт по dt, как раньше.
+   */
+  tick(dtMs: number, previewPlayedMs: number | null = null): MixerAction[] {
     const dt = Math.max(0, dtMs);
     const actions: MixerAction[] = [];
     const wanted = this.wanted;
@@ -100,17 +106,24 @@ export class MusicMixer {
       if (d.level === 0 && i !== target && !this.kept(d.track)) actions.push(this.release(i));
     }
     if (this.preview && targetReady) {
-      this.preview.leftMs -= dt;
+      if (previewPlayedMs !== null) this.preview.leftMs = this.timing.previewMs - previewPlayedMs;
+      else this.preview.leftMs -= dt;
       if (this.preview.leftMs <= 0) actions.push(...this.stopPreview());
     }
     return actions;
   }
 
-  previewStatus(): { trackId: string | null; state: 'idle' | 'loading' | 'playing' } {
+  /** Состояние превью без времени: elapsedMs добавляет адаптер звука (время знает только аудиоэлемент). */
+  previewStatus(): Omit<PreviewStatus, 'elapsedMs'> {
     if (!this.preview) return { trackId: null, state: 'idle' };
     const id = this.preview.id;
     const ready = DECKS.some((i) => this.decks[i].track === id && this.decks[i].ready);
     return { trackId: id, state: ready ? 'playing' : 'loading' };
+  }
+
+  isReady(deck: DeckIndex, trackId: string): boolean {
+    const d = this.decks[deck];
+    return d.track === trackId && d.ready;
   }
 
   /** Что должно звучать сейчас: превью или фоновый трек. */

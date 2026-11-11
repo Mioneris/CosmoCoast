@@ -7,7 +7,7 @@ export class SilentAudio implements AudioPort {
   previewMusic(): void {}
   stopPreview(): void {}
   previewStatus(): PreviewStatus {
-    return { trackId: null, state: 'idle' };
+    return { trackId: null, state: 'idle', elapsedMs: 0 };
   }
   setMuted(): void {}
   setPlatformAudio(): void {}

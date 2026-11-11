@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bodyFrame } from '../../src/core/flight/body-frame';
 import { alphaAt, depthFromShare, depthShare, depthShareRate, pathShare, positionAt, scaleAt } from '../../src/core/flight/depth';
-import { DEPTH_EXIT_FADE_MS, exitFade } from '../../src/core/flight/patterns/depth';
+import { exitFade } from '../../src/core/flight/patterns/depth';
 import { isInEndZone, pickEndPoint } from '../../src/core/flight/end-point';
 import { pickHit } from '../../src/core/flight/hit-test';
 import { createSeededRng } from '../../src/core/random';
@@ -122,17 +122,25 @@ describe('движение «из глубины»: рывок, затем кр�
       prev = s;
     }
   });
-  it('скорость: на старте 2·burstPathShare/burstTimeShare, в круизе постоянна и меньше', () => {
-    const start = (2 * m.burstPathShare) / m.burstTimeShare;
+  it('скорость непрерывна в T: слева и справа равна c = (1−P)/(1−T)', () => {
+    const c = (1 - m.burstPathShare) / (1 - m.burstTimeShare);
+    const h = 1e-7;
+    const T = m.burstTimeShare;
+    expect((depthShare(T, m) - depthShare(T - h, m)) / h).toBeCloseTo(c, 4);
+    expect((depthShare(T + h, m) - depthShare(T, m)) / h).toBeCloseTo(c, 4);
+    expect(depthShareRate(T, m)).toBeCloseTo(c, 12);
+    expect(depthShareRate(T + 1e-9, m)).toBeCloseTo(c, 12);
+    for (const u of [T + 0.001, 0.3, 0.6, 0.95]) expect(depthShareRate(u, m)).toBeCloseTo(c, 12);
+  });
+  it('старт: скорость = c + 2(P − c·T)/T, больше круиза; rate совпадает с производной s', () => {
+    const c = (1 - m.burstPathShare) / (1 - m.burstTimeShare);
+    const start = c + (2 * (m.burstPathShare - c * m.burstTimeShare)) / m.burstTimeShare;
     expect(depthShareRate(0, m)).toBeCloseTo(start, 12);
-    const h = 1e-6;
-    expect((depthShare(h, m) - depthShare(0, m)) / h).toBeCloseTo(start, 3);
-    const cruise = (1 - m.burstPathShare) / (1 - m.burstTimeShare);
-    for (const u of [m.burstTimeShare + 0.001, 0.3, 0.6, 0.95]) {
-      expect(depthShareRate(u, m)).toBeCloseTo(cruise, 12);
-      expect((depthShare(u + h, m) - depthShare(u, m)) / h).toBeCloseTo(cruise, 4);
+    expect(start).toBeGreaterThan(c);
+    const h = 1e-7;
+    for (const u of [0, 0.05, 0.1, 0.19, 0.5]) {
+      expect((depthShare(u + h, m) - depthShare(u, m)) / h).toBeCloseTo(depthShareRate(u, m), 3);
     }
-    expect(cruise).toBeLessThan(start);
   });
   it('z(s) обратна прежней s = z^positionExponent', () => {
     for (const z of [0, 0.2, 0.5, 0.8, 1]) {
@@ -156,11 +164,20 @@ describe('угасание «из глубины» внутри жизни (STYL
     expect(frameAt(life * 1000).alpha).toBe(0);
     const mid = frameAt(life * 500);
     expect(mid.alpha).toBeCloseTo(alphaAt(mid.z, flight.alpha), 12);
-    expect(exitFade(1 - DEPTH_EXIT_FADE_MS / (life * 1000), life)).toBeCloseTo(1, 12);
+    expect(exitFade(1 - flight.depthMotion.exitFadeMs / (life * 1000), life, flight.depthMotion.exitFadeMs)).toBeCloseTo(1, 12);
   });
-  it('спад монотонный на последних 500 мс', () => {
+  it('число угасания берётся из config.flight.depthMotion.exitFadeMs', () => {
+    const ms = flight.depthMotion.exitFadeMs;
+    const longer = { ...flight, depthMotion: { ...flight.depthMotion, exitFadeMs: ms * 2 } };
+    const at = (f: typeof flight) => bodyFrame({ spec: spec({ lifeSec: life }), ageMs: life * 1000 - ms }, speciesById('planet-rock'), f, config.hit.minRadiusPx).alpha;
+    expect(at(flight)).toBeCloseTo(alphaAt(1, flight.alpha), 12);
+    expect(at(longer)).toBeCloseTo(alphaAt(1, flight.alpha) * 0.5, 12);
+    expect(exitFade(0.9, 5, ms)).toBeCloseTo(1, 12);
+    expect(exitFade(0.9, 5, ms * 2)).toBeCloseTo(0.5, 12);
+  });
+  it('спад монотонный на последних exitFadeMs', () => {
     let prev = Infinity;
-    for (let ms = life * 1000 - DEPTH_EXIT_FADE_MS; ms <= life * 1000; ms += 25) {
+    for (let ms = life * 1000 - flight.depthMotion.exitFadeMs; ms <= life * 1000; ms += 25) {
       const a = frameAt(ms).alpha;
       expect(a).toBeLessThanOrEqual(prev + 1e-12);
       prev = a;

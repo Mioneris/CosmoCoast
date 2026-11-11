@@ -53,10 +53,6 @@ interface RowWidget {
 export class MusicList {
   private readonly rows = new Map<number, RowWidget>();
   private previewId: string | null = null;
-  /** Игровые часы списка (сумма dt): отсчёт превью замирает вместе с кадром, как отсчёт микшера. */
-  private clockMs = 0;
-  /** Момент (по clockMs), когда звук превью реально пошёл; null — буферизация или превью нет. */
-  private previewStartedAt: number | null = null;
 
   constructor(private readonly deps: MusicListDeps) {}
 
@@ -86,28 +82,21 @@ export class MusicList {
   }
 
   tick(dtMs: number): void {
-    this.clockMs += dtMs;
-    this.trackPreviewStart();
     for (const row of this.rows.values()) row.tick(dtMs);
     // превью гаснет само (audio.musicPreviewMs считает адаптер звука) или из-за ошибки сети
     if (this.previewId !== null && this.deps.audio.previewStatus().trackId !== this.previewId) this.dropPreview();
   }
 
-  /** Старт отсчёта — первый кадр, где адаптер звука сообщает state 'playing' для нашего превью. */
-  private trackPreviewStart(): void {
-    if (this.previewId === null || this.previewStartedAt !== null) return;
-    const status = this.deps.audio.previewStatus();
-    if (status.trackId === this.previewId && status.state === 'playing') this.previewStartedAt = this.clockMs;
-  }
-
   private dropPreview(): void {
     this.previewId = null;
-    this.previewStartedAt = null;
   }
 
   private previewOf(id: string): PreviewView {
     if (this.previewId !== id) return PREVIEW_IDLE;
-    return previewView(this.previewStartedAt, this.clockMs, config.audio.musicPreviewMs);
+    // время — по звуку (currentTime элемента), а не по кадрам: на медленной машине кадры длиннее обрезанного dt
+    const status = this.deps.audio.previewStatus();
+    const played = status.trackId === id && status.state === 'playing' ? status.elapsedMs : null;
+    return previewView(played, config.audio.musicPreviewMs);
   }
 
   /** Тап в координатах содержимого. */
@@ -179,7 +168,6 @@ export class MusicList {
 
   private startPreview(id: string): void {
     this.previewId = id;
-    this.previewStartedAt = null;
     this.deps.audio.previewMusic(id);
   }
 

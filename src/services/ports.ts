@@ -131,6 +131,8 @@ export interface PlayOptions {
 export interface PreviewStatus {
   readonly trackId: string | null;
   readonly state: 'idle' | 'loading' | 'playing';
+  /** Сколько превью реально сыграно, мс (по времени аудиоэлемента, а не по игровым кадрам); вне playing — 0. */
+  readonly elapsedMs: number;
 }
 
 /** Звук (Ф8 — CC0-файлы, единый VolumeController в адаптере services/audio). */
