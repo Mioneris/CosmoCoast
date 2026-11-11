@@ -50,6 +50,16 @@ export const BODY_LOOK = {
   highlight: { color: UI_COLOR.dust, scale: { min: 1.15, max: 1.3 }, alpha: { min: 0.55, max: 0.95 }, periodMs: 900 },
 } as const;
 
+/** Шлейф комет и метеоров (STYLE «Шлейф комет и метеоров»): числа, которых нет в config.json. */
+export const TRAIL_LOOK = {
+  /** Доля точек `dot` среди частиц шлейфа (остальное — `sparkle4`): ≈ 2/3. */
+  dotShare: 2 / 3,
+  /** Второй цвет частиц метеора вместо `glow` палитры. */
+  meteorAmber: '#FFD36B',
+  /** Радиус рождения от радиуса головы (`hit_r` в единицах бокса): частицы сыплются из головы, не с края зоны. */
+  spawnRadiusShare: 0.6,
+} as const;
+
 /** Лопание (STYLE, «Лопание (FX)»). */
 export const FX = {
   bodyPop: { scale: 1.25, ms: 90 },

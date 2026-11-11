@@ -670,7 +670,7 @@ try {
   check(vp1.x === vp2.x && vp1.y === vp2.y, 'Ф6б: на паузе V стоит');
   await tp.close();
 
-  // Ф7: тела рисуются текстурами из SVG («вид:палитра»), плейсхолдеров нет; стартовый набор собран до игры;
+  // Ф7: тела рисуются текстурами из SVG («вид:палитра»; у комет и метеоров с Ф19 «вид:палитра:head» + «…:tail»), плейсхолдеров нет; стартовый набор собран до игры;
   // гиперпрыжок с прогревом не даёт провала кадров > 100 мс.
   const tx = await browser.newPage({ viewport: { width: W, height: H } });
   tx.on('pageerror', (e) => errors.push(e.message));
@@ -688,7 +688,8 @@ try {
     for (const k of snap.placeholders) bad.add(k);
     for (const b of snap.keys) {
       if (b.textured) used.add(b.key);
-      if (b.textured && !/^[a-z-]+:[01]$/.test(b.key)) bad.add(b.key);
+      // Ф19: у комет и метеоров голова в «вид:палитра:head», хвост («…:tail») — отдельный слой
+      if (b.textured && !/^[a-z-]+:[01](:head)?$/.test(b.key)) bad.add(b.key);
       if (b.textured && !b.key.startsWith(b.species + ':')) bad.add(`${b.species}≠${b.key}`);
     }
     await tx.waitForTimeout(200);

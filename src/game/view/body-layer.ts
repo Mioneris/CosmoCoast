@@ -1,6 +1,7 @@
 // Тела на экране: рисует по core.frames() (позиция, масштаб, alpha, порядок по z), вращение и спутники.
-// Механику не считает: траекторию, z и зону попадания даёт ядро. Хвост кометы и метеора (вид с головой hx,hy)
-// повёрнут против вектора движения кадра. Видимое тело всегда кликабельно: угасание идёт внутри жизни (alpha кадра),
+// Механику не считает: траекторию, z и зону попадания даёт ядро. Комета и метеор (вид с головой hx,hy) в полёте —
+// два слоя (Ф19, STYLE «Живой хвост»): голова и хвост-лента Rope под ней, оба повёрнуты против вектора движения кадра;
+// хвост колышется, дышит и мерцает (model/tail-wave.ts), голова роняет частицы шлейфа (model/comet-trail.ts). Видимое тело всегда кликабельно: угасание идёт внутри жизни (alpha кадра),
 // после BodyExpired спрайт исчезает сразу (STYLE, «Холст и глубина z», с Ф17).
 import type Phaser from 'phaser';
 import type { BodyFrame } from '../../core/flight/body-frame';
@@ -10,8 +11,11 @@ import type { Config, Species } from '../../data/types';
 import { DEPTH } from '../layout';
 import { hexToInt } from '../model/color';
 import { BODY_LOOK, FX } from '../style';
-import { MOON_DISC_UNITS, TEX, bodyRequest } from '../model/texture-plan';
+import { TrailEmitter } from '../model/comet-trail';
+import { tailShape } from '../model/tail-wave';
+import { MOON_DISC_UNITS, TAIL_TEXTURE_PX, TEX, flightRequests, hasSplitTail, tailKey } from '../model/texture-plan';
 import { PRIORITY, type TextureStore } from '../textures/texture-store';
+import type { TrailLayer } from './trail-layer';
 
 const BOX_UNITS = 100;
 const DEG = Math.PI / 180;
@@ -19,6 +23,12 @@ const DEG = Math.PI / 180;
 const BLEND_ADD = 1;
 /** Порядок по z: depth = bodies + z × шаг, спутники ±половина шага. */
 const Z_DEPTH_STEP = 10;
+/** Хвост лежит под шлейфом, шлейф под головой (STYLE: частицы позади головы, поверх хвоста). */
+const TAIL_DEPTH_OFFSET = -0.6;
+const TRAIL_DEPTH_OFFSET = -0.3;
+
+/** Хвост: лента Rope (WebGL) или обычный спрайт (Canvas, без колыхания). */
+type Tail = Phaser.GameObjects.Rope | Phaser.GameObjects.Image;
 
 interface Moon {
   readonly image: Phaser.GameObjects.Image;
@@ -34,17 +44,29 @@ interface BodyView {
   readonly moons: Moon[];
   /** Кольцо-подсветка тела награды («Редкая находка», «Новый вид»); у обычных тел null. */
   readonly ring: Phaser.GameObjects.Image | null;
+  /** Текстура головы (или целого тела). */
   readonly textureKey: string;
+  /** Текстуры, без которых тело не показывается: голова и (у кометы, метеора) хвост. */
+  readonly neededKeys: readonly string[];
+  /** Хвост-слой и эмиттер шлейфа — только у комет и метеоров. */
+  tail: Tail | null;
+  /** Сколько частиц шлейфа решил родить эмиттер этого тела (для e2e). */
+  emitted: number;
+  readonly emitter: TrailEmitter | null;
   /** Текстура вида ещё не собрана (ленивая сборка): тело скрыто, пока store её не отдаст. */
   textured: boolean;
   ageMs: number;
-  /** Время после BodyExpired; null — тело ещё в ядре. */
 }
 
 export interface BodyLayerDeps {
   readonly flight: Config['flight'];
   readonly speciesById: (id: string) => Species;
   readonly store: TextureStore;
+  readonly config: Pick<Config, 'particles'>;
+  readonly trail: TrailLayer;
+  readonly random: () => number;
+  /** Рендер WebGL: хвост лентой Rope; иначе спрайтом. */
+  readonly webgl: boolean;
 }
 
 export class BodyLayer {
@@ -61,8 +83,11 @@ export class BodyLayer {
 
   spawn(spec: BodySpec): void {
     const species = this.deps.speciesById(spec.speciesId);
-    const request = bodyRequest(species, spec.paletteIndex);
-    const textured = this.deps.store.request(request, PRIORITY.visible);
+    const requests = flightRequests(species, spec.paletteIndex);
+    const request = requests[0];
+    if (!request) throw new Error(`Нет текстур вида ${species.id}`);
+    // запросить надо все слои (every остановился бы на первом неготовом)
+    const textured = requests.map((r) => this.deps.store.request(r, PRIORITY.visible)).every(Boolean);
     const image = this.scene.add.image(spec.end.x, spec.end.y, textured ? request.key : '__DEFAULT').setVisible(textured);
     image.setOrigin((species.hx ?? BOX_UNITS / 2) / BOX_UNITS, (species.hy ?? BOX_UNITS / 2) / BOX_UNITS);
     const { moon } = BODY_LOOK;
@@ -77,7 +102,28 @@ export class BodyLayer {
     });
     const rewarded = spec.forced === 'rareFind' || spec.forced === 'discovery';
     const ring = rewarded ? this.scene.add.image(spec.end.x, spec.end.y, TEX.ringShock).setTint(hexToInt(BODY_LOOK.highlight.color)).setBlendMode(BLEND_ADD).setVisible(false) : null;
-    this.views.set(spec.id, { spec, species, image, moons, ring, textureKey: request.key, textured, ageMs: 0 });
+    const split = hasSplitTail(species);
+    const { flight } = this.deps;
+    const emitter = split ? new TrailEmitter({ trail: this.deps.config.particles.cometTrail, sizeScale: flight.sizeScale, exitFadeMs: flight.depthMotion.exitFadeMs }) : null;
+    const view: BodyView = { spec, species, image, moons, ring, textureKey: request.key, neededKeys: requests.map((r) => r.key), tail: null, emitted: 0, emitter, textured, ageMs: 0 };
+    if (textured) this.attachTail(view);
+    this.views.set(spec.id, view);
+  }
+
+  /** Слои тел с хвостом (для e2e): есть ли голова и хвост, тип хвоста, точки ленты (локальные, до масштаба). */
+  tailDebug(): { id: number; kind: string; ageMs: number; emitted: number; head: boolean; tail: 'rope' | 'sprite' | null; points: { x: number; y: number }[]; alpha: number }[] {
+    return [...this.views.values()]
+      .filter((v) => v.emitter)
+      .map((v) => ({
+        id: v.spec.id,
+        kind: v.spec.kind,
+        ageMs: v.ageMs,
+        emitted: v.emitted,
+        head: v.image.visible,
+        tail: v.tail ? ('points' in v.tail ? 'rope' : 'sprite') : null,
+        points: v.tail && 'points' in v.tail ? v.tail.points.map((p) => ({ x: p.x, y: p.y })) : [],
+        alpha: v.tail?.alpha ?? 0,
+      }));
   }
 
   /** Id тел с видимым кольцом-подсветкой (для e2e). */
@@ -94,14 +140,18 @@ export class BodyLayer {
     const { image } = view;
     for (const m of view.moons) m.image.destroy();
     view.ring?.destroy();
-    this.scene.tweens.add({
-      targets: image,
-      scaleX: image.scaleX * FX.bodyPop.scale,
-      scaleY: image.scaleY * FX.bodyPop.scale,
-      alpha: 0,
-      duration: FX.bodyPop.ms,
-      onComplete: () => image.destroy(),
-    });
+    // голова и хвост исчезают вместе (STYLE «Живой хвост»)
+    for (const target of [image, view.tail]) {
+      if (!target) continue;
+      this.scene.tweens.add({
+        targets: target,
+        scaleX: target.scaleX * FX.bodyPop.scale,
+        scaleY: target.scaleY * FX.bodyPop.scale,
+        alpha: 0,
+        duration: FX.bodyPop.ms,
+        onComplete: () => target.destroy(),
+      });
+    }
     return { color: hexToInt(palette?.base ?? '#FFFFFF'), boxSidePx: image.displayWidth, rotation: image.rotation };
   }
 
@@ -120,13 +170,14 @@ export class BodyLayer {
     for (const [id, view] of this.views) {
       view.ageMs += dtMs;
       if (!view.textured) {
-        if (!this.deps.store.ready(view.textureKey)) {
+        if (!view.neededKeys.every((key) => this.deps.store.ready(key))) {
           // тело ещё не нарисовано: полёт идёт в ядре, на экране его пока нет
           if (!byId.has(id)) this.destroy(id);
           continue;
         }
         view.textured = true;
         view.image.setTexture(view.textureKey).setVisible(true);
+        this.attachTail(view);
       }
       const frame = byId.get(id);
       if (!frame) {
@@ -134,7 +185,68 @@ export class BodyLayer {
         continue;
       }
       this.draw(view, frame);
+      this.emitTrail(view, frame, dtMs);
     }
+  }
+
+  /** Хвост кометы или метеора (после того как собраны обе текстуры). */
+  private attachTail(view: BodyView): void {
+    if (!view.emitter) return;
+    const key = tailKey(view.species.id, view.spec.paletteIndex);
+    const { x, y } = view.image;
+    // точки ленты зададим сами каждый кадр (drawTail); число — из config
+    const points = Array.from({ length: Math.max(2, this.deps.flight.tailAnim.ropePoints) }, () => ({ x: 0, y: 0 }));
+    view.tail = this.deps.webgl ? this.scene.add.rope(x, y, key, undefined, points, true) : this.scene.add.image(x, y, key).setOrigin(1, 0.5);
+  }
+
+  /** Шлейф: эмиттер решает, сколько частиц родить; места берёт общий пул (TrailLayer). */
+  private emitTrail(view: BodyView, frame: BodyFrame, dtMs: number): void {
+    if (!view.emitter || !view.textured) return;
+    const { spec, species } = view;
+    const palette = species.palettes[spec.paletteIndex] ?? species.palettes[0];
+    if (!palette) return;
+    const isDepth = spec.path.pattern === 'depth';
+    const fresh = view.emitter.step(
+      {
+        dtMs,
+        x: frame.x,
+        y: frame.y,
+        vx: frame.vx,
+        vy: frame.vy,
+        size: spec.size,
+        kind: spec.kind,
+        palette,
+        headRadiusPx: (species.hit_r / BOX_UNITS) * frame.boxSidePx,
+        depth: isDepth ? { scale: frame.scale, alpha: frame.alpha, msLeft: (1 - frame.u) * spec.lifeSec * 1000 } : null,
+        freeInPool: this.deps.trail.freeInPool,
+      },
+      this.deps.random,
+    );
+    view.emitted += fresh.length;
+    if (fresh.length > 0) this.deps.trail.add(fresh, DEPTH.bodies + frame.z * Z_DEPTH_STEP + TRAIL_DEPTH_OFFSET);
+  }
+
+  /** Хвост в кадре: поворот по скорости, масштаб бокса, волна по точкам ленты, дыхание и мерцание. */
+  private drawTail(view: BodyView, frame: BodyFrame, depth: number): void {
+    const { tail } = view;
+    if (!tail) return;
+    const shape = tailShape(view.spec.id, view.spec.kind, view.ageMs, this.deps.flight.tailAnim);
+    const scale = frame.boxSidePx / TAIL_TEXTURE_PX.width;
+    tail.setPosition(frame.x, frame.y).setRotation(Math.atan2(frame.vy, frame.vx)).setAlpha(frame.alpha * shape.alpha).setDepth(depth + TAIL_DEPTH_OFFSET);
+    if (!('points' in tail)) {
+      tail.setScale(scale * shape.length, scale);
+      return;
+    }
+    tail.setScale(scale);
+    const length = TAIL_TEXTURE_PX.width * shape.length;
+    const n = shape.offsets.length;
+    // точки ленты идут от кончика (u = 0 в текстуре) к голове; голова в (0, 0), хвост уходит в −x
+    tail.points.forEach((point, i) => {
+      const j = n - 1 - i;
+      point.x = -(j / (n - 1)) * length;
+      point.y = (shape.offsets[j] ?? 0) * length;
+    });
+    tail.setDirty();
   }
 
   private draw(view: BodyView, frame: BodyFrame): void {
@@ -144,6 +256,7 @@ export class BodyLayer {
     if (view.species.hx !== null) {
       // хвост против движения: rotation = atan2(−v) − 225°
       image.setRotation(Math.atan2(-frame.vy, -frame.vx) - BODY_LOOK.tailTextureDeg * DEG);
+      this.drawTail(view, frame, depth);
     } else {
       image.setRotation(spec.rotationDegPerSec * DEG * (view.ageMs / 1000));
     }
@@ -176,6 +289,7 @@ export class BodyLayer {
     const view = this.views.get(id);
     if (!view) return;
     view.image.destroy();
+    view.tail?.destroy();
     view.ring?.destroy();
     for (const m of view.moons) m.image.destroy();
     this.views.delete(id);

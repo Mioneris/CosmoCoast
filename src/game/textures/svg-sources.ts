@@ -5,6 +5,8 @@ import type { AssetGroup, AssetNames } from '../model/texture-plan';
 type Modules = Readonly<Record<string, string>>;
 
 const bodies: Modules = import.meta.glob('../../../assets/bodies/*.svg', { query: '?raw', import: 'default', eager: true });
+const heads: Modules = import.meta.glob('../../../assets/bodies/heads/*.svg', { query: '?raw', import: 'default', eager: true });
+const tails: Modules = import.meta.glob('../../../assets/bodies/tails/*.svg', { query: '?raw', import: 'default', eager: true });
 const fx: Modules = import.meta.glob('../../../assets/fx/*.svg', { query: '?raw', import: 'default', eager: true });
 const bg: Modules = import.meta.glob('../../../assets/bg/*.svg', { query: '?raw', import: 'default', eager: true });
 const icons: Modules = import.meta.glob('../../../assets/icons/*.svg', { query: '?raw', import: 'default', eager: true });
@@ -20,6 +22,8 @@ function byName(modules: Modules): ReadonlyMap<string, string> {
 
 const GROUPS: Readonly<Record<AssetGroup, ReadonlyMap<string, string>>> = {
   bodies: byName(bodies),
+  heads: byName(heads),
+  tails: byName(tails),
   fx: byName(fx),
   bg: byName(bg),
   icons: byName(icons),
@@ -37,6 +41,8 @@ export function svgSource(group: AssetGroup, name: string): string {
 /** Имена файлов по группам (стартовый набор строится по ним). Тела не включаем: их ведёт species.json. */
 export const ASSET_NAMES: AssetNames = {
   bodies: [...GROUPS.bodies.keys()],
+  heads: [...GROUPS.heads.keys()],
+  tails: [...GROUPS.tails.keys()],
   fx: [...GROUPS.fx.keys()],
   bg: [...GROUPS.bg.keys()],
   icons: [...GROUPS.icons.keys()],

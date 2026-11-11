@@ -15,6 +15,7 @@ import { discRadius } from '../model/disc-radius';
 import { ThemeBackground } from '../view/background';
 import { BodyLayer } from '../view/body-layer';
 import { FxLayer } from '../view/fx-layer';
+import { TrailLayer } from '../view/trail-layer';
 import type { ParticleBudget } from '../model/particle-budget';
 import { SpaceBackdrop } from '../view/space-backdrop';
 import { attachViewport, type ViewRect } from '../view/viewport';
@@ -47,6 +48,7 @@ export class GameScene extends Phaser.Scene {
   private background!: ThemeBackground;
   private bodies!: BodyLayer;
   private fx!: FxLayer;
+  private trail!: TrailLayer;
 
   /** Общий пул частиц (звёзды полоски «до прыжка» берут из него места). */
   get particlePool(): ParticleBudget {
@@ -69,8 +71,17 @@ export class GameScene extends Phaser.Scene {
     const background = this.background;
     this.backdrop = new SpaceBackdrop(this, { config, themes, theme, random });
     this.backdrop.setSector(session.core.status().sector);
-    this.bodies = new BodyLayer(this, { flight: config.flight, speciesById: (id) => this.speciesOf(id), store: this.deps.store });
     this.fx = new FxLayer(this, config.particles, random, config.flight.vanishPoint);
+    this.trail = new TrailLayer(this, this.fx.pool, random);
+    this.bodies = new BodyLayer(this, {
+      flight: config.flight,
+      speciesById: (id) => this.speciesOf(id),
+      store: this.deps.store,
+      config,
+      trail: this.trail,
+      random,
+      webgl: this.game.renderer.type === Phaser.WEBGL,
+    });
     this.hyper = null;
     attachViewport(this, (view) => {
       this.view = view;
@@ -104,6 +115,7 @@ export class GameScene extends Phaser.Scene {
     this.background.update(dt);
     this.deps.devFrame?.(this.fx);
     const shake = this.fx.update(dt);
+    this.trail.update(dt);
     if (this.view) this.cameras.main.setZoom(this.view.scale * (frame?.zoom ?? 1));
     this.cameras.main.centerOn(ZONE.centerX - shake.x, ZONE.centerY - shake.y);
     stats.bodies = frames.length;

@@ -3,7 +3,7 @@
 // сами SVG-строки приходят снаружи (textures/svg-sources.ts), растеризует textures/texture-store.ts.
 import type { Palette, Species } from '../../data/types';
 
-export type AssetGroup = 'bodies' | 'fx' | 'bg' | 'icons' | 'emblems' | 'map';
+export type AssetGroup = 'bodies' | 'heads' | 'tails' | 'fx' | 'bg' | 'icons' | 'emblems' | 'map';
 
 /** Что растеризовать: источник (группа + имя файла без .svg), палитра, размер растра и ключ текстуры. */
 export interface TextureRequest {
@@ -20,6 +20,8 @@ export interface TextureRequest {
 
 /** Растр тела: потолок spec («256×256»). */
 export const BODY_TEXTURE_PX = 256;
+/** Хвост кометы и метеора: бокс 100×50 ед., растр 256×128 (STYLE «Живой хвост»). */
+export const TAIL_TEXTURE_PX = { width: 256, height: 128 } as const;
 const MOON_TEXTURE_PX = 128;
 const ICON_TEXTURE_PX = 128;
 const EMBLEM_TEXTURE_PX = 256;
@@ -65,6 +67,8 @@ export const TEX = {
 export const MOON_DISC_UNITS = 24;
 
 export const bodyKey = (speciesId: string, paletteIndex: number): string => `${speciesId}:${paletteIndex}`;
+export const headKey = (speciesId: string, paletteIndex: number): string => `${speciesId}:${paletteIndex}:head`;
+export const tailKey = (speciesId: string, paletteIndex: number): string => `${speciesId}:${paletteIndex}:tail`;
 export const iconKey = (name: string): string => `icon:${name}`;
 export const emblemKey = (name: string): string => `emblem:${name}`;
 
@@ -92,6 +96,24 @@ export function svgDataUrl(svg: string, width: number, height: number): string {
 
 export function bodyRequest(species: Species, paletteIndex: number): TextureRequest {
   return { key: bodyKey(species.id, paletteIndex), group: 'bodies', name: species.id, palette: paletteOf(species, paletteIndex), width: BODY_TEXTURE_PX, height: BODY_TEXTURE_PX, flipY: false };
+}
+
+/** Голова кометы или метеора без хвоста (assets/bodies/heads/<id>.svg): бокс 100×100, как исходник. */
+export function headRequest(species: Species, paletteIndex: number): TextureRequest {
+  return { key: headKey(species.id, paletteIndex), group: 'heads', name: species.id, palette: paletteOf(species, paletteIndex), width: BODY_TEXTURE_PX, height: BODY_TEXTURE_PX, flipY: false };
+}
+
+/** Хвост (assets/bodies/tails/<id>.svg): голова в точке (0, 0) — правый край по центру. */
+export function tailRequest(species: Species, paletteIndex: number): TextureRequest {
+  return { key: tailKey(species.id, paletteIndex), group: 'tails', name: species.id, palette: paletteOf(species, paletteIndex), ...TAIL_TEXTURE_PX, flipY: false };
+}
+
+/** У кометы и метеора (голова hx,hy) тело в полёте — два слоя; у остальных одна картинка. */
+export const hasSplitTail = (species: Species): boolean => species.hx !== null;
+
+/** Текстуры вида для полёта: «голова» + «хвост» у комет и метеоров, иначе «вид:палитра». */
+export function flightRequests(species: Species, paletteIndex: number): TextureRequest[] {
+  return hasSplitTail(species) ? [headRequest(species, paletteIndex), tailRequest(species, paletteIndex)] : [bodyRequest(species, paletteIndex)];
 }
 
 export function moonRequest(): TextureRequest {
@@ -154,9 +176,12 @@ export function commonRequests(names: AssetNames): TextureRequest[] {
   ];
 }
 
-/** Все пары «вид + палитра» видов сектора (и ниже — их пул, если upTo). */
+/**
+ * Все пары «вид + палитра» видов сектора для полёта (и ниже — их пул, если upTo). У комет и метеоров — голова и
+ * хвост; полный рисунок «вид:палитра» для атласа они собирают лениво при открытии карточки.
+ */
 export function bodyRequests(species: readonly Species[], match: (s: Species) => boolean): TextureRequest[] {
-  return species.filter(match).flatMap((s) => s.palettes.map((_, i) => bodyRequest(s, i)));
+  return species.filter(match).flatMap((s) => s.palettes.flatMap((_, i) => flightRequests(s, i)));
 }
 
 /** Стартовый набор загрузки: сектор 1 (все пары) + общие. Остальные виды — лениво и прогревом. */

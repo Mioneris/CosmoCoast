@@ -35,6 +35,31 @@ export interface Palette {
   readonly glow: string;
 }
 
+/** `particles.cometTrail`: частицы, которые голова кометы и метеора роняет на лету. */
+export interface CometTrailConfig {
+  /** Частиц в секунду на тело размера M (× `flight.sizeScale`). */
+  readonly perSec: number;
+  readonly lifeMs: Range;
+  readonly sizePx: Range;
+  readonly spreadDeg: number;
+  readonly speedPxPerSec: Range;
+  readonly alpha: number;
+  /** Свободно в общем пуле меньше — шлейф не рождается. */
+  readonly minFreeInPool: number;
+}
+
+/** `flight.tailAnim`: колыхание, дыхание и мерцание хвоста. */
+export interface TailAnimConfig {
+  readonly ropePoints: number;
+  readonly waveAmp: number;
+  readonly waveLength: number;
+  readonly wavePeriodMs: number;
+  readonly stretch: number;
+  readonly stretchPeriodMs: number;
+  readonly flicker: { readonly min: number; readonly max: number; readonly periodMs: number };
+  readonly meteorAmpFactor: number;
+}
+
 export interface Species {
   readonly id: string;
   /** Справочное русское имя; на экран идёт t('species.<id>'). */
@@ -92,6 +117,8 @@ export interface Config {
       readonly yMax: number;
       readonly excluded: { readonly xMin: number; readonly yMax: number };
     };
+    /** Живой хвост комет и метеоров (STYLE «Живой хвост», с Ф19). */
+    readonly tailAnim: TailAnimConfig;
     readonly boxPxAtZ1: number;
     readonly sizeScale: Readonly<Record<SizeClass, number>>;
     readonly rotationDegPerSec: Range;
@@ -187,7 +214,12 @@ export interface Config {
   };
   readonly input: { readonly guardMs: number };
   readonly render: { readonly maxDevicePixelRatio: number };
-  readonly particles: { readonly max: number; readonly halfWhenExhausted: boolean };
+  readonly particles: {
+    readonly max: number;
+    readonly halfWhenExhausted: boolean;
+    /** Шлейф комет и метеоров (STYLE «Шлейф комет и метеоров», с Ф19). */
+    readonly cometTrail: CometTrailConfig;
+  };
   readonly backgroundStars: readonly {
     readonly layer: string;
     readonly count: number;
