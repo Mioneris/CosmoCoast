@@ -42,6 +42,8 @@
   "ui.toast.newCard": "Discovered: {name}",
   "ui.toast.atlasComplete": "Galaxy charted!",
   "ui.toast.adFailed": "Ad didn't load",
+  "ui.toast.rareArmed": "A rare find awaits in {sector}",
+  "ui.toast.rareNear": "A rare find is nearby!",
   "ui.rewarded.discovery": "Ad: new discovery",
   "ui.rewarded.double": "Ad: ×2 dust for 3 min",
   "ui.rewarded.doubleShort": "Ad ×2",

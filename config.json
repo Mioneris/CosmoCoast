@@ -106,7 +106,7 @@
     },
     "sparkDelayMs": { "rare": 120, "legend": 200 },
     "musicCrossfadeMs": 1500, "musicLoopFadeMs": 2000, "musicPreviewMs": 15000,
-    "musicGain": 0.5, "sfxGain": 1.0
+    "musicGain": 0.5, "musicFilter": { "highpassHz": 45, "lowShelfHz": 100, "lowShelfGainDb": -3 }, "limiter": { "thresholdDb": -6, "kneeDb": 6, "ratio": 12, "attackMs": 3, "releaseMs": 150 }, "sfxGain": 1.0
   },
 
   "music": {
