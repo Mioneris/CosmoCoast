@@ -56,7 +56,7 @@ const spyTaps = (pg, sceneKey, expr) =>
   scene(pg, sceneKey, `(s) => { const a = ${expr}; window.__taps = 0; const o = a.deps.onTap; a.deps.onTap = (...x) => { window.__taps += 1; return o(...x); }; return true; }`);
 const taps = (pg) => pg.evaluate(() => window.__taps);
 
-async function suite(pg, label, sceneKey, expr, area, win) {
+async function suite(pg, label, sceneKey, expr, area) {
   const to = await mapper(pg);
   const st0 = await model(pg, sceneKey, expr);
   check(st0.max > 0 && st0.ind !== null, `${label}: есть что прокручивать`, `max ${Math.round(st0.max)}`);
