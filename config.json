@@ -84,7 +84,7 @@
 
   "render": { "maxDevicePixelRatio": 2 },
 
-  "particles": { "max": 300, "halfWhenExhausted": true },
+  "particles": { "max": 300, "halfWhenExhausted": true , "cometTrail": { "perSec": 10, "lifeMs": { "min": 500, "max": 800 }, "sizePx": { "min": 3, "max": 6 }, "spreadDeg": 14, "speedPxPerSec": { "min": 10, "max": 35 }, "alpha": 0.8, "minFreeInPool": 60 }},
 
   "backgroundStars": [
     { "layer": "far",  "count": 60, "sizePx": 2,  "alpha": 0.35, "speedFactor": 0.25 },
