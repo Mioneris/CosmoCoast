@@ -121,6 +121,6 @@
   "sim": { "tapShare": 0.67, "seeds": 20, "minutes": 120 },
   "balanceTargets": { "firstTenMinutes": { "minutes": 10, "minCards": 18, "minSector": 3 } },
 
-  "calm": { "count": 30, "idleSec": 3, "whisperEverySec": 180, "minGapSec": 45, "showSec": 5, "fadeMs": 600, "notBeforeFirstCard": true },
+  "calm": { "count": 30, "idleSec": 3, "whisperEverySec": 60, "minGapSec": 20, "showSec": 5, "fadeMs": 600, "notBeforeFirstCard": true },
   "onboarding": { "firstBodySpeciesId": "planet-rock", "firstBody": { "x": 270, "y": 480, "size": "M" }, "hints": { "jumpBarAtBodies": 5, "pulseCount": 3 } }
 }

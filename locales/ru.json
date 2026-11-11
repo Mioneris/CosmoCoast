@@ -23,6 +23,7 @@
   "ui.atlas.title": "Атлас",
   "ui.atlas.tab.cards": "Карточки",
   "ui.atlas.tab.sectors": "Сектора",
+  "ui.atlas.tab.music": "Музыка",
   "ui.atlas.filter.all": "Все",
   "ui.atlas.unknown": "???",
   "ui.sector.species": "видов: {n}",

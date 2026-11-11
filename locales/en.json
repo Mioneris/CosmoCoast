@@ -23,6 +23,7 @@
   "ui.atlas.title": "Atlas",
   "ui.atlas.tab.cards": "Cards",
   "ui.atlas.tab.sectors": "Sectors",
+  "ui.atlas.tab.music": "Music",
   "ui.atlas.filter.all": "All",
   "ui.atlas.unknown": "???",
   "ui.sector.species": "species: {n}",
