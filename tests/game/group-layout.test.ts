@@ -7,7 +7,7 @@ describe('centeredGroup', () => {
     const g = centeredGroup(100, [28, 60], 8);
     expect(g.width).toBe(96);
     expect(g.left).toBe(52);
-    expect(g.slots.map((s) => s.center)).toEqual([66, 120]);
+    expect(g.slots.map((s) => s.center)).toEqual([66, 118]);
     // левый край первого и правый край последнего равноудалены от центра
     expect(100 - g.left).toBe(g.left + g.width - 100);
   });
