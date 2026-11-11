@@ -1,6 +1,6 @@
 // E2E Ф13: полоска «до прыжка» (вариант F) и карта галактики на вкладке «Сектора».
-// Полоска: ?bar=50 — звёзды у переднего края заливки при росте; ?bar=59 — после лопания полоска мигает, на паузе стоит,
-// после прыжка гаснет; scale не меняется. Карта: тап по области (в том числе под туманом) → плашка; покупка → туман
+// Полоска (с Ф16 — в режиме «лопания»: ?sector=5, куплено всё, прыжка «в тот же сектор» нет): ?bar=50 — звёзды у переднего края
+// заливки при росте; ?bar=59 — после лопания полоска мигает, на паузе стоит, после прыжка гаснет; scale не меняется. Карта: тап по области (в том числе под туманом) → плашка; покупка → туман
 // отступает → «Поехали!» → гиперпрыжок без interstitial; «Лететь» → interstitial travel; тап по пустому закрывает плашку;
 // свайп по карте не лопает тела и не открывает плашку; текстуры карты освобождаются при закрытии атласа.
 // Разовая проверка, в npm run check не входит. Запуск: node tests/e2e/f13.mjs
@@ -72,7 +72,7 @@ const bar = (pg) => scene(pg, 'hud', (h) => ({ ...h.barFx.debug, scale: h.pulses
 // ---------- полоска ----------
 console.log('# Полоска «до прыжка», вариант F');
 {
-  const pg = await open('bar=50&fps=1');
+  const pg = await open('sector=5&bar=50&fps=1');
   const before = await bar(pg);
   check(before.stars === 0 && !before.full && before.overlayAlpha === 0, 'старт: звёзд нет, накладки нет', JSON.stringify(before));
   const seen = [];
@@ -102,7 +102,7 @@ console.log('# Полоска «до прыжка», вариант F');
 }
 
 {
-  const pg = await open('bar=59');
+  const pg = await open('sector=5&bar=59');
   await popOne(pg);
   await pg.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
   await pg.waitForTimeout(400);
@@ -151,7 +151,8 @@ console.log('# Полоска «до прыжка», вариант F');
   await pg.waitForTimeout(500);
   check(await pg.evaluate(() => window.__cosmoGame.scene.isActive('jump')), 'тап по полной полоске после «×» открывает оверлей');
   await pg.mouse.click(270, 574);
-  await pg.waitForTimeout(2500);
+  await pg.waitForFunction(() => { const st = window.__cosmoGame.scene.getScene('game').deps.session.core.status(); return st.sector === 1 && !st.hyperjumping; }, null, { timeout: 8000 }).catch(() => undefined);
+  await pg.waitForTimeout(400);
   const after = await bar(pg);
   check(!after.full && after.overlayAlpha === 0 && after.shown === 0, 'после прыжка полоска пуста, накладка и ореол погасли', JSON.stringify(after));
   await pg.close();
@@ -240,7 +241,7 @@ console.log('# Карта галактики');
   check(!(await pg.evaluate(() => window.__cosmoGame.scene.isActive('atlas'))), '«Поехали!» из плашки закрыла атлас');
   check(await core(pg, (c) => c.status().hyperjumping), 'гиперпрыжок идёт');
   check(logs.filter((l) => l.includes('ads] interstitial')).length === interBefore, 'покупочный прыжок без interstitial');
-  await pg.waitForTimeout(2000);
+  await pg.waitForFunction(() => window.__cosmoGame.scene.getScene('game').deps.session.core.status().sector === 3, null, { timeout: 8000 }).catch(() => undefined);
   check((await core(pg, (c) => c.status().sector)) === 3, 'прилёт в сектор 3');
   const released = await pg.evaluate(() => {
     const g = window.__cosmoGame;
@@ -270,7 +271,7 @@ console.log('# Карта галактики');
   const lines = logs.filter((l) => l.includes('ads] interstitial')).slice(interBefore);
   check(lines.length === 1 && lines[0].endsWith('travel'), '«Лететь» вызвала [ads] interstitial travel', lines.join(' | '));
   check(await core(pg, (c) => c.status().hyperjumping), 'гиперпрыжок в выбранный сектор идёт');
-  await pg.waitForTimeout(2000);
+  await pg.waitForFunction(() => window.__cosmoGame.scene.getScene('game').deps.session.core.status().sector === 1, null, { timeout: 8000 }).catch(() => undefined);
   check((await core(pg, (c) => c.status().sector)) === 1, 'прилёт в сектор 1');
   await pg.close();
 }

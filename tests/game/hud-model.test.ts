@@ -4,7 +4,7 @@ import { config } from '../../src/data';
 import { hudCommand, hudReaction, hudView } from '../../src/game/model/hud-model';
 import { makeCore, popBody, saveJson } from '../core/helpers';
 
-const view = (core: ReturnType<typeof makeCore>) => hudView(core.status(), config.jump.progressTarget, config.discovery.chargeThreshold);
+const view = (core: ReturnType<typeof makeCore>) => hudView(core.status(), config.discovery.chargeThreshold);
 
 describe('hudView', () => {
   it('новый игрок: атлас скрыт, чип 0/8 сектора 1, полоска и заряд пусты', () => {
@@ -27,7 +27,7 @@ describe('hudView', () => {
 
   it('сектор собран → галочка; полная полоска', () => {
     const all = Object.fromEntries(['comet-ice', 'comet-fire', 'star-yellow', 'star-orange', 'planet-rock', 'planet-ice', 'ast-rock', 'meteor'].map((id) => [id, 1]));
-    const v = view(makeCore(saveJson({ species: all, jumpProgress: config.jump.progressTarget, charge: config.discovery.chargeThreshold })));
+    const v = view(makeCore(saveJson({ species: all, sectors: [1, 2], sector: 1, jumpProgress: config.jump.progressTarget, charge: config.discovery.chargeThreshold })));
     expect(v.chip.complete).toBe(true);
     expect(v.jumpRatio).toBe(1);
     expect(v.jumpFull).toBe(true);
@@ -60,9 +60,9 @@ describe('hudReaction', () => {
 
   it('AtlasComplete → тост; JumpReady → открыть оверлей; BodySpawned HUD не трогает', () => {
     expect(hudReaction([{ type: 'AtlasComplete' }]).effects).toEqual([{ kind: 'toast', toast: { type: 'atlasComplete' } }]);
-    expect(hudReaction([{ type: 'JumpReady', target: 2, sameSector: false, mode: 'fly', rareFindOffered: true }]).effects).toEqual([
+    expect(hudReaction([{ type: 'JumpReady', target: 2, mode: 'fly', rareFindOffered: true }]).effects).toEqual([
       { kind: 'pulseStop', targets: ['jumpBar'] },
-      { kind: 'openJumpOverlay', info: { target: 2, sameSector: false, mode: 'fly', rareFindOffered: true } },
+      { kind: 'openJumpOverlay', info: { target: 2, mode: 'fly', rareFindOffered: true } },
     ]);
     expect(hudReaction([{ type: 'BodyExpired', id: 1 }])).toEqual({ refresh: false, effects: [] });
   });
@@ -84,7 +84,7 @@ describe('hudReaction: прыжок', () => {
 
 describe('hudCommand: кнопки HUD → команды', () => {
   const rewardedView = (core: ReturnType<typeof makeCore>, available: boolean) =>
-    hudView(core.status(), config.jump.progressTarget, config.discovery.chargeThreshold, available);
+    hudView(core.status(), config.discovery.chargeThreshold, available);
 
   it('пауза и звук — настоящие, атлас — только видимый, полоска — только полная', () => {
     const fresh = view(makeCore());
@@ -93,7 +93,7 @@ describe('hudCommand: кнопки HUD → команды', () => {
     expect(hudCommand('atlas', fresh)).toBeNull();
     expect(hudCommand('jumpBar', fresh)).toBeNull();
     expect(hudCommand('themes', fresh)).toEqual({ kind: 'openThemes' });
-    const full = view(makeCore(saveJson({ species: { 'comet-ice': 1 }, jumpProgress: config.jump.progressTarget })));
+    const full = view(makeCore(saveJson({ species: { 'comet-ice': 1 }, sectors: [1, 2], sector: 1, jumpProgress: config.jump.progressTarget })));
     expect(hudCommand('atlas', full)).toEqual({ kind: 'openAtlas' });
     expect(hudCommand('jumpBar', full)).toEqual({ kind: 'openJumpOverlay' });
   });

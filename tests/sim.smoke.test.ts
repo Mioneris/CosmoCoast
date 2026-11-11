@@ -17,6 +17,12 @@ describe('sim smoke', () => {
     expect(result.sectorMinute[2]).not.toBeNull();
   });
 
+  it('Ф16: interstitial jump — только «Купить и лететь» на рубеже, холостых прыжков нет', () => {
+    const bought = Object.values(result.sectorMinute).filter((m) => m !== null).length;
+    expect(result.jumpAds.by30).toBeLessThanOrEqual(bought);
+    expect(result.jumpAds.by10).toBeLessThanOrEqual(result.jumpAds.by30);
+  });
+
   it('критерий 10 минут считается и печатается', () => {
     const criterion = tenMinuteCriterion([result], gameData.config);
     expect(result.checkpoint.minute).toBe(gameData.config.balanceTargets.firstTenMinutes.minutes);

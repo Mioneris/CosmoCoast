@@ -4,7 +4,6 @@ import type { EventOf } from '../../core/events';
 
 export interface JumpReadyInfo {
   readonly target: number;
-  readonly sameSector: boolean;
   /** buy — «Купить и лететь», fly — «Лететь». */
   readonly mode: 'buy' | 'fly';
   readonly price?: number;
@@ -19,7 +18,6 @@ export interface JumpReadyInfo {
 export function jumpInfoOf(e: EventOf<'JumpReady'>): JumpReadyInfo {
   return {
     target: e.target,
-    sameSector: e.sameSector,
     mode: e.mode,
     rareFindOffered: e.rareFindOffered,
     ...(e.price !== undefined && { price: e.price }),

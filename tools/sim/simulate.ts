@@ -3,7 +3,8 @@
 //   - лопается доля config.sim.tapShare заспавненных тел; решение — при спавне, отдельным seeded Rng игрока;
 //   - тап по выбранному телу — настоящим tap(x, y) в момент, когда прогресс его жизни u дошёл до случайного TAP_U (для всех траекторий),
 //     поэтому хит-тест (ближайшее тело с бо́льшим z) работает как в игре; первое тело лопается сразу;
-//   - сектор покупается сразу, как хватает пыли (атлас открыть → купить → закрыть → прыжок без оверлея);
+//   - сектор покупается сразу, как полоска «пыль» на рубеже стала полной (Ф16): тап по полоске → оверлей →
+//     «Купить и лететь» (покупка + interstitial `jump` + гиперпрыжок); до Ф16 — через атлас и «Поехали!» без рекламы;
 //     темы (по возрастанию цены), затем треки — только после последнего выпущенного сектора;
 //   - оверлей прыжка принимается сразу, гиперпрыжок jump.hyperjumpSec входит во время;
 //   - реклама (interstitial, ×2, «Редкая находка», темы и треки) не используется: критерий 10 минут должен
@@ -22,6 +23,8 @@ export const STEP_MS = 50;
 export const TAP_U = { min: 0.3, max: 0.9 } as const;
 /** Отдельный поток случайности игрока, чтобы его решения не сдвигали броски ядра. */
 const PLAYER_SEED_SALT = 0x9e3779b9;
+/** Минуты, на которых фиксируется число interstitial `jump`. */
+const JUMP_AD_MARKS = [10, 30] as const;
 
 export interface SimOptions {
   readonly data: GameData;
@@ -41,6 +44,8 @@ export interface SimResult {
   readonly checkpoint: { readonly minute: number; readonly cards: number; readonly maxSector: number };
   /** Сколько раз выдана награда «Новый вид» и сколько её тел дали карточку. */
   readonly discovery: { readonly granted: number; readonly cards: number };
+  /** Сколько раз к прыжку по полоске звали interstitial `jump` к 10-й и 30-й минутам (Ф16). */
+  readonly jumpAds: { readonly by10: number; readonly by30: number };
   readonly final: { readonly cards: number; readonly maxSector: number; readonly dust: number; readonly spawned: number; readonly popped: number };
 }
 
@@ -62,6 +67,8 @@ export function simulate({ data, seed, minutes, discovery = false }: SimOptions)
   let popped = 0;
   let nowMs = 0;
   let jumpReady = false;
+  let jumpAdCount = 0;
+  const jumpAdAt: Record<number, number> = {};
   let discoveryGranted = 0;
   let discoveryCards = 0;
   const discoveryBodies = new Set<number>();
@@ -92,6 +99,9 @@ export function simulate({ data, seed, minutes, discovery = false }: SimOptions)
           break;
         case 'JumpReady':
           jumpReady = true;
+          break;
+        case 'InterstitialGate':
+          if (e.placement === 'jump' && e.call) jumpAdCount += 1;
           break;
         case 'DiscoveryArmed':
           discoveryGranted += 1;
@@ -135,13 +145,9 @@ export function simulate({ data, seed, minutes, discovery = false }: SimOptions)
     const status = core.status();
     if (status.hyperjumping) return;
     if (status.nextSector !== null) {
-      const price = config.sectors.find((s) => s.id === status.nextSector)?.price ?? Number.POSITIVE_INFINITY;
-      if (status.dust >= price) {
-        handle(core.openAtlas());
-        handle(core.buySector(status.nextSector));
-        handle(core.closeAtlas());
-        handle(core.flyToBoughtSector());
-      }
+      // На рубеже полоска «пыль» полна ровно тогда, когда хватает на сектор: тап по ней → «Купить и лететь»
+      // (interstitial jump). Иначе игрок копит.
+      if (status.jumpBarFull && status.jumpTarget === status.nextSector) handle(core.openJumpOverlay());
       return;
     }
     const theme = core.themeItems().filter((t) => !t.owned).sort((a, b) => a.price - b.price)[0];
@@ -166,6 +172,7 @@ export function simulate({ data, seed, minutes, discovery = false }: SimOptions)
     tapReadyBodies();
     if (discovery) pressDiscovery();
     shop();
+    for (const mark of JUMP_AD_MARKS) if (jumpAdAt[mark] === undefined && minute() >= mark) jumpAdAt[mark] = jumpAdCount;
     if (checkpoint === null && minute() >= checkpointMinute) {
       const s = core.status();
       checkpoint = { minute: checkpointMinute, cards: s.cards, maxSector: s.maxSector };
@@ -180,6 +187,7 @@ export function simulate({ data, seed, minutes, discovery = false }: SimOptions)
     allPaidThemesMinute,
     checkpoint: checkpoint ?? { minute: checkpointMinute, cards: s.cards, maxSector: s.maxSector },
     discovery: { granted: discoveryGranted, cards: discoveryCards },
+    jumpAds: { by10: jumpAdAt[10] ?? jumpAdCount, by30: jumpAdAt[30] ?? jumpAdCount },
     final: { cards: s.cards, maxSector: s.maxSector, dust: s.dust, spawned, popped },
   };
 }

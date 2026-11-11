@@ -171,6 +171,15 @@ try {
   };
   const core = (pg, fn) => pg.evaluate(`(() => { const c = window.__cosmoGame.scene.getScene('game').deps.session.core; return (${fn})(c); })()`);
   const scene = (pg, key, fn) => pg.evaluate(`(() => { const s = window.__cosmoGame.scene.getScene('${key}'); return (${fn})(s); })()`);
+  /** Ф16: полоска «лопания» полна только ниже рубежа (на рубеже она показывает пыль): открыть игру и переставить игрока в сектор 1. */
+  const openBelow = async (query) => {
+    const pg = await open(query);
+    await pg.evaluate(() => {
+      window.__cosmoGame.scene.getScene('game').deps.session.run((c) => c.load(JSON.stringify({ ...c.snapshot(), sector: 1 })));
+    });
+    await pg.waitForTimeout(200);
+    return pg;
+  };
 
   // --- первое открытие: строка цели, пульс гаснет, NEW исчезает после просмотра ---
   const a = await open('');
@@ -408,7 +417,7 @@ try {
   await h0.close();
 
   // --- полоска → оверлей → «×» → пульс → снова оверлей → «Поехали!» → [ads] interstitial jump → гиперпрыжок → новый сектор ---
-  const j = await open('sector=2&bar=59');
+  const j = await openBelow('sector=2&bar=59');
   const spawnedBefore = await core(j, (c) => c.status().jumpProgress);
   check(spawnedBefore === 59, 'Ф6: стартовая полоска 59 (?bar)');
   await popOne(j);
@@ -472,7 +481,7 @@ try {
   await j.close();
 
   // --- Ф12: полоска ведёт вперёд — «Купить и лететь» при хватке пыли, строка «До … ещё N» при нехватке ---
-  const buyP = await open('sector=2&dust=600&bar=59&ads=ok');
+  const buyP = await openBelow('sector=2&dust=600&bar=59&ads=ok');
   await popOne(buyP);
   await buyP.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
   await buyP.waitForTimeout(500);
@@ -487,7 +496,7 @@ try {
   check(logs.filter((l) => l.includes('ads] interstitial jump')).length === interBuy + 1, 'Ф12: покупка в оверлее вызвала [ads] interstitial jump');
   await buyP.close();
 
-  const needP = await open('sector=2&dust=10&bar=59');
+  const needP = await openBelow('sector=2&dust=10&bar=59');
   await popOne(needP);
   await needP.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
   await needP.waitForTimeout(500);
@@ -499,8 +508,8 @@ try {
 
   // --- Ф12/Ф13-0а: заголовок оверлея «Прыжок в сектор «Название»» влезает в карточку (все 5 секторов, RU и EN) ---
   for (const lang of ['ru', 'en']) {
-    for (const [sec, dust, target] of [[1, 0, 1], [2, 0, 2], [3, 0, 3], [4, 0, 4], [4, 99999, 5]]) {
-      const tp = await open(`sector=${sec}&dust=${dust}&bar=59&lang=${lang}`);
+    for (const [sec, dust, target] of [[2, 0, 2], [3, 0, 3], [4, 0, 4], [4, 99999, 5], [5, 0, 1]]) {
+      const tp = await (sec === 5 ? open : openBelow)(`sector=${sec}&dust=${dust}&bar=59&lang=${lang}`);
       await popOne(tp);
       await tp.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
       await tp.waitForTimeout(450);
@@ -511,7 +520,7 @@ try {
   }
 
   // --- тапы и спавн стоят во время гиперпрыжка ---
-  const k = await open('sector=2&bar=59');
+  const k = await openBelow('sector=2&bar=59');
   await popOne(k);
   await k.waitForTimeout(600);
   await k.mouse.click(270, 572);
@@ -865,7 +874,7 @@ try {
   await mu.close();
 
   // --- тост внутри оверлея прыжка и гиперпрыжок: звук, двойное свечение, фраза под надписью прибытия ---
-  const jp = await open('bar=59&dust=1');
+  const jp = await openBelow('sector=2&bar=59&dust=1');
   await jp.mouse.click(270, 300);
   await jp.waitForFunction(() => window.__cosmoAudio.debug().sfxLoaded === 32, null, { timeout: 8000 }).catch(() => undefined);
   await popOne(jp);
@@ -876,7 +885,8 @@ try {
   check(jumpToast.visible && jumpToast.text === 'Реклама не загрузилась', 'Ф8: тост показывается внутри оверлея прыжка', JSON.stringify(jumpToast));
   const playedJump = (await audioOf(jp)).played;
   await jp.mouse.click(270, 572); // «Поехали!»
-  await jp.waitForTimeout(700);
+  // свечение появляется на ≈0,7 с полёта: ждём опросом, а не фиксированной паузой
+  await jp.waitForFunction(() => window.__cosmoGame.scene.getScene('game').backdrop.hyperGlow.filter((i) => i.visible && i.blendMode === 1).length === 2, null, { timeout: 1400 }).catch(() => undefined);
   const hyper = await jp.evaluate(() => {
     const g = window.__cosmoGame.scene.getScene('game');
     const h = window.__cosmoGame.scene.getScene('hud');
@@ -1001,7 +1011,7 @@ try {
     await ctx.close();
 
     // --- реклама: interstitial через Bridge (в локальном режиме Bridge отвечает failed), rewarded скрыт ---
-    const ad = await open('sector=2&bar=59');
+    const ad = await openBelow('sector=2&bar=59');
     check(!(await scene(ad, 'hud', (h) => h.deps.ads.isRewardedAvailable())), 'Ф9: локальный Bridge rewarded не поддерживает — кнопки скрыты');
     const adLogs0 = logs.length;
     await popOne(ad);

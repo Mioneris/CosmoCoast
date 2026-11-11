@@ -27,27 +27,26 @@ describe('заголовок оверлея: название вместо но�
 
 describe('модель оверлея прыжка', () => {
   it('«Редкая находка» — только если ядро предлагает и rewarded доступен', () => {
-    const info = { target: 2, sameSector: false, mode: 'fly' as const, rareFindOffered: true };
+    const info = { target: 2, mode: 'fly' as const, rareFindOffered: true };
     expect(jumpOverlayView(info, true).showRareFind).toBe(true);
     expect(jumpOverlayView(info, false).showRareFind).toBe(false);
     expect(jumpOverlayView({ ...info, rareFindOffered: false }, true).showRareFind).toBe(false);
   });
 
   it('buy → цена на кнопке, без строки «ещё N»; fly с нехваткой → строка need', () => {
-    const buy = jumpOverlayView({ target: 3, sameSector: false, mode: 'buy', price: 500, rareFindOffered: false }, true);
+    const buy = jumpOverlayView({ target: 3, mode: 'buy', price: 500, rareFindOffered: false }, true);
     expect(buy).toEqual({ target: 3, mode: 'buy', price: 500, need: null, showRareFind: false });
-    const fly = jumpOverlayView({ target: 2, sameSector: true, mode: 'fly', need: 490, needSector: 3, rareFindOffered: false }, true);
+    const fly = jumpOverlayView({ target: 2, mode: 'fly', need: 490, needSector: 3, rareFindOffered: false }, true);
     expect(fly).toEqual({ target: 2, mode: 'fly', price: null, need: { sector: 3, n: 490 }, showRareFind: false });
   });
 
-  it('по JumpReady ядра: открыт один сектор → sameSector; открыты два → цель 2 и редкая находка', () => {
-    const full = { species: { 'comet-ice': 1 }, jumpProgress: config.jump.progressTarget - 1 };
-    const one = makeCore(saveJson({ ...full, jumpProgress: config.jump.progressTarget }));
-    const ready = one.openJumpOverlay().find((e) => e.type === 'JumpReady');
-    expect(ready).toMatchObject({ target: 1, sameSector: true, mode: 'fly', need: 120, needSector: 2 });
-    const two = makeCore(saveJson({ ...full, jumpProgress: config.jump.progressTarget, sectors: [1, 2] }));
+  it('по JumpReady ядра: ниже рубежа — цель 2, нехватка пыли и редкая находка; на рубеже без пыли оверлея нет', () => {
+    const full = { species: { 'comet-ice': 1 }, jumpProgress: config.jump.progressTarget };
+    const one = makeCore(saveJson(full));
+    expect(one.openJumpOverlay()).toEqual([{ type: 'CommandRejected', command: 'openJumpOverlay', reason: 'barNotFull' }]);
+    const two = makeCore(saveJson({ ...full, sectors: [1, 2], sector: 1 }));
     const next = two.openJumpOverlay().find((e) => e.type === 'JumpReady');
-    expect(next).toMatchObject({ target: 2, sameSector: false, mode: 'fly', rareFindOffered: true });
+    expect(next).toMatchObject({ target: 2, mode: 'fly', rareFindOffered: true });
     if (next?.type !== 'JumpReady') throw new Error('нет JumpReady');
     expect(jumpOverlayView(next, true).showRareFind).toBe(true);
   });
@@ -203,7 +202,7 @@ describe('rewarded в HUD: видимость кнопок', () => {
   });
 
   it('таймер ×2 по ядру стоит без tick (пауза, атлас, «Темы», оверлей) и идёт с tick', () => {
-    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, jumpProgress: config.jump.progressTarget }));
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, sectors: [1, 2], sector: 1, jumpProgress: config.jump.progressTarget }));
     core.grantRewarded({ kind: 'doubleDust' });
     core.openJumpOverlay();
     core.openAtlas();

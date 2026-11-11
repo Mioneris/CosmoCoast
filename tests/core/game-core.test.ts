@@ -147,7 +147,7 @@ describe('прыжок по полоске', () => {
   it('полная полоска → JumpReady; «Лететь» → interstitial, гиперпрыжок, полоска 0, firstJump', () => {
     const core = makeCore(nearlyFull());
     const ev = popMany(core, 1);
-    expect(ofType(ev, 'JumpReady')).toEqual([{ type: 'JumpReady', target: 2, sameSector: false, mode: 'fly', need: expect.any(Number), needSector: 3, rareFindOffered: true }]);
+    expect(ofType(ev, 'JumpReady')).toEqual([{ type: 'JumpReady', target: 2, mode: 'fly', need: expect.any(Number), needSector: 3, rareFindOffered: true }]);
     const go = core.startJump();
     expect(go[0]).toEqual({ type: 'InterstitialGate', placement: 'jump', call: true });
     expect(ofType(go, 'JumpStarted')[0]).toMatchObject({ from: 1, to: 2, via: 'bar' });
@@ -159,10 +159,12 @@ describe('прыжок по полоске', () => {
     expect(core.status().jumpProgress).toBe(0);
   });
 
-  it('один открытый сектор: цель — он же, подпись sameSector, без «Редкой находки»', () => {
+  it('один открытый сектор (игрок на рубеже, пыли нет): 60 лопаний полоску не наполняют, оверлея и прыжка нет', () => {
     const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, jumpProgress: target - 1 }));
-    const ready = must(ofType(popMany(core, 1), 'JumpReady')[0]);
-    expect(ready).toMatchObject({ target: 1, sameSector: true, rareFindOffered: false });
+    const ev = popMany(core, 1);
+    expect(has(ev, 'JumpReady')).toBe(false);
+    expect(core.status()).toMatchObject({ jumpProgress: target, jumpBarFull: false, jumpBarMode: 'dust', jumpTarget: 2 });
+    expect(core.openJumpOverlay()).toEqual([{ type: 'CommandRejected', command: 'openJumpOverlay', reason: 'barNotFull' }]);
   });
 
   it('«×» на оверлее: полоска остаётся полной, новые тела её не растят, тап по полоске снова открывает оверлей', () => {
@@ -192,7 +194,7 @@ describe('полоска ведёт вперёд (Ф12)', () => {
   it('хватает пыли → buy: «Купить и лететь» = покупка + interstitial jump + прыжок via bar, полоска 0, firstJump', () => {
     const core = makeCore(full({ dust: price3 + 7 }));
     const ready = must(ofType(core.openJumpOverlay(), 'JumpReady')[0]);
-    expect(ready).toMatchObject({ target: 3, mode: 'buy', price: price3, sameSector: false });
+    expect(ready).toMatchObject({ target: 3, mode: 'buy', price: price3 });
     expect(ready.need).toBeUndefined();
     const go = core.startJump();
     expect(go.map((e) => e.type)).toEqual(['DustChanged', 'SectorBought', 'SaveRequested', 'InterstitialGate', 'JumpStarted']);
@@ -208,19 +210,28 @@ describe('полоска ведёт вперёд (Ф12)', () => {
     expect(ofType(core.closeAtlas(), 'InterstitialGate')[0]?.call).toBe(true);
   });
 
-  it('пыли мало → fly на рубеж и нехватка; тот же сектор, если игрок уже на рубеже', () => {
+  it('на рубеже пыли мало → полоска не полная: оверлей и прыжок отказывают (barNotFull), пыль цела, счётчик цел', () => {
     const core = makeCore(full({ dust: 10 }));
+    expect(core.status()).toMatchObject({ jumpBarFull: false, jumpBarMode: 'dust', jumpTarget: 3 });
+    expect(core.openJumpOverlay()).toEqual([{ type: 'CommandRejected', command: 'openJumpOverlay', reason: 'barNotFull' }]);
+    expect(core.startJump()).toEqual([{ type: 'CommandRejected', command: 'startJump', reason: 'barNotFull' }]);
+    expect(core.status()).toMatchObject({ dust: 10, sector: 2, jumpProgress: target, hyperjumping: false });
+  });
+
+  it('ниже рубежа пыли мало → fly на рубеж и нехватка, полная по счётчику лопаний', () => {
+    const core = makeCore(full({ dust: 10, sector: 1 }));
+    expect(core.status()).toMatchObject({ jumpBarMode: 'pops', jumpBarFull: true, jumpTarget: 2 });
     const ready = must(ofType(core.openJumpOverlay(), 'JumpReady')[0]);
-    expect(ready).toMatchObject({ target: 2, mode: 'fly', need: price3 - 10, needSector: 3, sameSector: true });
+    expect(ready).toMatchObject({ target: 2, mode: 'fly', need: price3 - 10, needSector: 3 });
     const go = core.startJump();
     expect(has(go, 'SectorBought')).toBe(false);
-    expect(ofType(go, 'JumpStarted')[0]).toMatchObject({ from: 2, to: 2, via: 'bar' });
+    expect(ofType(go, 'JumpStarted')[0]).toMatchObject({ from: 1, to: 2, via: 'bar' });
     expect(core.status().dust).toBe(10);
   });
 
   it('из сектора 1 при двух открытых и нехватке пыли цель — рубеж 2, не откат', () => {
     const ready = must(ofType(makeCore(full({ sector: 1 })).openJumpOverlay(), 'JumpReady')[0]);
-    expect(ready).toMatchObject({ target: 2, mode: 'fly', sameSector: false });
+    expect(ready).toMatchObject({ target: 2, mode: 'fly' });
   });
 
   it('все сектора релиза куплены → круг по открытым', () => {
@@ -230,31 +241,23 @@ describe('полоска ведёт вперёд (Ф12)', () => {
     expect(ready.need).toBeUndefined();
   });
 
-  it('после «×» пыль выросла — оверлей открывается заново уже как buy', () => {
-    const core = makeCore(full({ dust: 0 }));
-    expect(must(ofType(core.openJumpOverlay(), 'JumpReady')[0]).mode).toBe('fly');
-    core.dismissJumpOverlay();
+  it('на рубеже пыль выросла от лопаний — полоска стала полной без самооткрытия оверлея, тап открывает его как buy', () => {
     const rich = makeCore(full({ dust: price3 }));
     expect(must(ofType(rich.openJumpOverlay(), 'JumpReady')[0]).mode).toBe('buy');
-    // то же ядро: пыль растёт от лопаний между закрытием и повторным открытием
     const grow = makeCore(full({ dust: price3 - 1 }));
-    expect(must(ofType(grow.openJumpOverlay(), 'JumpReady')[0]).mode).toBe('fly');
-    grow.dismissJumpOverlay();
+    expect(grow.status().jumpBarFull).toBe(false);
     const ev = popMany(grow, 1);
     expect(has(ev, 'JumpReady')).toBe(false);
     expect(grow.status().dust).toBeGreaterThanOrEqual(price3);
+    expect(grow.status()).toMatchObject({ jumpBarFull: true, jumpBarFill: 1 });
     expect(must(ofType(grow.openJumpOverlay(), 'JumpReady')[0]).mode).toBe('buy');
   });
 
-  it('между открытием и тапом пыли стало мало → startJump ведёт как fly, покупки нет', () => {
-    const core = makeCore(full({ dust: price3 }));
-    expect(must(ofType(core.openJumpOverlay(), 'JumpReady')[0]).mode).toBe('buy');
-    // пыль ушла (покупка тем/музыки): имитируем сейвом с меньшей пылью
+  it('между открытием и тапом пыли стало мало (сейв с меньшей пылью) → startJump отказывает: покупки и прыжка нет', () => {
     const poor = makeCore(full({ dust: price3 - 1 }));
-    poor.openJumpOverlay();
     const go = poor.startJump();
-    expect(has(go, 'SectorBought')).toBe(false);
-    expect(ofType(go, 'JumpStarted')[0]).toMatchObject({ to: 2, via: 'bar' });
+    expect(go).toEqual([{ type: 'CommandRejected', command: 'startJump', reason: 'barNotFull' }]);
+    expect(poor.status()).toMatchObject({ sector: 2, dust: price3 - 1, hyperjumping: false });
   });
 
   it('«Редкая находка» в режиме buy — по ★ купленного сектора и срабатывает после прыжка', () => {
@@ -275,6 +278,79 @@ describe('полоска ведёт вперёд (Ф12)', () => {
     expect(has(go, 'InterstitialGate')).toBe(false);
     expect(ofType(go, 'JumpStarted')[0]).toMatchObject({ to: 3, via: 'purchase' });
     expect(core.status().flags.firstJump).toBe(false);
+  });
+});
+
+describe('режим полоски «пыль» (Ф16)', () => {
+  const price3 = config.sectors[2]?.price ?? 0;
+  const onEdge = (extra: Record<string, unknown> = {}) => saveJson({ species: { 'comet-ice': 1 }, sectors: [1, 2], sector: 2, jumpProgress: 0, ...extra });
+
+  it('status(): режим, заливка и цель считаются из пыли', () => {
+    const st = makeCore(onEdge({ dust: 100 })).status();
+    expect(st.jumpBarMode).toBe('dust');
+    expect(st.jumpBarFill).toBeCloseTo(100 / price3);
+    expect(st).toMatchObject({ jumpBarFull: false, jumpTarget: 3 });
+  });
+
+  it('лопание растит заливку вместе с пылью (заливка = пыль / цена), в том числе при ×2', () => {
+    for (const double of [false, true]) {
+      const core = makeCore(onEdge({ dust: 100 }), 5);
+      if (double) core.grantRewarded({ kind: 'doubleDust' });
+      const before = core.status().jumpBarFill;
+      popMany(core, 1);
+      const st = core.status();
+      expect(st.dust).toBeGreaterThan(100);
+      expect(st.jumpBarFill).toBeCloseTo(st.dust / price3);
+      expect(st.jumpBarFill).toBeGreaterThan(before);
+    }
+  });
+
+  it('трата пыли на тему уменьшает заливку и снимает «полную»', () => {
+    const theme = must(
+      makeCore(onEdge()).themeItems().filter((t) => !t.owned && t.price > 0).sort((a, b) => a.price - b.price)[0],
+      'платная тема',
+    );
+    const core = makeCore(onEdge({ dust: price3 }));
+    expect(core.status()).toMatchObject({ jumpBarFull: true, jumpBarFill: 1 });
+    core.buyTheme(theme.id);
+    const st = core.status();
+    expect(st.dust).toBe(price3 - theme.price);
+    expect(st.jumpBarFull).toBe(false);
+    expect(st.jumpBarFill).toBeCloseTo((price3 - theme.price) / price3);
+  });
+
+  it('старый сейв (на рубеже, jumpProgress 60, пыли мало): режим «пыль», заливка по пыли, не полная; JumpProgressChanged не нужен', () => {
+    const core = makeCore(onEdge({ jumpProgress: target, dust: 50 }));
+    expect(core.status()).toMatchObject({ jumpProgress: target, jumpBarMode: 'dust', jumpBarFull: false });
+    expect(core.status().jumpBarFill).toBeCloseTo(50 / price3);
+    expect(core.openJumpOverlay()).toEqual([{ type: 'CommandRejected', command: 'openJumpOverlay', reason: 'barNotFull' }]);
+  });
+
+  it('купил в атласе и не полетел: полоска сразу «лопания», счётчик цел; полёт по полоске — к купленному без повторной покупки', () => {
+    const core = makeCore(onEdge({ sector: 2, dust: price3, jumpProgress: target }));
+    core.openAtlas();
+    core.buySector(3);
+    core.closeAtlas();
+    expect(core.status()).toMatchObject({ sector: 2, jumpBarMode: 'pops', jumpBarFull: true, jumpProgress: target, jumpTarget: 3 });
+    const go = core.startJump();
+    expect(has(go, 'SectorBought')).toBe(false);
+    expect(ofType(go, 'JumpStarted')[0]).toMatchObject({ from: 2, to: 3, via: 'bar' });
+  });
+
+  it('счётчик лопаний копится до 60 в режиме «пыль» и обнуляется прыжком по полоске', () => {
+    const core = makeCore(onEdge({ dust: price3, jumpProgress: 10 }));
+    popMany(core, 3);
+    expect(core.status().jumpProgress).toBe(13);
+    core.startJump();
+    tickUntil(core, (e) => has(e, 'JumpCompleted'));
+    expect(core.status()).toMatchObject({ sector: 3, jumpProgress: 0 });
+  });
+
+  it('полная по пыли + 60 лопаний: оверлей сам не открывается (только тап)', () => {
+    const core = makeCore(onEdge({ dust: price3, jumpProgress: target - 1 }));
+    const ev = popMany(core, 1);
+    expect(has(ev, 'JumpReady')).toBe(false);
+    expect(core.status().jumpOverlayOpen).toBe(false);
   });
 });
 
@@ -436,7 +512,7 @@ describe('покупка сектора', () => {
   });
 
   it('firstJump: ставится на JumpStarted { via: bar }', () => {
-    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, jumpProgress: target - 1 }));
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, sectors: [1, 2], sector: 1, jumpProgress: target - 1 }));
     popMany(core, 1);
     expect(core.status().flags.firstJump).toBe(false);
     const go = core.startJump();

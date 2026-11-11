@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { shouldCallInterstitial } from '../../src/core/ads/interstitial-gate';
 import { atlasGoal, sectorGoal } from '../../src/core/goals/goals';
 import { shouldShowAtlasHint, shouldShowJumpHint, shouldShowTapHint } from '../../src/core/onboarding/hints';
-import { addJumpProgress } from '../../src/core/progression/jump-bar';
+import { addJumpProgress, jumpBarState, type JumpBarInput } from '../../src/core/progression/jump-bar';
 import { rareFindCandidates } from '../../src/core/progression/rare-find';
-import { checkBuySector, jumpPlan, jumpTarget, nextSectorToBuy } from '../../src/core/progression/sectors';
+import { checkBuySector, jumpTarget, nextSectorToBuy } from '../../src/core/progression/sectors';
 import { catalog, config } from './helpers';
 
 const target = config.jump.progressTarget;
@@ -13,6 +13,65 @@ describe('полоска «до прыжка»', () => {
   it('растёт до jump.progressTarget и дальше не растёт', () => {
     expect(addJumpProgress(target - 1, target)).toEqual({ progress: target, becameFull: true });
     expect(addJumpProgress(target, target)).toEqual({ progress: target, becameFull: false });
+  });
+});
+
+describe('режим полоски (Ф16)', () => {
+  const state = (owned: number[], current: number, dust: number, jumpProgress = 0, released = 5) =>
+    jumpBarState({ owned, current, dust, jumpProgress, progressTarget: target, sectors: config.sectors, releasedSectors: released } satisfies JumpBarInput);
+  const price2 = config.sectors[1]?.price ?? 0;
+  const price3 = config.sectors[2]?.price ?? 0;
+
+  it('на рубеже: «пыль», заливка = пыль / цена следующего, счётчик лопаний не влияет', () => {
+    expect(state([1], 1, 0, 60)).toMatchObject({ mode: 'dust', fill: 0, full: false, target: 2, action: 'buyGo', price: price2 });
+    expect(state([1, 2], 2, 100, 60)).toMatchObject({ mode: 'dust', full: false, target: 3 });
+    expect(state([1, 2], 2, 100, 60).fill).toBeCloseTo(100 / price3);
+    expect(state([1, 2], 2, 100, 0).fill).toBeCloseTo(100 / price3);
+  });
+
+  it('на рубеже хватает пыли: полная, цель — следующий, «Купить и лететь»; пыли с запасом — заливка не больше 1', () => {
+    expect(state([1, 2], 2, price3, 0)).toMatchObject({ mode: 'dust', fill: 1, full: true, target: 3, action: 'buyGo' });
+    expect(state([1, 2], 2, price3 * 10, 0)).toMatchObject({ fill: 1, full: true });
+    expect(state([1, 2], 2, price3 - 1, 60).full).toBe(false);
+  });
+
+  it('трата пыли уменьшает заливку (и снимает «полную»)', () => {
+    const before = state([1, 2], 2, price3, 0);
+    const after = state([1, 2], 2, price3 - 100, 0);
+    expect(after.fill).toBeLessThan(before.fill);
+    expect(after.full).toBe(false);
+  });
+
+  it('ниже рубежа: «лопания», заливка = счётчик / 60, цель — рубеж (пыль есть — покупка следующего)', () => {
+    expect(state([1, 2], 1, 10, 30)).toMatchObject({ mode: 'pops', fill: 0.5, full: false, target: 2, action: 'fly', need: price3 - 10, needSector: 3 });
+    expect(state([1, 2], 1, 10, 60)).toMatchObject({ mode: 'pops', fill: 1, full: true, target: 2, action: 'fly' });
+    expect(state([1, 2, 3], 1, 0, 60)).toMatchObject({ mode: 'pops', full: true, target: 3, action: 'fly' });
+    expect(state([1, 2], 1, price3, 60)).toMatchObject({ mode: 'pops', full: true, target: 3, action: 'buyGo', price: price3 });
+  });
+
+  it('купил в атласе и не полетел: текущий ниже нового рубежа → «лопания», счётчик сохранился, цель — купленный', () => {
+    expect(state([1, 2], 1, 0, 60)).toMatchObject({ mode: 'pops', full: true, target: 2 });
+    expect(state([1, 2], 1, 0, 20).full).toBe(false);
+  });
+
+  it('все сектора релиза куплены: «лопания» по кругу; один выпущенный сектор — прыжка нет', () => {
+    expect(state([1, 2, 3, 4, 5], 5, 0, 60)).toMatchObject({ mode: 'pops', full: true, target: 1, action: 'fly' });
+    expect(state([1, 2, 3, 4, 5], 2, 0, 60)).toMatchObject({ target: 3, full: true });
+    expect(state([1, 2, 3, 4, 5], 5, 0, 30)).toMatchObject({ fill: 0.5, full: false });
+    expect(state([1], 1, 0, 60, 1)).toMatchObject({ mode: 'pops', full: false, target: 1 });
+  });
+
+  it('прыжка в тот же сектор нет ни в одном состоянии', () => {
+    for (const released of [1, 2, 3, 5]) {
+      for (const owned of [[1], [1, 2], [1, 2, 3], [1, 2, 3, 4, 5]].filter((o) => (o[o.length - 1] ?? 1) <= released || released === 1)) {
+        for (const current of owned) {
+          for (const dust of [0, 100, price3, 99_999]) {
+            const st = state(owned, current, dust, 60, released);
+            if (st.full) expect(st.target).not.toBe(current);
+          }
+        }
+      }
+    }
   });
 });
 
@@ -32,17 +91,6 @@ describe('сектора', () => {
     expect(jumpTarget([1, 2, 3], 3)).toBe(1);
   });
 
-  it('план прыжка: (а) хватает пыли → buy; (б) мало → рубеж и нехватка; (в) куплено всё → круг', () => {
-    const plan = (owned: number[], cur: number, dust: number, released = 5) => jumpPlan(owned, cur, dust, config.sectors, released);
-    expect(plan([1, 2], 2, 500)).toEqual({ mode: 'buy', target: 3, price: 500 });
-    expect(plan([1, 2], 1, 9999)).toEqual({ mode: 'buy', target: 3, price: 500 });
-    expect(plan([1, 2], 2, 10)).toEqual({ mode: 'fly', target: 2, need: 490, needSector: 3 });
-    expect(plan([1, 2], 1, 499)).toEqual({ mode: 'fly', target: 2, need: 1, needSector: 3 });
-    expect(plan([1], 1, 0)).toEqual({ mode: 'fly', target: 1, need: 120, needSector: 2 });
-    expect(plan([1, 2, 3], 3, 0, 3)).toEqual({ mode: 'fly', target: 1 });
-    expect(plan([1, 2, 3, 4, 5], 5, 0)).toEqual({ mode: 'fly', target: 1 });
-    expect(plan([1, 2, 3, 4, 5], 2, 0)).toEqual({ mode: 'fly', target: 3 });
-  });
 });
 
 describe('«Редкая находка»', () => {

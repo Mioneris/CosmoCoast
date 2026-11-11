@@ -443,7 +443,6 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   private onEvents(events: readonly GameEvent[]): void {
     for (const e of events) {
-      if (e.type === 'JumpProgressChanged') this.barFx.onProgress(e.progress);
       if (e.type === 'JumpStarted') {
         this.arrival.setContent(t('ui.jump.arrival', { n: e.to, name: t(`sector.${e.to}`) }), this.view);
         // момент остановки: фраза под надписью прибытия; фраза полёта уступает место
@@ -453,7 +452,10 @@ export class HudScene extends Phaser.Scene implements Coverable {
     }
     const reaction = hudReaction(events);
     if (reaction.refresh) {
+      const before = this.hud.jumpRatio;
       this.hud = this.readView();
+      // звёзды варианта F — только когда заливка выросла от лопания (рост от рекламы и спад — без звёзд)
+      if (events.some((e) => e.type === 'BodyPopped') && this.hud.jumpRatio > before) this.barFx.onGrow(before, this.hud.jumpRatio);
       this.render();
     }
     for (const effect of reaction.effects) this.applyEffect(effect);
@@ -486,7 +488,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   private readView(): HudView {
     const { session, config } = this.deps;
-    return hudView(session.core.status(), config.jump.progressTarget, config.discovery.chargeThreshold, this.deps.ads.isRewardedAvailable());
+    return hudView(session.core.status(), config.discovery.chargeThreshold, this.deps.ads.isRewardedAvailable());
   }
 
   // ---------- отрисовка состояния (только по событиям) ----------

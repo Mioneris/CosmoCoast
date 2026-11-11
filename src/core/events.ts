@@ -38,8 +38,6 @@ export type GameEvent =
   | {
       readonly type: 'JumpReady';
       readonly target: number;
-      /** Цель совпадает с текущим сектором (прыжок на месте). */
-      readonly sameSector: boolean;
       /** buy — «Купить и лететь» (цель ещё не куплена); fly — «Лететь». */
       readonly mode: 'buy' | 'fly';
       /** Цена цели (только buy). */

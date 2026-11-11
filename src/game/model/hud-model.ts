@@ -8,7 +8,7 @@ import { rewardedView, type RewardedView } from './rewarded-model';
 
 export interface HudView {
   readonly dust: number;
-  /** Доля полоски «до прыжка», 0..1. */
+  /** Доля полоски «до прыжка», 0..1: в режиме «лопания» — тела, в режиме «пыль» — пыль до следующего сектора (jumpBarFill ядра). */
   readonly jumpRatio: number;
   readonly jumpFull: boolean;
   readonly chip: { readonly sector: number; readonly n: number; readonly k: number; readonly complete: boolean };
@@ -20,11 +20,11 @@ export interface HudView {
   readonly rewarded: RewardedView;
 }
 
-export function hudView(status: CoreStatus, jumpTarget: number, chargeThreshold: number, rewardedAvailable = false): HudView {
+export function hudView(status: CoreStatus, chargeThreshold: number, rewardedAvailable = false): HudView {
   const ratio = (v: number, of: number): number => (of > 0 ? Math.max(0, Math.min(1, v / of)) : 0);
   return {
     dust: status.dust,
-    jumpRatio: ratio(status.jumpProgress, jumpTarget),
+    jumpRatio: Math.max(0, Math.min(1, status.jumpBarFill)),
     jumpFull: status.jumpBarFull,
     chip: {
       sector: status.sector,

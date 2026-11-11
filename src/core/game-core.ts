@@ -16,9 +16,9 @@ import { atlasGoal, isComplete, sectorGoal, type Counter } from './goals/goals';
 import { checkBuyTrack, checkRewardTrack, checkSelectTrack, trackOffers, type TrackOffer } from './music/music';
 import { shouldShowAtlasHint, shouldShowJumpHint, shouldShowTapHint } from './onboarding/hints';
 import type { Rng } from './ports';
-import { addJumpProgress, isJumpBarFull } from './progression/jump-bar';
+import { addJumpProgress, jumpBarState, type JumpBarState } from './progression/jump-bar';
 import { rareFindCandidates } from './progression/rare-find';
-import { checkBuySector, jumpPlan, maxSector, nextSectorToBuy, type JumpPlan } from './progression/sectors';
+import { checkBuySector, maxSector, nextSectorToBuy } from './progression/sectors';
 import { cardsCount, type Progress, type SaveFlags } from './save/progress';
 import { parseSaveJson, serializeSave, toSave } from './save/save';
 import type { SaveV1 } from './save/schema';
@@ -49,6 +49,10 @@ export interface CoreStatus {
   readonly maxSector: number;
   readonly jumpProgress: number;
   readonly jumpBarFull: boolean;
+  /** Режим полоски: «лопания» (jumpProgress / цель) или «пыль» (на рубеже: пыль / цена следующего сектора). */
+  readonly jumpBarMode: 'pops' | 'dust';
+  /** Доля заливки 0..1 в текущем режиме. */
+  readonly jumpBarFill: number;
   readonly jumpTarget: number;
   readonly jumpOverlayOpen: boolean;
   readonly hyperjumping: boolean;
@@ -214,7 +218,7 @@ export class GameCore {
         return [{ type: 'DoubleDustChanged', active: true, remainingMs: this.doubleDust.remaining }];
       case 'rareFind': {
         if (!this.jumpOverlayOpen) return reject(command, 'noOverlay');
-        const target = this.currentJumpTarget();
+        const target = this.jumpBar().target;
         if (rareFindCandidates(this.catalog, target, this.isDiscovered).length === 0) return reject(command, 'noCandidates');
         this.rareFindArmed = target;
         return [{ type: 'RareFindArmed', sector: target }];
@@ -257,7 +261,7 @@ export class GameCore {
   /** Тап по полной полоске: снова открыть оверлей. */
   openJumpOverlay(): GameEvent[] {
     if (this.hyperjump) return reject('openJumpOverlay', 'hyperjump');
-    if (!this.jumpBarFull()) return reject('openJumpOverlay', 'barNotFull');
+    if (!this.jumpBar().full) return reject('openJumpOverlay', 'barNotFull');
     const ev: GameEvent[] = [];
     this.emitJumpReady(ev);
     return ev;
@@ -270,14 +274,14 @@ export class GameCore {
     return [{ type: 'JumpOverlayClosed' }];
   }
 
-  /** «Лететь»: interstitial (если зовём) → гиперпрыжок к цели по кругу, полоска обнулится в конце. */
+  /** «Лететь»: interstitial (если зовём) → гиперпрыжок к цели (рубеж, купленный или круг), полоска обнулится в конце. */
   startJump(): GameEvent[] {
     if (this.hyperjump) return reject('startJump', 'hyperjump');
-    if (!this.jumpBarFull()) return reject('startJump', 'barNotFull');
-    // план пересчитывается в момент тапа: пыли могло стать меньше, чем при открытии оверлея
-    const plan = this.currentJumpPlan();
+    // состояние пересчитывается в момент тапа: пыли могло стать меньше, чем при открытии оверлея
+    const plan = this.jumpBar();
+    if (!plan.full) return reject('startJump', 'barNotFull');
     const ev: GameEvent[] = [];
-    if (plan.mode === 'buy') {
+    if (plan.action === 'buyGo') {
       const bought = this.buySector(plan.target);
       const rejected = bought[0];
       if (rejected?.type === 'CommandRejected') return reject('startJump', rejected.reason);
@@ -454,6 +458,7 @@ export class GameCore {
     const nextSector = nextSectorToBuy(p.sectors, this.catalog.releasedSectors);
     const nextPrice = this.data.config.sectors.find((s) => s.id === nextSector)?.price;
     const canAffordNext = nextPrice !== undefined && p.dust >= nextPrice;
+    const bar = this.jumpBar();
     return {
       dust: p.dust,
       charge: p.charge,
@@ -462,8 +467,10 @@ export class GameCore {
       sector: p.sector,
       maxSector: maxSector(p.sectors),
       jumpProgress: p.jumpProgress,
-      jumpBarFull: this.jumpBarFull(),
-      jumpTarget: this.currentJumpTarget(),
+      jumpBarFull: bar.full,
+      jumpBarMode: bar.mode,
+      jumpBarFill: bar.fill,
+      jumpTarget: bar.target,
       jumpOverlayOpen: this.jumpOverlayOpen,
       hyperjumping: this.hyperjump !== null,
       vanish: this.vanish(),
@@ -555,16 +562,17 @@ export class GameCore {
     return s;
   }
 
-  private jumpBarFull(): boolean {
-    return isJumpBarFull(this.progress.jumpProgress, this.data.config.jump.progressTarget);
-  }
-
-  private currentJumpTarget(): number {
-    return this.currentJumpPlan().target;
-  }
-
-  private currentJumpPlan(): JumpPlan {
-    return jumpPlan(this.progress.sectors, this.progress.sector, this.progress.dust, this.data.config.sectors, this.catalog.releasedSectors);
+  private jumpBar(): JumpBarState {
+    const p = this.progress;
+    return jumpBarState({
+      owned: p.sectors,
+      current: p.sector,
+      dust: p.dust,
+      jumpProgress: p.jumpProgress,
+      progressTarget: this.data.config.jump.progressTarget,
+      sectors: this.data.config.sectors,
+      releasedSectors: this.catalog.releasedSectors,
+    });
   }
 
   private adsContext(sectorJustBought: boolean): { firstJump: boolean; sectorJustBought: boolean } {
@@ -696,7 +704,11 @@ export class GameCore {
         ev.push({ type: 'HintShown', hint: 'jumpHint' });
       }
     }
-    if (step.becameFull) this.emitJumpReady(ev);
+    // Оверлей сам открывается только в режиме «лопания»; в режиме «пыль» полная полоска ждёт тапа (spec «Прыжок»).
+    if (step.becameFull) {
+      const bar = this.jumpBar();
+      if (bar.mode === 'pops' && bar.full) this.emitJumpReady(ev);
+    }
   }
 
   private onNewCard(species: Species, bonus: number, ev: GameEvent[]): void {
@@ -720,14 +732,14 @@ export class GameCore {
   }
 
   private emitJumpReady(ev: GameEvent[]): void {
-    const plan = this.currentJumpPlan();
+    const plan = this.jumpBar();
     const target = plan.target;
     this.jumpOverlayOpen = true;
     this.jumpOverlaySeen = true;
     const rareFindOffered =
       this.rareFindArmed !== target && rareFindCandidates(this.catalog, target, this.isDiscovered).length > 0;
-    const ready: GameEvent = { type: 'JumpReady', target, sameSector: target === this.progress.sector, mode: plan.mode, rareFindOffered };
-    if (plan.mode === 'buy') Object.assign(ready, { price: plan.price });
+    const ready: GameEvent = { type: 'JumpReady', target, mode: plan.action === 'buyGo' ? 'buy' : 'fly', rareFindOffered };
+    if (plan.action === 'buyGo') Object.assign(ready, { price: plan.price });
     else if (plan.need !== undefined) Object.assign(ready, { need: plan.need, needSector: plan.needSector });
     ev.push(ready);
   }

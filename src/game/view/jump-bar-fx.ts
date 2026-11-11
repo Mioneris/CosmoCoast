@@ -39,7 +39,6 @@ export class JumpBarFx {
   private notFullMs = Number.POSITIVE_INFINITY;
   private fadeFrom = 0;
   private lastAlpha = 0;
-  private lastProgress = 0;
   private initialised = false;
   private drawnKey = '';
 
@@ -65,16 +64,15 @@ export class JumpBarFx {
     return { shown: this.shown, overlayAlpha: this.lastAlpha, full: this.full, stars: this.stars.length };
   }
 
-  /** Новое состояние полоски (после каждого события): рост доезжает за fillStepMs, спад — сразу. */
+  /** Новое состояние полоски (после каждого события): рост и спад доезжают за fillStepMs одним твином. */
   setState(ratio: number, full: boolean): void {
     if (!this.initialised) {
       this.initialised = true;
       this.shown = this.from = this.to = ratio;
     } else if (ratio !== this.to) {
-      this.from = ratio > this.to ? this.shown : ratio;
+      this.from = this.shown;
       this.to = ratio;
       this.fillMs = 0;
-      if (ratio < this.from) this.shown = ratio;
     }
     if (full !== this.full) {
       if (full) {
@@ -87,12 +85,10 @@ export class JumpBarFx {
     }
   }
 
-  /** JumpProgressChanged: если полоска выросла и пул позволяет — рождаются звёзды у переднего края заливки. */
-  onProgress(progress: number): void {
-    const before = this.lastProgress;
-    this.lastProgress = progress;
+  /** Заливка выросла от лопания (до обновления setState): если пул позволяет — звёзды у переднего края заливки. */
+  onGrow(before: number, after: number): void {
     const budget = this.pool();
-    const wanted = starsWanted(before, progress, budget?.inUse ?? 0, this.cfg);
+    const wanted = starsWanted(before, after, budget?.inUse ?? 0, this.cfg);
     if (wanted === 0) return;
     const granted = budget ? budget.take(wanted) : wanted;
     if (granted === 0) return;

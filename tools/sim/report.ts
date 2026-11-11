@@ -137,3 +137,20 @@ export function formatTempoContribution(withTempo: readonly SimResult[], flat: r
   }
   return lines.join('\n');
 }
+
+
+/** Ф16: interstitial `jump` за 10 и 30 минут (медиана и максимум по сидам) в прогонах A и B. */
+export function formatJumpAds(withDiscovery: readonly SimResult[], noAds: readonly SimResult[]): string {
+  const cell = (results: readonly SimResult[], value: (r: SimResult) => number): string => {
+    const st = stat(results, value, true);
+    return `${st.median} / ${st.worst} (#${st.worstSeed})`;
+  };
+  return [
+    '## Interstitial `jump` по полоске (медиана / максимум по сидам)',
+    '',
+    '| Прогон | за 10 минут | за 30 минут |',
+    '|---|---|---|',
+    `| A: «Новый вид» | ${cell(withDiscovery, (r) => r.jumpAds.by10)} | ${cell(withDiscovery, (r) => r.jumpAds.by30)} |`,
+    `| B: без рекламы | ${cell(noAds, (r) => r.jumpAds.by10)} | ${cell(noAds, (r) => r.jumpAds.by30)} |`,
+  ].join('\n');
+}
