@@ -170,7 +170,7 @@ async function tabs(lang) {
   const labels = await scene(pg, 'atlas', (s) => [0, 1, 2].map((i) => s.chrome.tabLabel(i)));
   const geo = await scene(pg, 'atlas', (s) => [0, 1, 2].map((i) => s.chrome.tabBox(i)));
   check(labels.length === 3 && geo.every((b, i) => b.x === [24, 192, 360][i] && b.width === 156 && b.height === 56 && b.y === 116), `${lang}: три вкладки 156×56 в x 24/192/360, y 116`, JSON.stringify(geo.map((b) => b.x)));
-  for (const l of labels) check(l.width <= l.boxWidth - 24 + 0.5 && (l.fontSize === 30 || l.fontSize === 20), `${lang}: подпись «${l.text}» влезает (${Math.round(l.width)} из ${l.boxWidth - 24}, размер ${l.fontSize})`);
+  for (const l of labels) check(l.width <= l.boxWidth - 24 + 0.5 && l.fontSize === 26, `${lang}: подпись «${l.text}» влезает (один размер 26) (${Math.round(l.width)} из ${l.boxWidth - 24}, размер ${l.fontSize})`);
   await pg.close();
 }
 
