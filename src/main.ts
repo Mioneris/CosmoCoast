@@ -28,6 +28,8 @@ import { AtlasScene } from './game/scenes/atlas-scene';
 import { JumpScene } from './game/scenes/jump-scene';
 import { PauseScene } from './game/scenes/pause-scene';
 import { ThemesScene } from './game/scenes/themes-scene';
+import { ScreenWarmup } from './game/screen-warmup';
+import { SceneKey } from './game/scenes/keys';
 import { GameSession } from './game/session';
 import { ASSET_NAMES } from './game/textures/svg-sources';
 import { TextureStore } from './game/textures/texture-store';
@@ -149,6 +151,9 @@ async function main(): Promise<void> {
   store.setBudget(gameBudget.perFrame, gameBudget.background);
   const hud = new HudScene({ session, config, ads, stats, showFps: dev?.fps ?? false, safeArea: () => platform.safeArea(), journal: () => journal.tail() });
   const gameTheme = themesFile.themes.find((th) => th.id === core.status().theme) ?? theme;
+  const atlas = new AtlasScene({ session, config, ads, audio, store, tracks: musicFile.tracks });
+  const themes = new ThemesScene({ session, config, themes: themesFile.themes, ads });
+  let warmup: ScreenWarmup | null = null;
   const scenes: Phaser.Scene[] = [
     new BootScene({ theme, holdBoot: dev?.holdBoot ?? false, store, species, assetNames: ASSET_NAMES, bootPerFrame: BOOT_TEXTURES_PER_FRAME, gameBudget, calm: { text: () => t(`calm.${session.calm.moment(false)}`), fadeMs: calmTiming.fadeMs } }),
     new GameScene({
@@ -167,13 +172,15 @@ async function main(): Promise<void> {
         analytics.send('load_stage', { stage: 'ready', ms: Math.round(nowMs()) });
         // музыка грузится стримом после первого играбельного кадра и в стартовую загрузку не входит (spec)
         director.start(core.status());
+        // экраны атлас / «Темы» собираются в фоне после game_ready, порциями (spec «Экраны без подвисания»)
+        warmup?.start();
       },
       ...(bench ? { devFrame: (fx) => benchFillParticles(fx, benchArea(config), random) } : {}),
     }),
     hud,
     new PauseScene({ session, audio, calm: calmTiming }),
-    new AtlasScene({ session, config, ads, store }),
-    new ThemesScene({ session, config, themes: themesFile.themes, tracks: musicFile.tracks, ads, audio }),
+    atlas,
+    themes,
     new JumpScene({ session, config, ads }),
   ];
 
@@ -188,6 +195,16 @@ async function main(): Promise<void> {
     }),
   );
   const phaser = game;
+  warmup = new ScreenWarmup({
+    manager: phaser.scene,
+    screens: [
+      { key: SceneKey.Atlas, scene: atlas },
+      { key: SceneKey.Themes, scene: themes },
+    ],
+    bodiesLoaded: () => store.pending === 0,
+    nowMs,
+  });
+  const screenWarmup = warmup;
   // таймер кадра ставится первым: в замер шага входит и сборка текстур store.tick()
   if (dev?.fps) installFrameTimer(phaser, window as Parameters<typeof installFrameTimer>[1], stats);
   const sampleEveryMs = config.analytics.performanceSampleSec * 1000;
@@ -196,6 +213,7 @@ async function main(): Promise<void> {
     host.enforce();
     audio.tick(delta);
     store.tick();
+    screenWarmup.tick();
     saver.tick(delta);
     // подгрузка после game_ready (прогрев нового сектора, фоновая догрузка пула): пара in_game_loading_*
     platform.setInGameLoading(store.pending > 0);
@@ -218,6 +236,7 @@ async function main(): Promise<void> {
     const hooks = window as unknown as Record<string, unknown>;
     hooks.__cosmoGame = phaser;
     hooks.__cosmoStore = store;
+    hooks.__cosmoWarmup = screenWarmup;
     hooks.__cosmoAudio = { debug: () => audio.debug(), platform };
     hooks.__cosmoBridge = { status: services.bridge, journal: () => journal.tail(), saver, host };
   }

@@ -51,6 +51,14 @@ export class ToastLayer {
     this.queue.push(item);
   }
 
+  /** Экран спрятан: очередь и показанный тост сбрасываются, чтобы не всплыть при следующем открытии. */
+  reset(): void {
+    this.queue.clear();
+    this.shown = null;
+    this.bg.image.setVisible(false);
+    this.text.object.setVisible(false);
+  }
+
   layout(view: ViewRect): void {
     this.view = view;
     this.bg.bake(view);

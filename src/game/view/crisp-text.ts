@@ -46,6 +46,12 @@ export class CrispText {
     this.layout(view);
   }
 
+  setFontSize(fontSize: number, view: ViewRect): void {
+    if (this.spec.fontSize === fontSize) return;
+    this.spec = { ...this.spec, fontSize };
+    this.layout(view);
+  }
+
   setColor(color: string, view: ViewRect): void {
     if (this.spec.color === color) return;
     this.spec = { ...this.spec, color };
@@ -58,6 +64,11 @@ export class CrispText {
     if (this.spec.x === x && this.spec.y === y) return;
     this.spec = { ...this.spec, x, y };
     this.layout(view);
+  }
+
+  /** Размер шрифта в логических px. */
+  get fontSize(): number {
+    return this.spec.fontSize;
   }
 
   /** Ширина текста в логических px. */

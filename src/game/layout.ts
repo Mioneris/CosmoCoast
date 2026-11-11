@@ -130,7 +130,10 @@ export const SCREEN_LAYOUT = {
   counter: { gap: 16, fontSize: FONT_SIZE.M },
   goal: { x: 32, y: 96, fontSize: FONT_SIZE.S },
   close: { cx: 478, cy: 56, size: 64, iconPx: 44 },
-  tabs: { y: 116, width: 240, height: 56, lefts: [24, 276] as readonly number[] },
+  /** Вкладки атласа: три таблетки 156×56, зазор 12 (STYLE «Атлас»); красная точка вкладки — 12 px. */
+  tabs: { y: 116, width: 156, height: 56, lefts: [24, 192, 360] as readonly number[], dotSize: 12 },
+  /** Область содержимого «Тем» без вкладок: сразу под шапкой. */
+  contentTop: 116,
 } as const;
 
 export interface GridLayout {
@@ -143,6 +146,8 @@ export interface GridLayout {
 
 /** Атлас (STYLE, «Атлас»). */
 export const ATLAS_LAYOUT = {
+  /** Вкладка «Музыка»: область y 188..936, как у «Сектора». */
+  musicArea: { x: 0, y: 188, width: ZONE.width, height: 748 },
   chips: {
     rowsY: [188, 248] as readonly number[],
     height: 52,
@@ -186,7 +191,8 @@ export const ATLAS_LAYOUT = {
 
 /** Экран «Темы» (STYLE, «Темы», «Экран «Темы»», «Вкладка «Музыка»»). */
 export const THEMES_LAYOUT = {
-  area: { x: 0, y: 188, width: ZONE.width, height: 748 },
+  /** С Ф14 вкладок нет: плитки сразу под шапкой, y 116..936 (STYLE «Экран «Темы»»). */
+  area: { x: 0, y: 116, width: ZONE.width, height: 820 },
   tile: { width: 240, height: 300, gap: 12, marginX: 24, columns: 2, radius: 24, dots: 9, bodyPx: 100, footerHeight: 96, bodyCy: 62, lockY: 40, rewarded: { y: 124, height: 56, margin: 16 } },
   track: {
     width: 496,

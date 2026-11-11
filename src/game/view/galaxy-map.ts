@@ -136,10 +136,26 @@ export class GalaxyMap {
     }
   }
 
-  /** Атлас закрывается: текстуры карты выгружаются, объекты уничтожает сцена. */
+  /**
+   * Атлас спрятан: текстуры карты выгружаются, спрайты возвращаются на заглушку (сцена живёт дальше и откроется заново).
+   * Покупка в анимации и выбранная область сбрасываются; следующий open() запросит текстуры снова.
+   */
   release(): void {
     this.deps.store.release(this.keys);
     this.requested = false;
+    this.purchase = null;
+    this.select(null);
+    if (!this.texturesApplied) return;
+    this.texturesApplied = false;
+    this.river.setTexture('__DEFAULT').setVisible(false);
+    this.fogEdge.setTexture('__DEFAULT').setVisible(false);
+    for (const o of this.objects.values()) o.scene.setTexture('__DEFAULT').setDisplaySize(M.sceneSize, M.sceneSize).setVisible(false);
+  }
+
+  /** Данные ядра изменились, пока карта была спрятана: состояния и подписи без анимации покупки. */
+  resync(): void {
+    this.view = galaxyMapView(this.deps.rows(), this.deps.released);
+    this.applyView(false);
   }
 
   /** Смена вкладки: плашка закрывается. */

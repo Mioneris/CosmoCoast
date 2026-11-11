@@ -1,16 +1,17 @@
 // Каркас экранов «Атлас» и «Темы» (STYLE: шапка как у атласа): затемнение α .92, заголовок (L) слева,
-// «закрыть» на месте кнопки звука, две вкладки-таблетки 240×56. Всё статичное лежит в слое `fixed`,
+// «закрыть» на месте кнопки звука, вкладки-таблетки по числу подписей (у атласа три 156×56, у «Тем» нет). Всё статичное лежит в слое `fixed`,
 // который не рисует камера скролл-области. Кнопки — зоны с ButtonPress (по отпусканию на той же кнопке).
 import Phaser from 'phaser';
 import { DEPTH, SCREEN_LAYOUT, centered, type Box } from '../layout';
 import type { ButtonPress } from '../model/button-press';
 import { hexToInt } from '../model/color';
 import type { GameSession } from '../session';
-import { SCREEN_COLOR, UI_COLOR } from '../style';
+import { FONT_SIZE, SCREEN_COLOR, UI_COLOR } from '../style';
+import { tabFontSize } from '../model/tab-fit';
 import { Baked } from './baked';
 import { addZoneButton } from './button-zone';
 import { CrispText, type CrispTextSpec } from './crisp-text';
-import { surfaceCircle, surfaceRoundRect } from './hud-widgets';
+import { dot, surfaceCircle, surfaceRoundRect } from './hud-widgets';
 import { addIcon } from './icons';
 import { t } from '../../i18n';
 import { ToastLayer } from './toast-layer';
@@ -22,7 +23,8 @@ const TOAST_DEPTH = 50;
 export interface ChromeDeps {
   readonly session: GameSession;
   readonly title: string;
-  readonly tabLabels: readonly [string, string];
+  /** Подписи вкладок; пусто — вкладок нет («Темы»). */
+  readonly tabLabels: readonly string[];
   /** Нажата кнопка (после отпускания на ней): 'close', 'tab0', 'tab1' или id кнопки экрана. */
   readonly onButton: (id: string) => void;
 }
@@ -37,6 +39,8 @@ export class ScreenChrome {
   private readonly tabBakes: Baked[] = [];
   private readonly tabTexts: CrispText[] = [];
   private tab = 0;
+  private readonly dots: boolean[] = [];
+  private offToast: (() => void) | null = null;
   readonly counter: CrispText;
   readonly goal: CrispText;
   private readonly title: CrispText;
@@ -67,13 +71,17 @@ export class ScreenChrome {
     this.fixed.add(addIcon(scene, 'close', L.close.cx, L.close.cy, L.close.iconPx).setDepth(1));
     this.button('close', closeBox, true);
 
-    for (let i = 0; i < 2; i++) {
+    deps.tabLabels.forEach((label, i) => {
       const box = this.tabBox(i);
       this.tabBakes.push(this.bake(box, () => undefined));
-      this.tabTexts.push(this.text(deps.tabLabels[i] ?? '', { x: box.x + box.width / 2, y: box.y + box.height / 2, fontSize: 30, color: UI_COLOR.text }));
+      const text = this.text(label, { x: box.x + box.width / 2, y: box.y + box.height / 2, fontSize: FONT_SIZE.M, color: UI_COLOR.text });
+      // M, а если не влезает в таблетку с полями — S (STYLE «Атлас»); ширина растёт линейно с размером
+      text.setFontSize(tabFontSize((_c, size) => (text.width / FONT_SIZE.M) * size, label, box.width), this.view);
+      this.tabTexts.push(text);
+      this.dots.push(false);
       this.button(`tab${i}`, box);
-    }
-    this.setTab(0);
+    });
+    if (deps.tabLabels.length > 0) this.setTab(0);
     this.layoutCounter();
 
     scene.input.on(Phaser.Input.Events.POINTER_UP, (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
@@ -82,8 +90,21 @@ export class ScreenChrome {
 
     this.toasts = new ToastLayer(scene, this.view, TOAST_DEPTH);
     this.fixed.add(this.toasts.objects);
-    const offToast = deps.session.onToast((key) => this.toasts.push({ text: t(key), color: UI_COLOR.text }));
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, offToast);
+    this.attach();
+  }
+
+  /** Экран открыт: тосты ui.toast.* показывает он (HUD под ним скрыт). Подписка одна, пока экран виден. */
+  attach(): void {
+    if (this.offToast) return;
+    this.offToast = this.deps.session.onToast((key) => this.toasts.push({ text: t(key), color: UI_COLOR.text }));
+  }
+
+  /** Экран спрятан: тосты снова за HUD, очередь тостов экрана сброшена. */
+  detach(): void {
+    this.offToast?.();
+    this.offToast = null;
+    this.toasts.reset();
+    this.press.cancel();
   }
 
   /** Кадр экрана: очередь тостов. */
@@ -117,14 +138,41 @@ export class ScreenChrome {
     return c;
   }
 
+  get tabCount(): number {
+    return this.tabBakes.length;
+  }
+
   setTab(i: number): void {
     this.tab = i;
-    for (let k = 0; k < 2; k++) {
-      const box = this.tabBox(k);
-      const active = k === i;
-      this.tabBakes[k]?.redraw((g) => surfaceRoundRect(g, box.x, box.y, box.width, box.height, box.height / 2, active ? UI_COLOR.accent : UI_COLOR.surface));
-      this.tabTexts[k]?.setColor(active ? UI_COLOR.textOnAccent : UI_COLOR.text, this.view);
-    }
+    for (let k = 0; k < this.tabBakes.length; k++) this.paintTab(k);
+  }
+
+  /** Красная точка в правом верхнем углу вкладки (STYLE «Атлас»). */
+  setTabDot(i: number, on: boolean): void {
+    if (i >= this.dots.length || this.dots[i] === on) return;
+    this.dots[i] = on;
+    this.paintTab(i);
+  }
+
+  tabDot(i: number): boolean {
+    return this.dots[i] === true;
+  }
+
+  private paintTab(k: number): void {
+    const box = this.tabBox(k);
+    const active = k === this.tab;
+    const dotOn = this.dots[k] === true;
+    this.tabBakes[k]?.redraw((g) => {
+      surfaceRoundRect(g, box.x, box.y, box.width, box.height, box.height / 2, active ? UI_COLOR.accent : UI_COLOR.surface);
+      if (dotOn) dot(g, box.x + box.width - 10, box.y + 10, SCREEN_LAYOUT.tabs.dotSize, 3);
+    });
+    this.tabTexts[k]?.setColor(active ? UI_COLOR.textOnAccent : UI_COLOR.text, this.view);
+  }
+
+  /** Подпись вкладки i: размер и ширина (для проверки, что она влезает). */
+  tabLabel(i: number): { readonly text: string; readonly fontSize: number; readonly width: number; readonly boxWidth: number } {
+    const text = this.tabTexts[i];
+    return { text: text?.object.text ?? '', fontSize: text?.fontSize ?? 0, width: text?.width ?? 0, boxWidth: this.tabBox(i).width };
   }
 
   get activeTab(): number {

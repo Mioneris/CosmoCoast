@@ -24,6 +24,12 @@ export class ToastQueue<T> {
     this.queue.push(item);
   }
 
+  /** Выбросить очередь и текущий тост (экран спрятан и открывается заново). */
+  clear(): void {
+    this.queue.length = 0;
+    this.current = null;
+  }
+
   get pending(): number {
     return this.queue.length;
   }

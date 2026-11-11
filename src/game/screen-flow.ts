@@ -6,6 +6,7 @@ import type { GameEvent } from '../core/events';
 import type { GameCore } from '../core/game-core';
 import type { AdsPort } from '../services/ports';
 import { SceneKey } from './scenes/keys';
+import { canOpenScreenNow, sceneState, type SceneState } from './model/screen-rules';
 import type { GameSession } from './session';
 
 export type ScreenKind = 'atlas' | 'themes';
@@ -42,21 +43,25 @@ export async function closeScreen(scene: Phaser.Scene, deps: ScreenDeps, kind: S
   const plugin = scene.scene;
   (plugin.get(SceneKey.Hud) as unknown as Coverable).setCovered(false);
   plugin.resume(SceneKey.Game);
-  plugin.stop();
+  // экран не разбирается: он прячется и открывается заново с обновлёнными данными (spec «Экраны без подвисания»)
+  plugin.sleep();
   options.after?.();
 }
 
-/** Экран можно открыть: игра идёт, пауза и другие экраны закрыты. */
+const stateOf = (plugin: Phaser.Scenes.ScenePlugin, key: string): SceneState => sceneState(plugin.manager.getScene(key)?.sys.getStatus());
+
+/** Экран можно открыть: игра идёт, пауза и другие экраны закрыты (спящий экран закрыт). */
 export function canOpenScreen(from: Phaser.Scene): boolean {
   const plugin = from.scene;
-  return plugin.isActive(SceneKey.Game) && !plugin.isActive(SceneKey.Pause) && !plugin.isActive(SceneKey.Atlas) && !plugin.isActive(SceneKey.Themes);
+  return canOpenScreenNow({ game: stateOf(plugin, SceneKey.Game), pause: stateOf(plugin, SceneKey.Pause), atlas: stateOf(plugin, SceneKey.Atlas), themes: stateOf(plugin, SceneKey.Themes) });
 }
 
-/** Открыть экран поверх игры: пауза игры, HUD спрятан. */
+/** Открыть экран поверх игры: пауза игры, HUD спрятан; спящий экран просыпается, ещё не созданный запускается. */
 export function openScreen(from: Phaser.Scene, key: string, data?: object): void {
   const plugin = from.scene;
   if (!canOpenScreen(from)) return;
   plugin.pause(SceneKey.Game);
   (from as unknown as Coverable).setCovered(true);
-  plugin.launch(key, data);
+  if (plugin.isSleeping(key)) plugin.wake(key, data);
+  else plugin.launch(key, data);
 }
