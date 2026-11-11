@@ -605,11 +605,17 @@ try {
   check(offered, 'Ф6: с ?ads=ok и ★ в целевом секторе на оверлее есть «Реклама: Редкая находка»');
   const rareTxt = await scene(rf, 'jump', (s) => s.texts.map((t) => t.object.text));
   check(rareTxt.includes('Реклама: Редкая находка') && rareTxt.includes('Прыжок в сектор «Туманность»'), 'Ф6: подписи оверлея: «Прыжок в сектор «Туманность»», «Реклама: Редкая находка»', rareTxt.join(' | '));
-  await rf.mouse.click(270, 670);
-  await rf.waitForFunction(() => window.__armed !== undefined, null, { timeout: 8000, polling: 100 }).catch(() => undefined);
+  // InputGuard может заглушить первый тап после показа оверлея: кликаем, пока награда не выдана
+  for (let i = 0; i < 20 && (await rf.evaluate(() => window.__armed)) === undefined; i++) {
+    await rf.mouse.click(270, 670);
+    await rf.waitForFunction(() => window.__armed !== undefined, null, { timeout: 400, polling: 50 }).catch(() => undefined);
+  }
   const armed = await rf.evaluate(() => window.__armed);
   check(armed === 2 && !(await scene(rf, 'jump', (s) => s.rareVisible)) && (await rf.evaluate(() => window.__cosmoGame.scene.isActive('jump'))), 'Ф6: rewarded watched → RareFindArmed(2), кнопка погашена, оверлей открыт', String(armed));
-  await rf.mouse.click(270, 572);
+  for (let i = 0; i < 20 && !(await rf.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.core.status().hyperjumping)); i++) {
+    await rf.mouse.click(270, 572);
+    await rf.waitForFunction(() => window.__cosmoGame.scene.getScene('game').deps.session.core.status().hyperjumping, null, { timeout: 400, polling: 50 }).catch(() => undefined);
+  }
   // ожидание опросом: гиперпрыжок + окно rareFindWindowSec
   await rf.waitForFunction(() => window.__spawns.length > 0, null, { timeout: 30000, polling: 100 }).catch(() => undefined);
   const firstSpawn = await rf.evaluate(() => {
