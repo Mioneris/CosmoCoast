@@ -52,7 +52,8 @@ export class ThemesScene extends Phaser.Scene {
   private closing = false;
   private hidden = true;
   private view!: ViewRect;
-  private layoutDirty = false;
+  /** Вид, под который экран нарисован; отличается от `view` — пока экран спал, окно изменилось. */
+  private appliedView: ViewRect | null = null;
   private readonly warm = new WarmupQueue();
   private created = false;
   private readonly rewarded: RewardedGrant;
@@ -121,7 +122,7 @@ export class ThemesScene extends Phaser.Scene {
     this.hidden = false;
     this.closing = false;
     this.chrome.attach();
-    if (this.layoutDirty) this.applyLayout(this.view);
+    if (this.view !== this.appliedView) this.applyLayout(this.view);
     this.scroll.setContentHeight(this.tilesHeight, true);
     this.refreshAll();
   }
@@ -244,15 +245,12 @@ export class ThemesScene extends Phaser.Scene {
 
   private onLayout(view: ViewRect): void {
     this.view = view;
-    if (this.hidden || !this.warm.done) {
-      this.layoutDirty = true;
-      return;
-    }
+    if (this.hidden || !this.warm.done) return;
     this.applyLayout(view);
   }
 
   private applyLayout(view: ViewRect): void {
-    this.layoutDirty = false;
+    this.appliedView = view;
     this.chrome.layout(view);
     this.kit.layout(view);
     this.scroll.fit(view);

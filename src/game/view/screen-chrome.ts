@@ -40,6 +40,8 @@ export class ScreenChrome {
   private readonly tabTexts: CrispText[] = [];
   private tab = 0;
   private readonly dots: boolean[] = [];
+  /** Что нарисовано на каждой вкладке («активна|точка»): та же картинка не перепекается. */
+  private readonly tabPaint: string[] = [];
   private offToast: (() => void) | null = null;
   readonly counter: CrispText;
   readonly goal: CrispText;
@@ -162,11 +164,14 @@ export class ScreenChrome {
     const box = this.tabBox(k);
     const active = k === this.tab;
     const dotOn = this.dots[k] === true;
+    const paint = `${active}|${dotOn}`;
+    this.tabTexts[k]?.setColor(active ? UI_COLOR.textOnAccent : UI_COLOR.text, this.view);
+    if (this.tabPaint[k] === paint) return;
+    this.tabPaint[k] = paint;
     this.tabBakes[k]?.redraw((g) => {
       surfaceRoundRect(g, box.x, box.y, box.width, box.height, box.height / 2, active ? UI_COLOR.accent : UI_COLOR.surface);
       if (dotOn) dot(g, box.x + box.width - 10, box.y + 10, SCREEN_LAYOUT.tabs.dotSize, 3);
     });
-    this.tabTexts[k]?.setColor(active ? UI_COLOR.textOnAccent : UI_COLOR.text, this.view);
   }
 
   /** Подпись вкладки i: размер и ширина (для проверки, что она влезает). */

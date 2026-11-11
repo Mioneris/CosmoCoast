@@ -48,7 +48,7 @@ async function start(firstJump) {
 const openSectorsTab = async (pg) => {
   await pg.mouse.click(100, 850);
   await pg.waitForTimeout(600);
-  await pg.mouse.click(396, 144);
+  await pg.mouse.click(270, 144);
   await pg.waitForTimeout(400);
 };
 /** Видимость кнопок строки: «Лететь» / «Поехали!» / метка «Здесь» по id сектора. */

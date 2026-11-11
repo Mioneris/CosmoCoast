@@ -164,7 +164,7 @@ console.log('# Карта галактики');
   await pg.mouse.click(100, 850);
   await pg.waitForTimeout(600);
   const t0 = await scene(pg, 'atlas', (s) => s.deps.store.stats());
-  await pg.mouse.click(396, 144);
+  await pg.mouse.click(270, 144);
   await pg.waitForFunction(() => window.__cosmoGame.scene.getScene('atlas').galaxy.debug.texturesReady, null, { timeout: 8000 }).catch(() => undefined);
   await pg.waitForTimeout(300);
   const t1 = await scene(pg, 'atlas', (s) => ({ stats: s.deps.store.stats(), ready: s.galaxy.debug.texturesReady, has: s.deps.store.has('map:river') }));
@@ -193,14 +193,14 @@ console.log('# Карта галактики');
   await pg.waitForTimeout(400);
   const sw = await scene(pg, 'atlas', (s) => s.galaxy.debug);
   check(sw.selected === 1 && sw.plate.sector === 1, 'тап по другой области переключает плашку', JSON.stringify(sw.plate));
-  await pg.mouse.click(396, 144);
+  await pg.mouse.click(270, 144);
   await pg.waitForTimeout(100);
   // смена вкладки закрывает плашку
-  await pg.mouse.click(144, 144); // «Карточки»
+  await pg.mouse.click(102, 144); // «Карточки»
   await pg.waitForTimeout(300);
   check((await scene(pg, 'atlas', (s) => s.galaxy.debug.selected)) === null, 'смена вкладки закрывает плашку');
   check((await scene(pg, 'atlas', (s) => s.cards.length)) === 50, '50 карточек на вкладке «Карточки» не задеты');
-  await pg.mouse.click(396, 144);
+  await pg.mouse.click(270, 144);
   await pg.waitForTimeout(400);
 
   // свайп по карте
@@ -256,7 +256,7 @@ console.log('# Карта галактики');
   await pg.waitForTimeout(300);
   await pg.mouse.click(100, 850);
   await pg.waitForTimeout(600);
-  await pg.mouse.click(396, 144);
+  await pg.mouse.click(270, 144);
   await pg.waitForTimeout(1200);
   const edge = await scene(pg, 'atlas', (s) => s.galaxy.debug.edge);
   check(edge === 416, 'при 1–3 открытых край тумана 416 (486 − 70)', String(edge));
@@ -279,7 +279,7 @@ console.log('# Карта галактики');
   const pg = await open('sector=5&dust=1&fps=1');
   await pg.mouse.click(100, 850);
   await pg.waitForTimeout(600);
-  await pg.mouse.click(396, 144);
+  await pg.mouse.click(270, 144);
   await pg.waitForTimeout(1200);
   const all = await scene(pg, 'atlas', (s) => ({ edge: s.galaxy.debug.edge, ready: s.galaxy.debug.texturesReady }));
   check(all.edge === null && all.ready, 'при всех пяти секторах тумана нет, все сцены видны', JSON.stringify(all));

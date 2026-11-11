@@ -55,6 +55,8 @@ interface ChipWidget {
   readonly icon: Phaser.GameObjects.Image | null;
   readonly text: CrispText;
   readonly zone: Phaser.GameObjects.Zone;
+  /** Что нарисовано сейчас («активен|NEW»): та же картинка не перепекается. */
+  paint: string;
 }
 
 type TabIndex = 0 | 1 | 2;
@@ -89,7 +91,8 @@ export class AtlasScene extends Phaser.Scene {
   /** Экран спрятан (спит или ещё не показан): события и кадры не обрабатываются. */
   private hidden = true;
   private view!: ViewRect;
-  private layoutDirty = false;
+  /** Вид, под который экран нарисован; отличается от `view` — пока экран спал, окно изменилось. */
+  private appliedView: ViewRect | null = null;
   private launchData: AtlasShowData | undefined;
   private readonly warm = new WarmupQueue();
   private created = false;
@@ -183,6 +186,7 @@ export class AtlasScene extends Phaser.Scene {
     this.warm.add('atlas:wire', () => {
       this.wireCameras();
       this.setTabVisibility(0);
+      this.appliedView = this.view;
     });
   }
 
@@ -208,7 +212,7 @@ export class AtlasScene extends Phaser.Scene {
         const zone = this.chrome.button(`chip:${id}`, box);
         const icon = id === 'all' ? null : addIcon(this, kindIconName(id), box.x + A.chips.iconX + A.chips.iconPx / 2, box.y + box.height / 2, A.chips.iconPx);
         if (icon) this.chrome.fixed.add(icon);
-        this.chips.push({ id, box, baked, text, icon, zone });
+        this.chips.push({ id, box, baked, text, icon, zone, paint: '' });
       });
     });
   }
@@ -267,7 +271,7 @@ export class AtlasScene extends Phaser.Scene {
     this.closing = false;
     this.showGoalLine = data?.showGoalLine ?? false;
     this.chrome.attach();
-    if (this.layoutDirty) this.applyLayout(this.view);
+    if (this.view !== this.appliedView) this.applyLayout(this.view);
     this.filter = 'all';
     this.dwell = new Map();
     this.newIds = new Set(session.core.unseenIds());
@@ -322,15 +326,19 @@ export class AtlasScene extends Phaser.Scene {
       const active = chip.id === this.filter;
       const { box } = chip;
       const c = A.chips;
-      chip.baked.redraw((g) => {
-        g.fillStyle(active ? 0x7ee8ff : 0x161b3f, active ? 1 : 0.85).fillRoundedRect(box.x, box.y, box.width, box.height, box.height / 2);
-        g.lineStyle(3, 0xffffff, 0.25).strokeRoundedRect(box.x, box.y, box.width, box.height, box.height / 2);
-        if (v.hasNew) {
-          g.fillStyle(0x0b1026, 1).fillCircle(box.x + box.width - 10, box.y + 10, c.dotSize / 2 + 3);
-          g.fillStyle(0xff5a5a, 1).fillCircle(box.x + box.width - 10, box.y + 10, c.dotSize / 2);
-        }
-      });
-      if (chip.icon) paintImage(chip.icon, { tint: active ? UI_COLOR.textOnAccent : UI_COLOR.text });
+      const paint = `${active}|${v.hasNew}`;
+      if (chip.paint !== paint) {
+        chip.paint = paint;
+        chip.baked.redraw((g) => {
+          g.fillStyle(active ? 0x7ee8ff : 0x161b3f, active ? 1 : 0.85).fillRoundedRect(box.x, box.y, box.width, box.height, box.height / 2);
+          g.lineStyle(3, 0xffffff, 0.25).strokeRoundedRect(box.x, box.y, box.width, box.height, box.height / 2);
+          if (v.hasNew) {
+            g.fillStyle(0x0b1026, 1).fillCircle(box.x + box.width - 10, box.y + 10, c.dotSize / 2 + 3);
+            g.fillStyle(0xff5a5a, 1).fillCircle(box.x + box.width - 10, box.y + 10, c.dotSize / 2);
+          }
+        });
+        if (chip.icon) paintImage(chip.icon, { tint: active ? UI_COLOR.textOnAccent : UI_COLOR.text });
+      }
       const counter = t('ui.sector.progress', { n: v.opened, k: v.total });
       chip.text.setContent(chip.id === 'all' ? `${t('ui.atlas.filter.all')} ${counter}` : counter, this.chrome.view);
       chip.text.setColor(active ? UI_COLOR.textOnAccent : UI_COLOR.text, this.chrome.view);
@@ -506,16 +514,13 @@ export class AtlasScene extends Phaser.Scene {
 
   private onLayout(view: ViewRect): void {
     this.view = view;
-    // спрятанный или недостроенный экран перерисуется при открытии: resize не должен перепекать невидимое
-    if (this.hidden || !this.warm.done) {
-      this.layoutDirty = true;
-      return;
-    }
+    // спрятанный или недостроенный экран перерисуется при открытии (show сверяет appliedView): resize не перепекает невидимое
+    if (this.hidden || !this.warm.done) return;
     this.applyLayout(view);
   }
 
   private applyLayout(view: ViewRect): void {
-    this.layoutDirty = false;
+    this.appliedView = view;
     this.chrome.layout(view);
     for (const kit of [this.cardsKit, this.sectorsKit, this.musicKit]) kit?.layout(view);
     for (const scroll of [this.cardsScroll, this.sectorsScroll, this.musicScroll]) scroll?.fit(view);

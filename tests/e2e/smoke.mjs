@@ -254,7 +254,7 @@ try {
   check((await b.evaluate(() => window.__tapCalls)) === 0, 'Ф5: свайп и тапы в атласе не доходят до core.tap (тела не лопаются)');
 
   // сектора (вариант B): «Купить» у сектора 4 (1500); закрытие «×» не прыгает и рекламы нет; «Поехали!» в строке → гиперпрыжок
-  await b.mouse.click(396, 144);
+  await b.mouse.click(270, 144);
   await b.waitForTimeout(400);
   await b.mouse.click(355, 368); // область сектора 4 (карта галактики, Ф13) → плашка с «Купить»
   await b.waitForTimeout(500);
@@ -273,7 +273,7 @@ try {
   await b.waitForTimeout(400);
   await b.mouse.click(100, 850); // открыть атлас снова
   await b.waitForTimeout(600);
-  await b.mouse.click(396, 144);
+  await b.mouse.click(270, 144);
   await b.waitForTimeout(400);
   check((await scene(b, 'atlas', (s) => s.galaxy.debug.selected)) === null, 'Ф13: при открытии вкладки плашки нет');
   await b.mouse.click(355, 368);
@@ -301,22 +301,31 @@ try {
   await b.mouse.click(440, 850);
   await b.waitForTimeout(600);
   check(await b.evaluate(() => window.__cosmoGame.scene.isActive('themes')), 'Ф5: экран «Темы» открылся');
-  const hits = await scene(b, 'themes', (s) => s.themeWidgets[2].hits().length);
+  const hits = await scene(b, 'themes', (s) => s.tiles[2].hits().length);
   check(hits === 2, 'Ф5: с ?ads=ok у закрытой темы есть кнопка rewarded', String(hits));
-  await b.mouse.click(144, 760); // «Аврора» (300)
+  await b.mouse.click(144, 688); // «Аврора» (300): плитки идут сразу под шапкой (y 116), вкладок нет
   await b.waitForTimeout(300);
   const th = await core(b, (c) => ({ theme: c.status().theme, dust: c.status().dust }));
   check(th.theme === 'aurora' && th.dust === 2200, 'Ф5: покупка темы списала пыль и применила её', JSON.stringify(th));
-  await b.mouse.click(396, 380); // «Закат» (бесплатная, выбрать)
+  await b.mouse.click(396, 308); // «Закат» (бесплатная, выбрать)
   await b.waitForTimeout(300);
   check((await core(b, (c) => c.status().theme)) === 'sunset', 'Ф5: выбор открытой темы');
   // rewarded: «Лиловый дым» (плитка 4, кнопка «Реклама»)
-  await b.mouse.click(396, 652);
+  await b.mouse.click(396, 580);
   await b.waitForTimeout(900);
   check(await core(b, (c) => c.themeItems().find((i) => i.id === 'lilac-smoke').owned), 'Ф5: rewarded «Открыть» за рекламу (?ads=ok) открыл тему');
-  // музыка
-  await b.mouse.click(396, 144);
+  check(await scene(b, 'themes', (s) => s.chrome.tabCount === 0), 'Ф14: на «Темах» вкладок нет');
+  const soundB = await core(b, (c) => c.status().sound);
+  await b.mouse.click(478, 56);
+  await b.waitForTimeout(700);
+  check(!(await b.evaluate(() => window.__cosmoGame.scene.isActive('themes'))), 'Ф5: «×» закрыл «Темы»');
+  check((await core(b, (c) => c.status().sound)) === soundB, 'Ф5: «×» «Тем» не переключил звук');
+  // музыка — третья вкладка атласа (Ф14)
   await b.waitForTimeout(400);
+  await b.mouse.click(100, 850);
+  await b.waitForTimeout(700);
+  await b.mouse.click(438, 144);
+  await b.waitForTimeout(500);
   await b.mouse.click(440, 380); // цена 500 у второго трека
   await b.waitForTimeout(300);
   check((await core(b, (c) => c.status().track)) === 'space-echo', 'Ф5: покупка трека выбрала его');
@@ -328,11 +337,9 @@ try {
   await b.mouse.click(200, 560); // тап по строке закрытого трека (не по кнопке): превью-заглушка
   await b.waitForTimeout(200);
   check((await b.evaluate(() => window.__cosmoAudio.debug().preview.trackId)) !== null, 'Ф5/Ф8: тап по строке закрытого трека запускает превью');
-  const soundB = await core(b, (c) => c.status().sound);
   await b.mouse.click(478, 56);
-  await b.waitForTimeout(600);
-  check(!(await b.evaluate(() => window.__cosmoGame.scene.isActive('themes'))), 'Ф5: «×» закрыл «Темы»');
-  check((await core(b, (c) => c.status().sound)) === soundB, 'Ф5: «×» «Тем» не переключил звук');
+  await b.waitForTimeout(700);
+  check(!(await b.evaluate(() => window.__cosmoGame.scene.isActive('atlas'))), 'Ф14: «×» закрыл атлас с вкладки «Музыка»');
   await b.waitForTimeout(800);
   const bg = await b.evaluate(() => {
     const g = window.__cosmoGame.scene.getScene('game');
@@ -345,7 +352,7 @@ try {
   const c0 = await open('sector=2&dust=100');
   await c0.mouse.click(440, 850);
   await c0.waitForTimeout(600);
-  check((await scene(c0, 'themes', (s) => s.themeWidgets[2].hits().length)) === 1, 'Ф5: без ?ads=ok rewarded у тем скрыт');
+  check((await scene(c0, 'themes', (s) => s.tiles[2].hits().length)) === 1, 'Ф5: без ?ads=ok rewarded у тем скрыт');
   await c0.close();
 
   // --- зона полоски «до прыжка» включается только при полной полоске ---
@@ -822,10 +829,10 @@ try {
   check(live.length === 1 && live[0].track === 'space-echo' && !live[0].paused && live[0].level === 1, 'Ф8: после переключений звучит один трек — последний, вторая дека освобождена', JSON.stringify(dbg.decks));
 
   // превью на вкладке «Музыка»: дуга по готовности, повторный тап — стоп и возврат; тост внутри «Тем»
-  await au.mouse.click(440, 850);
-  await au.waitForTimeout(600);
-  await au.mouse.click(396, 144);
-  await au.waitForTimeout(400);
+  await au.mouse.click(100, 850);
+  await au.waitForTimeout(700);
+  await au.mouse.click(438, 144); // вкладка «Музыка» атласа
+  await au.waitForTimeout(500);
   await au.mouse.click(200, 560); // строка закрытого трека (не кнопка)
   dbg = await audioOf(au);
   check(dbg.preview.trackId !== null, 'Ф8: тап по строке закрытого трека — превью', JSON.stringify(dbg.preview));
@@ -841,8 +848,8 @@ try {
   check(dbg.preview.state === 'idle' && dbg.decks.filter((d) => d.track !== null).map((d) => d.track).join() === 'space-echo', 'Ф8: повторный тап останавливает превью, возврат к текущему треку', JSON.stringify(dbg.decks));
   await au.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.toast('ui.toast.adFailed'));
   await au.waitForTimeout(400);
-  const themesToast = await scene(au, 'themes', (s) => ({ visible: s.chrome.toasts.text.object.visible, text: s.chrome.toasts.text.object.text, hud: window.__cosmoGame.scene.getScene('hud').toasts.text.object.visible }));
-  check(themesToast.visible && themesToast.text === 'Реклама не загрузилась' && !themesToast.hud, 'Ф8: тост показывается внутри экрана «Темы», а не в скрытом HUD', JSON.stringify(themesToast));
+  const themesToast = await scene(au, 'atlas', (s) => ({ visible: s.chrome.toasts.text.object.visible, text: s.chrome.toasts.text.object.text, hud: window.__cosmoGame.scene.getScene('hud').toasts.text.object.visible }));
+  check(themesToast.visible && themesToast.text === 'Реклама не загрузилась' && !themesToast.hud, 'Ф8: тост показывается внутри атласа (экрана поверх игры), а не в скрытом HUD', JSON.stringify(themesToast));
   await au.close();
 
   // --- ?mute=1: платформа выключила звук до первого звука ---
