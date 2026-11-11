@@ -18,6 +18,7 @@
   "ui.select": "Выбрать",
   "ui.selected": "Выбрано",
   "ui.playing": "Играет",
+  "ui.preview": "Превью · {s} с",
   "ui.new": "NEW",
   "ui.locked": "?",
   "ui.atlas.title": "Атлас",

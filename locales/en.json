@@ -18,6 +18,7 @@
   "ui.select": "Select",
   "ui.selected": "Selected",
   "ui.playing": "Playing",
+  "ui.preview": "Preview · {s}s",
   "ui.new": "NEW",
   "ui.locked": "?",
   "ui.atlas.title": "Atlas",
