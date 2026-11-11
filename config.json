@@ -8,7 +8,7 @@
     "spawnIntervalSec": { "min": 0.8, "max": 1.2 },
     "maxBodies": 7,
     "lifeSec": { "min": 4, "max": 6 },
-    "positionExponent": 1.5,
+    "positionExponent": 1.5, "depthMotion": { "burstTimeShare": 0.2, "burstPathShare": 0.35 },
     "scale": { "base": 0.12, "gain": 0.88, "exponent": 1.6 },
     "alpha": { "base": 0.35, "gain": 0.65, "smoothstepTo": 0.55 },
     "endZone": {
