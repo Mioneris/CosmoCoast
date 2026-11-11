@@ -1,7 +1,7 @@
 // depth: планета, звезда, аномалия, корабль. S — случайная точка в эллипсе вокруг текущей V, E — как раньше.
 import type { Config, Point } from '../../../data/types';
 import type { Rng } from '../../ports';
-import { alphaAt, positionAt, scaleAt } from '../depth';
+import { alphaAt, depthFromShare, depthShare, depthShareRate, pointAtShare, scaleAt } from '../depth';
 import { pickEndPoint } from '../end-point';
 import type { PathFrame, PathParams } from './types';
 
@@ -23,18 +23,19 @@ export function planDepth(rng: Rng, flight: Flight, vanish: Point): DepthPath {
   };
 }
 
-/** u > 1 допустимо: вид дотягивает пролёт за край. */
+/** u > 1 допустимо: вид дотягивает пролёт за край. P — по доле пути s(u), z = s^(1/exponent). */
 export function frameDepth(path: DepthPath, u: number, flight: Flight): PathFrame {
-  const p = positionAt(u, path.start, path.end, flight.positionExponent);
-  const e = flight.positionExponent;
-  const slope = e * Math.max(0, u) ** (e - 1);
+  const s = depthShare(u, flight.depthMotion);
+  const z = depthFromShare(s, flight.positionExponent);
+  const p = pointAtShare(s, path.start, path.end);
+  const rate = depthShareRate(u, flight.depthMotion);
   return {
     x: p.x,
     y: p.y,
-    z: u,
-    scale: scaleAt(u, flight.scale),
-    alpha: alphaAt(u, flight.alpha),
-    vx: (path.end.x - path.start.x) * slope,
-    vy: (path.end.y - path.start.y) * slope,
+    z,
+    scale: scaleAt(z, flight.scale),
+    alpha: alphaAt(z, flight.alpha),
+    vx: (path.end.x - path.start.x) * rate,
+    vy: (path.end.y - path.start.y) * rate,
   };
 }

@@ -3,7 +3,7 @@
 import type { Point } from '../../../data/types';
 
 export type PathParams =
-  /** Из глубины: S → E по z^positionExponent, z = u. */
+  /** Из глубины: S → E по доле пути s(u) (рывок и круиз), z = s^(1/positionExponent). */
   | { readonly pattern: 'depth'; readonly start: Point; readonly end: Point }
   /** Пролёт сбоку: дуга от from к to с прогибом sag (+ вниз, − вверх), z фиксирован. */
   | {

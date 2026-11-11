@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bodyFrame } from '../../src/core/flight/body-frame';
-import { alphaAt, pathShare, positionAt, scaleAt } from '../../src/core/flight/depth';
+import { alphaAt, depthFromShare, depthShare, depthShareRate, pathShare, positionAt, scaleAt } from '../../src/core/flight/depth';
 import { isInEndZone, pickEndPoint } from '../../src/core/flight/end-point';
 import { pickHit } from '../../src/core/flight/hit-test';
 import { createSeededRng } from '../../src/core/random';
@@ -60,11 +60,12 @@ describe('формулы глубины (STYLE «Холст и глубина z�
     expect(p.y).toBeCloseTo(end.y);
   });
 
-  it('кадр тела: z = возраст / жизнь, бокс = boxPxAtZ1 × размер × масштаб', () => {
+  it('кадр тела: z = s(u)^(1/e), бокс = boxPxAtZ1 × размер × масштаб', () => {
     const frame = bodyFrame({ spec: spec({ size: 'L' }), ageMs: 2500 }, speciesById('planet-rock'), flight, config.hit.minRadiusPx);
-    expect(frame.z).toBeCloseTo(0.5);
+    const z = depthFromShare(depthShare(0.5, flight.depthMotion), flight.positionExponent);
     expect(frame.u).toBeCloseTo(0.5);
-    expect(frame.boxSidePx).toBeCloseTo(flight.boxPxAtZ1 * flight.sizeScale.L * scaleAt(0.5, flight.scale));
+    expect(frame.z).toBeCloseTo(z);
+    expect(frame.boxSidePx).toBeCloseTo(flight.boxPxAtZ1 * flight.sizeScale.L * scaleAt(z, flight.scale));
     expect(frame.hitRadiusPx).toBeGreaterThanOrEqual(config.hit.minRadiusPx);
   });
 
@@ -102,5 +103,46 @@ describe('хит-тест', () => {
     const comet = speciesById('comet-ice');
     const f = bodyFrame({ spec: spec({ speciesId: comet.id, kind: 'comet' }), ageMs: 4000 }, comet, flight, config.hit.minRadiusPx);
     expect(pickHit([f], f.x, f.y)?.id).toBe(1);
+  });
+});
+
+describe('движение «из глубины»: рывок, затем круиз (spec «Траектории», Ф17)', () => {
+  const m = flight.depthMotion;
+  it('границы: s(0)=0, s(burstTimeShare)=burstPathShare, s(1)=1', () => {
+    expect(depthShare(0, m)).toBe(0);
+    expect(depthShare(m.burstTimeShare, m)).toBeCloseTo(m.burstPathShare, 12);
+    expect(depthShare(1, m)).toBeCloseTo(1, 12);
+  });
+  it('монотонна', () => {
+    let prev = -1;
+    for (let u = 0; u <= 1.2; u += 0.01) {
+      const s = depthShare(u, m);
+      expect(s).toBeGreaterThan(prev);
+      prev = s;
+    }
+  });
+  it('скорость: на старте 2·burstPathShare/burstTimeShare, в круизе постоянна и меньше', () => {
+    const start = (2 * m.burstPathShare) / m.burstTimeShare;
+    expect(depthShareRate(0, m)).toBeCloseTo(start, 12);
+    const h = 1e-6;
+    expect((depthShare(h, m) - depthShare(0, m)) / h).toBeCloseTo(start, 3);
+    const cruise = (1 - m.burstPathShare) / (1 - m.burstTimeShare);
+    for (const u of [m.burstTimeShare + 0.001, 0.3, 0.6, 0.95]) {
+      expect(depthShareRate(u, m)).toBeCloseTo(cruise, 12);
+      expect((depthShare(u + h, m) - depthShare(u, m)) / h).toBeCloseTo(cruise, 4);
+    }
+    expect(cruise).toBeLessThan(start);
+  });
+  it('z(s) обратна прежней s = z^positionExponent', () => {
+    for (const z of [0, 0.2, 0.5, 0.8, 1]) {
+      expect(depthFromShare(pathShare(z, flight.positionExponent), flight.positionExponent)).toBeCloseTo(z, 12);
+    }
+  });
+  it('кадр: при u=1 тело в E, z=1; вектор движения — по (E−S)·ds/du', () => {
+    const f = bodyFrame({ spec: spec({}), ageMs: 5000 }, speciesById('planet-rock'), flight, config.hit.minRadiusPx);
+    expect(f.x).toBeCloseTo(470);
+    expect(f.y).toBeCloseTo(700);
+    expect(f.z).toBeCloseTo(1);
+    expect(f.vx).toBeCloseTo((470 - 270) * depthShareRate(1, m));
   });
 });
