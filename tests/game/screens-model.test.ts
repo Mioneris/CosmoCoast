@@ -8,7 +8,7 @@ import { Fade } from '../../src/game/model/fade';
 import { cellPos, gridContentHeight, visibleIndices, visibleRows, type GridSpec } from '../../src/game/model/grid-model';
 import { edgeAlpha, SCROLL, ScrollModel } from '../../src/game/model/scroll-model';
 import { itemView, sectorRowView } from '../../src/game/model/shop-model';
-import { ATLAS_LAYOUT } from '../../src/game/layout';
+import { ATLAS_LAYOUT, ZONE } from '../../src/game/layout';
 
 const grid: GridSpec = ATLAS_LAYOUT.grid;
 const FRAME = SCROLL.frameMs;
@@ -107,6 +107,126 @@ describe('ScrollModel: перетаскивание и инерция', () => {
     expect(edgeAlpha(-300, -1, 620)).toBe(0);
     expect(edgeAlpha(608, 776, 620)).toBeCloseTo(0.5, 5);
     expect(edgeAlpha(700, 868, 620)).toBe(0);
+  });
+});
+
+describe('ScrollModel: ползунок на ПК (полоса захвата)', () => {
+  const TOP = 188;
+  const VIEW = 748;
+  const CONTENT = 3000;
+  const GRIP_X = ZONE.width - SCROLL.gripWidthPx;
+  const make = (content = CONTENT) => new ScrollModel(VIEW, content, { top: TOP, gripLeft: GRIP_X });
+  const inGrip = ZONE.width - 10;
+
+  it('полоса — 32 px у правого края (x 508..540)', () => {
+    expect(SCROLL.gripWidthPx).toBe(32);
+    expect(GRIP_X).toBe(508);
+  });
+
+  it('схватил ползунок и потянул вниз — содержимое едет вниз (позиция растёт)', () => {
+    const m = make();
+    const ind = m.indicator();
+    expect(ind).not.toBeNull();
+    const y0 = TOP + (ind?.top ?? 0) + 10; // схватили на 10 px ниже верха ползунка
+    m.press(y0, 0, inGrip);
+    expect(m.isGripping).toBe(true);
+    expect(m.position).toBe(0);
+    m.move(y0 + 100, 16);
+    const p1 = m.position;
+    expect(p1).toBeGreaterThan(0);
+    m.move(y0 + 200, 32);
+    expect(m.position).toBeGreaterThan(p1);
+    // 1 px ползунка = (max / (view − length)) px содержимого
+    const length = ind?.length ?? 0;
+    expect(m.position).toBeCloseTo((200 / (VIEW - length)) * m.maxOffset, 5);
+  });
+
+  it('индикатор идёт за указателем: смещение захвата внутри ползунка сохраняется', () => {
+    const m = make();
+    const ind = m.indicator();
+    const y0 = TOP + (ind?.top ?? 0) + 20;
+    m.press(y0, 0, inGrip);
+    m.move(y0 + 150, 16);
+    expect(m.indicator()?.top).toBeCloseTo(150, 5);
+  });
+
+  it('верх и низ клампятся', () => {
+    const m = make();
+    m.press(TOP + 5, 0, inGrip);
+    m.move(TOP + 5 + 5000, 16);
+    expect(m.position).toBe(m.maxOffset);
+    m.move(TOP - 5000, 32);
+    expect(m.position).toBe(0);
+  });
+
+  it('захват мимо ползунка: ползунок встаёт под указатель центром, дальше тянется', () => {
+    const m = make();
+    const length = m.indicator()?.length ?? 0;
+    const y = TOP + 400;
+    m.press(y, 0, inGrip);
+    expect(m.indicator()?.top).toBeCloseTo(400 - length / 2, 5);
+    m.move(y + 50, 16);
+    expect(m.indicator()?.top).toBeCloseTo(450 - length / 2, 5);
+  });
+
+  it('отпускание: не тап, без инерции', () => {
+    const m = make();
+    m.press(TOP + 100, 0, inGrip);
+    m.move(TOP + 200, 10);
+    m.move(TOP + 300, 20);
+    const at = m.position;
+    expect(m.release(25)).toBe('drag');
+    expect(m.isGripping).toBe(false);
+    m.tick(500);
+    expect(m.position).toBe(at);
+    expect(m.isMoving).toBe(false);
+  });
+
+  it('тап в полосе не тап: onTap не вызовется', () => {
+    const m = make();
+    m.press(TOP + 300, 0, inGrip);
+    expect(m.release(30)).toBe('drag');
+  });
+
+  it('вне полосы — прежнее поведение: порог 12 px, перетаскивание тянет содержимое, инерция, тап', () => {
+    const m = make();
+    m.press(TOP + 300, 0, 200);
+    expect(m.isGripping).toBe(false);
+    m.move(TOP + 305, 10);
+    expect(m.position).toBe(0);
+    expect(m.release(20)).toBe('tap');
+    m.press(TOP + 300, 100, GRIP_X - 1);
+    m.move(TOP + 200, 110); // порог пройден, содержимое начинает ехать со следующего движения
+    m.move(TOP + 100, 120);
+    expect(m.position).toBe(100);
+    expect(m.release(125)).toBe('drag');
+    m.tick(16);
+    expect(m.position).toBeGreaterThan(100);
+  });
+
+  it('контент не длиннее области: индикатора нет, полоса — обычная область', () => {
+    const m = make(VIEW - 40);
+    m.press(TOP + 100, 0, inGrip);
+    expect(m.isGripping).toBe(false);
+    expect(m.release(10)).toBe('tap');
+  });
+
+  it('без геометрии (старые вызовы press(y, t)) полосы нет; колесо работает как раньше', () => {
+    const m = new ScrollModel(VIEW, CONTENT);
+    m.press(100, 0, inGrip);
+    expect(m.isGripping).toBe(false);
+    m.cancel();
+    const g = make();
+    g.wheel(300);
+    expect(g.position).toBe(300);
+  });
+
+  it('inGrip: границы полосы и области', () => {
+    const m = make();
+    expect(m.inGrip(GRIP_X, TOP)).toBe(true);
+    expect(m.inGrip(GRIP_X - 1, TOP + 10)).toBe(false);
+    expect(m.inGrip(inGrip, TOP - 1)).toBe(false);
+    expect(m.inGrip(inGrip, TOP + VIEW + 1)).toBe(false);
   });
 });
 

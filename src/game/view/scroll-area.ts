@@ -33,6 +33,8 @@ export class ScrollArea {
   private pointerDown = false;
   private lastOffset = Number.NaN;
   private enabled = true;
+  /** Мышь над полосой захвата (только мышь: на касании наведения нет). */
+  private hover = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -42,9 +44,18 @@ export class ScrollArea {
   ) {
     this.view = view;
     const { rect } = deps;
-    this.model = new ScrollModel(rect.height, contentHeight);
+    this.model = new ScrollModel(rect.height, contentHeight, { top: rect.y, gripLeft: ZONE.width - SCROLL.gripWidthPx });
     this.camera = scene.cameras.add(0, 0, 1, 1).setName(`scroll:${scene.sys.settings.key}`);
     this.camera.transparent = true;
+    // Зоны ввода (кнопки, чипы) живут в координатах основной камеры. Камера области пересчитывает точку указателя
+    // в координаты содержимого и иначе «нашла» бы под пальцем чужую зону, перехватив нажатие у прокрутки.
+    const ignoreZone = (o: Phaser.GameObjects.GameObject): void => {
+      if (o instanceof Phaser.GameObjects.Zone) this.camera.ignore(o);
+    };
+    scene.children.list.forEach(ignoreZone);
+    const onAdded = (o: Phaser.GameObjects.GameObject): void => ignoreZone(o);
+    scene.sys.events.on(Phaser.GameObjects.Events.ADDED_TO_SCENE, onAdded);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.sys.events.off(Phaser.GameObjects.Events.ADDED_TO_SCENE, onAdded));
     this.hitZone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0).setDepth(DEPTH.screenInput).setInteractive();
     this.indicator = scene.add
       .rectangle(0, 0, SCROLL.indicatorWidthPx, 1, hexToInt(UI_COLOR.white), SCROLL.indicatorAlpha)
@@ -54,7 +65,10 @@ export class ScrollArea {
     scene.input.on(Phaser.Input.Events.POINTER_MOVE, (p: Phaser.Input.Pointer) => this.onMove(p));
     scene.input.on(Phaser.Input.Events.POINTER_UP, (p: Phaser.Input.Pointer) => this.onUp(p));
     scene.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, () => this.cancel());
-    scene.input.on(Phaser.Input.Events.GAME_OUT, () => this.cancel());
+    scene.input.on(Phaser.Input.Events.GAME_OUT, () => {
+      this.hover = false;
+      this.cancel();
+    });
     scene.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => this.onWheel(p, dy));
     this.fit(view);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.cameras.remove(this.camera));
@@ -86,6 +100,7 @@ export class ScrollArea {
     this.indicator.setVisible(active && this.shown);
     this.model.cancel();
     this.pointerDown = false;
+    this.hover = false;
   }
 
   setContentHeight(height: number, reset: boolean): void {
@@ -137,25 +152,34 @@ export class ScrollArea {
     this.indicator.setVisible(this.enabled && ind !== null);
     if (!ind) return;
     const { rect } = this.deps;
+    const wide = this.hover || this.model.isGripping;
+    const width = wide ? SCROLL.indicatorHoverWidthPx : SCROLL.indicatorWidthPx;
+    // центр полоски остаётся на месте: 4 px → 8 px растёт в обе стороны
     const x = ZONE.width - SCROLL.indicatorWidthPx / 2 - SCROLL.indicatorWidthPx;
-    this.indicator.setPosition(x, rect.y + ind.top).setSize(SCROLL.indicatorWidthPx, ind.length);
+    this.indicator
+      .setPosition(x, rect.y + ind.top)
+      .setSize(width, ind.length)
+      .setFillStyle(hexToInt(UI_COLOR.white), wide ? SCROLL.indicatorHoverAlpha : SCROLL.indicatorAlpha);
   }
 
   // ---------- ввод ----------
 
-  private localY(p: Phaser.Input.Pointer): number {
-    return this.scene.cameras.main.getWorldPoint(p.x, p.y).y;
+  private world(p: Phaser.Input.Pointer): Phaser.Math.Vector2 {
+    return this.scene.cameras.main.getWorldPoint(p.x, p.y);
   }
 
   private onDown(p: Phaser.Input.Pointer): void {
     if (!this.enabled) return;
     this.pointerDown = true;
-    this.model.press(this.localY(p), this.deps.nowMs());
+    const w = this.world(p);
+    this.model.press(w.y, this.deps.nowMs(), w.x);
   }
 
   private onMove(p: Phaser.Input.Pointer): void {
+    const w = this.world(p);
+    this.hover = this.enabled && !p.wasTouch && this.model.inGrip(w.x, w.y);
     if (!this.pointerDown) return;
-    this.model.move(this.localY(p), this.deps.nowMs());
+    this.model.move(w.y, this.deps.nowMs());
   }
 
   private onUp(p: Phaser.Input.Pointer): void {

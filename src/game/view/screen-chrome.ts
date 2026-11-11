@@ -6,8 +6,7 @@ import { DEPTH, SCREEN_LAYOUT, centered, type Box } from '../layout';
 import type { ButtonPress } from '../model/button-press';
 import { hexToInt } from '../model/color';
 import type { GameSession } from '../session';
-import { FONT_SIZE, SCREEN_COLOR, UI_COLOR } from '../style';
-import { tabFontSize } from '../model/tab-fit';
+import { SCREEN_COLOR, UI_COLOR } from '../style';
 import { Baked } from './baked';
 import { addZoneButton } from './button-zone';
 import { CrispText, type CrispTextSpec } from './crisp-text';
@@ -76,9 +75,7 @@ export class ScreenChrome {
     deps.tabLabels.forEach((label, i) => {
       const box = this.tabBox(i);
       this.tabBakes.push(this.bake(box, () => undefined));
-      const text = this.text(label, { x: box.x + box.width / 2, y: box.y + box.height / 2, fontSize: FONT_SIZE.M, color: UI_COLOR.text });
-      // M, а если не влезает в таблетку с полями — S (STYLE «Атлас»); ширина растёт линейно с размером
-      text.setFontSize(tabFontSize((_c, size) => (text.width / FONT_SIZE.M) * size, label, box.width), this.view);
+      const text = this.text(label, { x: box.x + box.width / 2, y: box.y + box.height / 2, fontSize: L.tabs.fontSize, color: UI_COLOR.text });
       this.tabTexts.push(text);
       this.dots.push(false);
       this.button(`tab${i}`, box);

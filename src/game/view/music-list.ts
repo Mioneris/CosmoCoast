@@ -8,15 +8,16 @@ import { getLanguage, t } from '../../i18n';
 import type { AudioPort } from '../../services/ports';
 import { THEMES_LAYOUT, type Box } from '../layout';
 import { itemView, trackAction, trackRowView, type ItemView, type TrackAction, type TrackTarget } from '../model/shop-model';
+import { eqBarCenter, ellipsize, fitLines, marqueeOffset, trackRowGeometry, trackTextX } from '../model/track-row-model';
 import { RewardedGrant } from '../rewarded-grant';
 import type { GameSession } from '../session';
 import { SCREEN_COLOR, UI_COLOR } from '../style';
 import type { ContentKit } from './content-kit';
 import { rewardedButton } from './rewarded-button';
 import { drawButton, drawRow } from './screen-art';
+import { measureText } from './text-measure';
 
 const R = THEMES_LAYOUT.track;
-const EQ_BARS = 3;
 const EQ_PERIOD_MS = 700;
 /** Сколько px сверху и снизу от окна прокрутки уже держат построенные строки. */
 const BUILD_MARGIN_PX = R.height;
@@ -163,25 +164,46 @@ export class MusicList {
     kit.image('tcircle', R.circle, R.circle, (g) => g.fillStyle(0x232a5e, 1).fillCircle(R.circle / 2, R.circle / 2, R.circle / 2), cx - R.circle / 2, cy - R.circle / 2);
     const note = kit.icon('music-note', cx, cy, 40, { tint: UI_COLOR.accent });
     const arc = kit.add(scene.add.graphics());
-    const nameX = x + 20 + R.circle + 16;
-    kit.text(track.name[lang], { x: nameX, y: y + 44, fontSize: R.nameSize, color: SCREEN_COLOR.trackName, originX: 0, wrapWidth: R.nameWrap, align: 'left' });
-    kit.text(track.mood[lang], { x: nameX, y: y + 94, fontSize: R.moodSize, color: SCREEN_COLOR.trackMood, originX: 0 });
+    const nameX = trackTextX();
+    // название и метка подгоняются под ширину от правых элементов в refresh (зависит от состояния строки)
+    const name = kit.text('', { x: nameX, y: y + 44, fontSize: R.nameSize, color: SCREEN_COLOR.trackName, originX: 0, align: 'left' });
+    const mood = kit.text('', { x: nameX, y: y + 94, fontSize: R.moodSize, color: SCREEN_COLOR.trackMood, originX: 0 });
     const bx = x + R.width - R.button.right - R.button.width;
     const by = y + (R.height - R.button.height) / 2;
     const accent = kit.image('btn:accent116', R.button.width, R.button.height, (g) => drawButton(g, R.button.width, R.button.height, true), bx, by);
     const surface = kit.image('btn:surface116', R.button.width, R.button.height, (g) => drawButton(g, R.button.width, R.button.height, false), bx, by);
     const label = kit.text('', { x: bx + R.button.width / 2, y: by + R.button.height / 2, fontSize: 24, color: UI_COLOR.textOnAccent });
     const gem = kit.icon('dust-gem', bx + 28, by + R.button.height / 2, 28);
-    const playing = kit.text(t('ui.playing'), { x: bx + R.button.width / 2 + 12, y: by + R.button.height / 2, fontSize: 24, color: UI_COLOR.accent });
-    const bars = Array.from({ length: EQ_BARS }, (_, k) => kit.add(scene.add.rectangle(bx + 10 + k * 10, by + R.button.height / 2 + 14, 6, 10, 0x7ee8ff).setOrigin(0.5, 1)));
+    const playingLabel = t('ui.playing');
+    const labelWidth = measureText(playingLabel, 24);
+    const playing = kit.text(playingLabel, { x: bx, y: by + R.button.height / 2, fontSize: 24, color: UI_COLOR.accent, originX: 0 });
+    const bars = Array.from({ length: R.eq.bars }, (_, k) => kit.add(scene.add.rectangle(bx + k * R.eq.step, by + R.button.height / 2 + 14, R.eq.barWidth, 10, 0x7ee8ff).setOrigin(0.5, 1)));
     const rw = rewardedButton(kit, { x: bx - 8 - R.rewardedButton.width, y: by, width: R.rewardedButton.width, height: R.rewardedButton.height }, null);
     let current = false;
     let eqMs = 0;
     let spinMs = 0;
+    let marqueeMs = 0;
+    let marqueeOverflow = 0;
+    let marqueeWindow = 0;
+    let fittedWidth = Number.NaN;
 
     const refresh = (): void => {
       const v = trackRowView(this.view(track.id), this.loading(track.id));
       current = v.highlighted;
+      const geo = trackRowGeometry(v, labelWidth);
+      if (geo.textWidth !== fittedWidth) {
+        fittedWidth = geo.textWidth;
+        name.setContent(fitLines(track.name[lang], geo.textWidth, 2, R.nameSize, measureText).join('\n'), kit.contentView);
+        mood.setContent(ellipsize(track.mood[lang], geo.textWidth, R.moodSize, measureText), kit.contentView);
+      }
+      const pl = geo.playing;
+      if (pl) {
+        bars.forEach((b, k) => b.setX(eqBarCenter(pl.eqLeft, k)));
+        playing.moveTo(pl.labelLeft, by + R.button.height / 2, kit.contentView);
+        marqueeOverflow = Math.max(0, pl.labelWidth - pl.labelWindow);
+        marqueeWindow = pl.labelWindow;
+        if (marqueeOverflow === 0) playing.setWindow(null);
+      }
       bg.setVisible(!v.highlighted);
       bgOn.setVisible(v.highlighted);
       accent.setVisible(v.showSelect);
@@ -202,7 +224,11 @@ export class MusicList {
     const tick = (dt: number): void => {
       if (current) {
         eqMs += dt;
-        bars.forEach((b, k) => b.setSize(6, 8 + 20 * Math.abs(Math.sin((Math.PI * (eqMs + k * 230)) / EQ_PERIOD_MS))));
+        bars.forEach((b, k) => b.setSize(R.eq.barWidth, 8 + 20 * Math.abs(Math.sin((Math.PI * (eqMs + k * 230)) / EQ_PERIOD_MS))));
+        if (marqueeOverflow > 0) {
+          marqueeMs += dt;
+          playing.setWindow({ offset: marqueeOffset(marqueeOverflow, marqueeMs), width: marqueeWindow });
+        }
       }
       arc.clear();
       const loading = this.loading(track.id);

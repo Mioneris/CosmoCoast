@@ -131,7 +131,7 @@ export const SCREEN_LAYOUT = {
   goal: { x: 32, y: 96, fontSize: FONT_SIZE.S },
   close: { cx: 478, cy: 56, size: 64, iconPx: 44 },
   /** Вкладки атласа: три таблетки 156×56, зазор 12 (STYLE «Атлас»); красная точка вкладки — 12 px. */
-  tabs: { y: 116, width: 156, height: 56, lefts: [24, 192, 360] as readonly number[], dotSize: 12 },
+  tabs: { y: 116, width: 156, height: 56, lefts: [24, 192, 360] as readonly number[], dotSize: 12, fontSize: 26 },
   /** Область содержимого «Тем» без вкладок: сразу под шапкой. */
   contentTop: 116,
 } as const;
@@ -204,8 +204,15 @@ export const THEMES_LAYOUT = {
     nameSize: 24,
     moodSize: 22,
     button: { width: 116, height: 56, right: 20 },
-    nameWrap: 192,
     rewardedButton: { width: 56, height: 56 },
+    /** Зазор между левым краем самого левого элемента справа и текстом (STYLE, гейт Ф14), px. */
+    textGap: 12,
+    /** Зазор между кнопкой rewarded и ценой / «Выбрать», px. */
+    rewardedGap: 8,
+    /** Эквалайзер играющего трека: столбики, шаг центров, зазор до подписи «Играет» (STYLE). */
+    eq: { bars: 3, barWidth: 6, step: 10, labelGap: 8 },
+    /** Бегущая строка «Играет», если группа не влезает в слот кнопки: пауза на краях и скорость, px/с. */
+    marquee: { pauseMs: 1000, speedPxPerSec: 40 },
   },
 } as const;
 

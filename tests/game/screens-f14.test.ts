@@ -1,13 +1,14 @@
 // Ф14: красная точка вкладки «Музыка», состояния строк треков, очередь прогрева экранов, правило «спящий экран не открыт»,
-// подпись вкладки (M или S), геометрия вкладок и области «Тем».
+// подпись вкладки (26), геометрия вкладок и области «Тем».
 import { describe, expect, it } from 'vitest';
 import type { ShopItem } from '../../src/core/game-core';
 import { SCREEN_LAYOUT, THEMES_LAYOUT, ATLAS_LAYOUT, ZONE } from '../../src/game/layout';
 import { canOpenScreenNow, isScreenOpen, sceneState, type ScreenStates } from '../../src/game/model/screen-rules';
 import { itemView, musicDot, trackAction, trackRowView } from '../../src/game/model/shop-model';
-import { tabFontSize, tabLabelFits, TAB_PADDING } from '../../src/game/model/tab-fit';
+import { tabLabelFits, TAB_FONT_SIZE, TAB_PADDING } from '../../src/game/model/tab-fit';
 import { WarmupQueue } from '../../src/game/model/warmup-queue';
-import { FONT_SIZE } from '../../src/game/style';
+import en from '../../locales/en.json';
+import ru from '../../locales/ru.json';
 
 const item = (id: string, price: number, fields: Partial<ShopItem> = {}): ShopItem => ({ id, price, owned: false, current: false, adUnlock: true, ...fields });
 
@@ -150,28 +151,30 @@ describe('спящий экран не открыт', () => {
   });
 });
 
-describe('подпись вкладки: M, а если не влезает — S', () => {
-  // ширина линейна по размеру: 0,6 em на знак
+describe('подпись вкладки: один размер 26 на всех трёх', () => {
+  // ширина линейна по размеру; 0,6 em на знак — консервативнее живого Nunito 800
   const measure = (content: string, size: number): number => content.length * size * 0.6;
   const width = SCREEN_LAYOUT.tabs.width;
   const room = width - 2 * TAB_PADDING;
 
-  it('короткая подпись — M', () => {
-    expect(tabFontSize(measure, 'Музыка', width)).toBe(FONT_SIZE.M); // 6 × 18 = 108 ≤ 132
+  it('размер 26 и в данных раскладки, и в модели', () => {
+    expect(TAB_FONT_SIZE).toBe(26);
+    expect(SCREEN_LAYOUT.tabs.fontSize).toBe(26);
   });
 
-  it('длинная — S', () => {
-    expect(tabFontSize(measure, 'Карточки1', width)).toBe(FONT_SIZE.S); // 9 × 18 = 162 > 132, 9 × 12 = 108
+  it('RU и EN подписи вкладок влезают в 132 px при размере 26', () => {
+    for (const lang of [ru, en] as const) {
+      for (const key of ['ui.atlas.tab.cards', 'ui.atlas.tab.sectors', 'ui.atlas.tab.music'] as const) {
+        const label = lang[key];
+        expect(tabLabelFits(measure, label, width), `${key}: ${label}`).toBe(true);
+        expect(measure(label, TAB_FONT_SIZE)).toBeLessThanOrEqual(room);
+      }
+    }
   });
 
-  it('границы: ровно по ширине — M, на px больше — S', () => {
-    expect(tabFontSize(() => room, 'x', width)).toBe(FONT_SIZE.M);
-    expect(tabFontSize(() => room + 1, 'x', width)).toBe(FONT_SIZE.S);
-  });
-
-  it('влезает ли подпись при выбранном размере', () => {
-    expect(tabLabelFits(measure, 'Музыка', width)).toBe(true);
-    expect(tabLabelFits(() => 500, 'x', width)).toBe(false);
+  it('границы: ровно по ширине влезает, на px больше — нет', () => {
+    expect(tabLabelFits(() => room, 'x', width)).toBe(true);
+    expect(tabLabelFits(() => room + 1, 'x', width)).toBe(false);
   });
 });
 

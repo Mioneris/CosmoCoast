@@ -24,9 +24,13 @@ export interface CrispTextSpec {
 export class CrispText {
   readonly object: Phaser.GameObjects.Text;
   private spec: CrispTextSpec;
+  private view: ViewRect;
+  /** Окно показа (бегущая строка): виден кусок шириной width, начиная с offset от левого края текста, логические px. */
+  private win: { readonly offset: number; readonly width: number } | null = null;
 
   constructor(scene: Phaser.Scene, content: string, spec: CrispTextSpec, view: ViewRect) {
     this.spec = spec;
+    this.view = view;
     this.object = scene.add
       .text(0, 0, content, {
         fontFamily: FONT_FAMILY,
@@ -66,6 +70,13 @@ export class CrispText {
     this.layout(view);
   }
 
+  /** Окно показа: виден только кусок текста (кроп растра), без перерисовки; null — текст целиком. */
+  setWindow(win: { readonly offset: number; readonly width: number } | null): void {
+    if (this.win === win || (this.win && win && this.win.offset === win.offset && this.win.width === win.width)) return;
+    this.win = win;
+    this.place();
+  }
+
   /** Размер шрифта в логических px. */
   get fontSize(): number {
     return this.spec.fontSize;
@@ -86,9 +97,18 @@ export class CrispText {
     });
     object.setLineSpacing(Math.round((spec.lineSpacing ?? 0) * scale));
     object.setScale(1 / scale);
+    this.view = view;
+    this.place();
+  }
 
-    const left = spec.x - (spec.originX ?? 0.5) * object.displayWidth;
+  /** Привязка к целому пикселю и кроп окна показа. */
+  private place(): void {
+    const { spec, object, view, win } = this;
+    const { scale } = view;
+    const left = spec.x - (spec.originX ?? 0.5) * object.displayWidth - (win?.offset ?? 0);
     const top = spec.y - (spec.originY ?? 0.5) * object.displayHeight;
     object.setPosition(snapToPixel(left, view.x, scale), snapToPixel(top, view.y, scale));
+    if (win) object.setCrop(Math.round(win.offset * scale), 0, Math.round(win.width * scale), object.height);
+    else object.setCrop();
   }
 }
