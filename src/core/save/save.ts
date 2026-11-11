@@ -31,7 +31,13 @@ export function newProgress(data: GameData): Progress {
     music: normalizeMusic(undefined, data.tracks),
     flags: { ...NO_FLAGS },
     discoveryPending: false,
+    rareFind: null,
   };
+}
+
+/** Заряд «Редкой находки» может стоять за ещё не купленным сектором (награда на оверлее «Купить и лететь»). */
+function parseRareFind(raw: unknown, sectorCount: number): number | null {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 2 && raw <= sectorCount ? raw : null;
 }
 
 export function toSave(p: Progress, schemaVersion: number): SaveV1 {
@@ -50,6 +56,7 @@ export function toSave(p: Progress, schemaVersion: number): SaveV1 {
     music: { owned: [...p.music.owned], current: p.music.current },
     flags: { ...p.flags },
     ...(p.discoveryPending ? { discoveryPending: true } : {}),
+    ...(p.rareFind !== null ? { rareFind: p.rareFind } : {}),
   };
 }
 
@@ -107,6 +114,7 @@ export function parseSave(raw: unknown, data: GameData, catalog: Catalog): Progr
     music: normalizeMusic(isRecord(raw.music) ? raw.music : undefined, data.tracks),
     flags: parseFlags(raw.flags),
     discoveryPending: raw.discoveryPending === true,
+    rareFind: parseRareFind(raw.rareFind, config.release.sectors),
   };
 }
 

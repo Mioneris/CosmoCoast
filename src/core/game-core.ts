@@ -104,11 +104,6 @@ interface Hyperjump {
   remainingMs: number;
 }
 
-interface RareFindPending {
-  readonly sector: number;
-  remainingMs: number;
-}
-
 const reject = (command: string, reason: string): GameEvent[] => [{ type: 'CommandRejected', command, reason }];
 
 export class GameCore {
@@ -132,8 +127,8 @@ export class GameCore {
   private freshSectors = new Set<number>();
   /** В этом открытии атласа что-то куплено: закрытие без interstitial. */
   private boughtThisVisit = false;
-  private rareFindArmed: number | null = null;
-  private rareFindPending: RareFindPending | null = null;
+  /** Осталось ждать до принудительного спавна ★ награды «Редкая находка», мс (окно spawn.rareFindWindowSec). */
+  private rareFindWaitMs = 0;
   private jumpOverlayOpen = false;
   private jumpOverlaySeen = false;
   private atlasHintPending = false;
@@ -220,8 +215,11 @@ export class GameCore {
         if (!this.jumpOverlayOpen) return reject(command, 'noOverlay');
         const target = this.jumpBar().target;
         if (rareFindCandidates(this.catalog, target, this.isDiscovered).length === 0) return reject(command, 'noCandidates');
-        this.rareFindArmed = target;
-        return [{ type: 'RareFindArmed', sector: target }];
+        if (this.progress.rareFind === target) return reject(command, 'armed');
+        this.progress.rareFind = target;
+        this.rareFindWaitMs = this.rareFindWindowMs();
+        this.dirty = true;
+        return [{ type: 'RareFindArmed', sector: target }, { type: 'SaveRequested', reason: 'rareFind' }];
       }
       case 'theme': {
         const check = checkRewardTheme(reward.id, this.progress.themes, this.data.themes);
@@ -541,8 +539,8 @@ export class GameCore {
     this.hyperjump = null;
     this.freshSectors = new Set();
     this.boughtThisVisit = false;
-    this.rareFindArmed = null;
-    this.rareFindPending = null;
+    this.rareFindWaitMs = this.rareFindWindowMs();
+    this.dropExhaustedRareFind();
     this.jumpOverlayOpen = false;
     this.jumpOverlaySeen = this.progress.flags.firstJump;
     this.atlasHintPending = false;
@@ -613,13 +611,13 @@ export class GameCore {
   }
 
   private spawnContext(): SpawnContext {
-    const pending = this.rareFindPending;
     return {
       maxSector: this.maxSector(),
       vanish: this.vanish(),
       view: this.visible,
       isDiscovered: this.isDiscovered,
-      rareFind: pending ? rareFindCandidates(this.catalog, pending.sector, this.isDiscovered) : [],
+      // пока тело награды летит, второе не нужно; улетело — следующий спавн снова ★ награды
+      rareFind: this.rareFindWanted() ? rareFindCandidates(this.catalog, this.progress.sector, this.isDiscovered) : [],
       // пока тело награды летит, второе не нужно; улетело — следующий спавн снова «новый вид»
       discovery: this.progress.discoveryPending && !this.bodies.some((b) => b.spec.forced === 'discovery'),
     };
@@ -628,19 +626,43 @@ export class GameCore {
   private addBody(body: BodySpec, ev: GameEvent[]): void {
     this.bodies.push({ spec: body, ageMs: 0 });
     ev.push({ type: 'BodySpawned', body });
+    if (body.forced === 'rareFind') {
+      this.rareFindWaitMs = this.rareFindWindowMs();
+      ev.push({ type: 'RareFindNear', sector: this.progress.sector, bodyId: body.id });
+    }
+  }
+
+  private rareFindWindowMs(): number {
+    return this.data.config.spawn.rareFindWindowSec * 1000;
+  }
+
+  /** Заряд «Редкой находки» относится к сектору, в котором игрок сейчас (не в гиперпрыжке). */
+  private rareFindActive(): boolean {
+    return this.progress.rareFind !== null && this.progress.rareFind === this.progress.sector && !this.hyperjump;
+  }
+
+  /** Нужна ★ награды: ожидание идёт и тела награды на экране нет. */
+  private rareFindWanted(): boolean {
+    return this.rareFindActive() && !this.bodies.some((b) => b.spec.forced === 'rareFind');
+  }
+
+  /** В секторе заряда не осталось неоткрытых ★ (поймал обычным спавном): заряд снимается без тоста. */
+  private dropExhaustedRareFind(): void {
+    const target = this.progress.rareFind;
+    if (target === null || rareFindCandidates(this.catalog, target, this.isDiscovered).length > 0) return;
+    this.progress.rareFind = null;
+    this.dirty = true;
   }
 
   private tickSpawn(dtMs: number, ev: GameEvent[]): void {
-    const pending = this.rareFindPending;
     const ctx = this.spawnContext();
     let body = this.spawner.tick(dtMs, this.bodies.length, ctx);
-    if (pending && !body) {
-      pending.remainingMs -= dtMs;
+    if (!body && ctx.rareFind.length > 0) {
+      this.rareFindWaitMs -= dtMs;
       // Окно spawn.rareFindWindowSec — гарантия: если обычный спавн не успел, ★ приходит в конце окна.
-      if (pending.remainingMs <= 0) body = this.spawner.spawn(ctx);
+      if (this.rareFindWaitMs <= 0) body = this.spawner.spawn(ctx);
     }
     if (!body) return;
-    if (pending) this.rareFindPending = null;
     this.addBody(body, ev);
   }
 
@@ -687,6 +709,9 @@ export class GameCore {
     // награда «Новый вид» получена, когда её тело дало карточку (если вид успели открыть обычным телом,
     // флаг остаётся и следующий спавн снова «новый вид»: купленное не теряется)
     if (body.spec.forced === 'discovery' && isNewCard) p.discoveryPending = false;
+    // ★ награды «Редкая находка» лопнута — заряд снят; иначе снимаем, если ★ в секторе кончились
+    if (body.spec.forced === 'rareFind') p.rareFind = null;
+    else this.dropExhaustedRareFind();
 
     const charged = addCharge(p.charge, charge, config.discovery.chargeThreshold);
     if (charged.charge !== p.charge) {
@@ -737,7 +762,7 @@ export class GameCore {
     this.jumpOverlayOpen = true;
     this.jumpOverlaySeen = true;
     const rareFindOffered =
-      this.rareFindArmed !== target && rareFindCandidates(this.catalog, target, this.isDiscovered).length > 0;
+      this.progress.rareFind !== target && rareFindCandidates(this.catalog, target, this.isDiscovered).length > 0;
     const ready: GameEvent = { type: 'JumpReady', target, mode: plan.action === 'buyGo' ? 'buy' : 'fly', rareFindOffered };
     if (plan.action === 'buyGo') Object.assign(ready, { price: plan.price });
     else if (plan.need !== undefined) Object.assign(ready, { need: plan.need, needSector: plan.needSector });
@@ -770,10 +795,7 @@ export class GameCore {
       p.jumpProgress = 0;
       ev.push({ type: 'JumpProgressChanged', progress: 0, target: this.data.config.jump.progressTarget });
     }
-    if (this.rareFindArmed === jump.to) {
-      this.rareFindPending = { sector: jump.to, remainingMs: this.data.config.spawn.rareFindWindowSec * 1000 };
-      this.rareFindArmed = null;
-    }
+    if (p.rareFind === jump.to) this.rareFindWaitMs = this.rareFindWindowMs();
     this.spawner.restartTimer(this.maxSector());
     ev.push({ type: 'JumpCompleted', sector: jump.to, via: jump.via });
     ev.push({ type: 'SaveRequested', reason: 'jump' });

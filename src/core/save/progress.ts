@@ -28,6 +28,8 @@ export interface Progress {
   flags: SaveFlags;
   /** Награда «Новый вид» выдана, тело ещё не лопнуто (spec «Новый вид»). */
   discoveryPending: boolean;
+  /** Сектор с зарядом «Редкой находки» (награда получена, ★ ещё не лопнута) или null (spec «Сохранения»). */
+  rareFind: number | null;
 }
 
 export const NO_FLAGS: SaveFlags = { tapHint: false, atlasHint: false, jumpHint: false, atlasDone: false, firstJump: false };

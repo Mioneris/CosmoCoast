@@ -88,6 +88,17 @@ class PulseGroup {
   }
 }
 
+function toastItem(toast: Extract<HudEffect, { kind: 'toast' }>['toast']): { text: string; color: string } {
+  switch (toast.type) {
+    case 'newCard':
+      return { text: t('ui.toast.newCard', { name: t(`species.${toast.speciesId}`) }), color: UI_COLOR.text };
+    case 'atlasComplete':
+      return { text: t('ui.toast.atlasComplete'), color: UI_COLOR.success };
+    case 'rareNear':
+      return { text: t('ui.toast.rareNear'), color: UI_COLOR.text };
+  }
+}
+
 export class HudScene extends Phaser.Scene implements Coverable {
   private view!: ViewRect;
   private hud!: HudView;
@@ -178,7 +189,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
     }, this.deps.safeArea);
     const unsubscribe = session.subscribe((events) => this.onEvents(events));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
-    const offToast = session.onToast((key) => this.toasts.push({ text: t(key), color: UI_COLOR.text }));
+    const offToast = session.onToast((key, params) => this.toasts.push({ text: t(key, params), color: UI_COLOR.text }));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offToast);
     this.input.on(Phaser.Input.Events.POINTER_UP, (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length === 0) this.press.cancel();
@@ -468,11 +479,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private applyEffect(effect: HudEffect): void {
     switch (effect.kind) {
       case 'toast':
-        this.toasts.push(
-          effect.toast.type === 'newCard'
-            ? { text: t('ui.toast.newCard', { name: t(`species.${effect.toast.speciesId}`) }), color: UI_COLOR.text }
-            : { text: t('ui.toast.atlasComplete'), color: UI_COLOR.success },
-        );
+        this.toasts.push(toastItem(effect.toast));
         break;
       case 'pulse':
         for (const target of effect.targets) this.pulses[target].start(this.nowMs);

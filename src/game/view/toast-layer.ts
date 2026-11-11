@@ -15,6 +15,8 @@ export interface ToastItem {
   readonly color: string;
 }
 
+const LOG_LIMIT = 16;
+
 export class ToastLayer {
   private readonly queue = new ToastQueue<ToastItem>(TOAST);
   private readonly bg: Baked;
@@ -47,7 +49,12 @@ export class ToastLayer {
     return this.shown === null ? null : this.shownId;
   }
 
+  /** Тексты принятых тостов (последние LOG_LIMIT): для e2e, на показ не влияет. */
+  readonly log: string[] = [];
+
   push(item: ToastItem): void {
+    this.log.push(item.text);
+    if (this.log.length > LOG_LIMIT) this.log.shift();
     this.queue.push(item);
   }
 

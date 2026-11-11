@@ -209,6 +209,10 @@ export interface Config {
     readonly musicLoopFadeMs: number;
     readonly musicPreviewMs: number;
     readonly musicGain: number;
+    /** Обработка музыки (STYLE «Обработка на выходе»): high-pass (Q 0,707) и low-shelf. */
+    readonly musicFilter: { readonly highpassHz: number; readonly lowShelfHz: number; readonly lowShelfGainDb: number };
+    /** Мягкий лимитер на общем выходе (DynamicsCompressor). */
+    readonly limiter: { readonly thresholdDb: number; readonly kneeDb: number; readonly ratio: number; readonly attackMs: number; readonly releaseMs: number };
     readonly sfxGain: number;
   };
   readonly music: { readonly priceLadder: readonly number[]; readonly adUnlockMaxPrice: number };

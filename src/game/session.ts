@@ -11,8 +11,9 @@ import { InputGuard } from './model/input-guard';
 
 export type EventsListener = (events: readonly GameEvent[]) => void;
 /** Ключ тоста (ui.toast.*) без параметров: его показывает верхний открытый слой тостов — HUD или экран поверх игры. */
-export type ToastKey = 'ui.toast.adFailed';
-export type ToastListener = (key: ToastKey) => void;
+export type ToastKey = 'ui.toast.adFailed' | 'ui.toast.rareArmed';
+export type ToastParams = Readonly<Record<string, string>>;
+export type ToastListener = (key: ToastKey, params?: ToastParams) => void;
 
 export class GameSession {
   readonly guard: InputGuard;
@@ -61,8 +62,8 @@ export class GameSession {
     };
   }
 
-  toast(key: ToastKey): void {
-    this.toastListeners.at(-1)?.(key);
+  toast(key: ToastKey, params?: ToastParams): void {
+    this.toastListeners.at(-1)?.(key, params);
   }
 
   /** Звук тапа по кнопке: слушатель — звуковой режиссёр (audio-map). */

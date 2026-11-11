@@ -9,7 +9,7 @@ import type { BodySpec } from './spawn/body-spec';
 export type JumpVia = 'bar' | 'purchase' | 'travel';
 export type UnlockVia = 'dust' | 'rewarded';
 export type RewardKind = 'discovery' | 'doubleDust' | 'rareFind' | 'theme' | 'track';
-export type SaveReason = 'card' | 'purchase' | 'theme' | 'track' | 'atlasClose' | 'themesClose' | 'jump' | 'discovery';
+export type SaveReason = 'card' | 'purchase' | 'theme' | 'track' | 'atlasClose' | 'themesClose' | 'jump' | 'discovery' | 'rareFind';
 
 export type GameEvent =
   | { readonly type: 'BodySpawned'; readonly body: BodySpec }
@@ -52,7 +52,10 @@ export type GameEvent =
   | { readonly type: 'JumpStarted'; readonly from: number; readonly to: number; readonly via: JumpVia; readonly clearedIds: readonly number[] }
   | { readonly type: 'JumpCompleted'; readonly sector: number; readonly via: JumpVia }
   | { readonly type: 'SectorBought'; readonly sector: number; readonly price: number }
+  /** Награда «Редкая находка» выдана: заряд на сектор (тост ui.toast.rareArmed). */
   | { readonly type: 'RareFindArmed'; readonly sector: number }
+  /** Спавн ★ награды «Редкая находка» (тост ui.toast.rareNear): один на каждый спавн. */
+  | { readonly type: 'RareFindNear'; readonly sector: number; readonly bodyId: number }
   | { readonly type: 'ThemeUnlocked'; readonly id: string; readonly via: UnlockVia }
   | { readonly type: 'ThemeChanged'; readonly id: string }
   | { readonly type: 'TrackUnlocked'; readonly id: string; readonly via: UnlockVia }

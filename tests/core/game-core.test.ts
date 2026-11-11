@@ -263,7 +263,7 @@ describe('полоска ведёт вперёд (Ф12)', () => {
   it('«Редкая находка» в режиме buy — по ★ купленного сектора и срабатывает после прыжка', () => {
     const core = makeCore(full({ dust: price3 }), 7);
     expect(must(ofType(core.openJumpOverlay(), 'JumpReady')[0]).rareFindOffered).toBe(true);
-    expect(core.grantRewarded({ kind: 'rareFind' })).toEqual([{ type: 'RareFindArmed', sector: 3 }]);
+    expect(core.grantRewarded({ kind: 'rareFind' })).toEqual([{ type: 'RareFindArmed', sector: 3 }, { type: 'SaveRequested', reason: 'rareFind' }]);
     core.startJump();
     tickUntil(core, (e) => has(e, 'JumpCompleted'));
     const ev = tickUntil(core, (e) => has(e, 'BodySpawned'));
@@ -358,7 +358,7 @@ describe('«Редкая находка»', () => {
   it('награда в оверлее → первое тело в целевом секторе — неоткрытая ★ из его списка в пределах окна', () => {
     const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, sectors: [1, 2], sector: 1, jumpProgress: target }), 7);
     expect(ofType(core.openJumpOverlay(), 'JumpReady')[0]?.rareFindOffered).toBe(true);
-    expect(core.grantRewarded({ kind: 'rareFind' })).toEqual([{ type: 'RareFindArmed', sector: 2 }]);
+    expect(core.grantRewarded({ kind: 'rareFind' })).toEqual([{ type: 'RareFindArmed', sector: 2 }, { type: 'SaveRequested', reason: 'rareFind' }]);
     expect(ofType(core.openJumpOverlay(), 'JumpReady')[0]?.rareFindOffered).toBe(false);
     core.startJump();
     tickUntil(core, (e) => has(e, 'JumpCompleted'));

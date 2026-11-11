@@ -36,6 +36,11 @@ describe('hudView', () => {
 });
 
 describe('hudReaction', () => {
+  it('RareFindNear → тост rareNear (по одному на событие)', () => {
+    const ev = [{ type: 'RareFindNear', sector: 2, bodyId: 5 }] as const;
+    expect(hudReaction(ev).effects).toEqual([{ kind: 'toast', toast: { type: 'rareNear' } }]);
+  });
+
   it('первое лопание: тост «Открытие», палец гаснет, пульс «Атласа», HUD перечитывается', () => {
     const core = makeCore();
     const spawn = core.tick(16);

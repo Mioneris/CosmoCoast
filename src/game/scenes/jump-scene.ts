@@ -119,7 +119,7 @@ export class JumpScene extends Phaser.Scene {
     });
     const unsubscribe = session.subscribe((events) => this.onEvents(events));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, session.onToast((key) => this.toasts.push({ text: t(key), color: UI_COLOR.text })));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, session.onToast((key, params) => this.toasts.push({ text: t(key, params), color: UI_COLOR.text })));
     this.applyAppear();
   }
 
@@ -298,6 +298,11 @@ export class JumpScene extends Phaser.Scene {
   }
 
   private onEvents(events: readonly GameEvent[]): void {
-    if (events.some((e) => e.type === 'RareFindArmed')) this.setRareVisible(false);
+    for (const e of events) {
+      if (e.type !== 'RareFindArmed') continue;
+      this.setRareVisible(false);
+      // тост поверх затемнения: куда лететь за находкой (spec «Награда заметна и гарантирована», п. 1)
+      this.deps.session.toast('ui.toast.rareArmed', { sector: t(`sector.${e.sector}`) });
+    }
   }
 }

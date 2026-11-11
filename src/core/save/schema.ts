@@ -16,4 +16,6 @@ export interface SaveV1 {
   readonly flags: SaveFlags;
   /** Необязательное (с 10.11): награда «Новый вид» выдана, тело не лопнуто; нет поля — false. */
   readonly discoveryPending?: boolean;
+  /** Необязательное (с Ф18): номер сектора с зарядом «Редкой находки»; нет поля — заряда нет. */
+  readonly rareFind?: number;
 }

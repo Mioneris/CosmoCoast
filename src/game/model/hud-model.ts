@@ -42,7 +42,7 @@ export function hudView(status: CoreStatus, chargeThreshold: number, rewardedAva
 export type PulseTarget = 'jumpBar' | 'sectorChip' | 'atlas';
 
 export type HudEffect =
-  | { readonly kind: 'toast'; readonly toast: { readonly type: 'newCard'; readonly speciesId: string } | { readonly type: 'atlasComplete' } }
+  | { readonly kind: 'toast'; readonly toast: { readonly type: 'newCard'; readonly speciesId: string } | { readonly type: 'atlasComplete' } | { readonly type: 'rareNear' } }
   /** Пульс: полоска и чип — onboarding.hints.pulseCount раз; «Атлас» — до первого открытия атласа (STYLE «UI»). */
   | { readonly kind: 'pulse'; readonly targets: readonly PulseTarget[] }
   | { readonly kind: 'pulseStop'; readonly targets: readonly PulseTarget[] }
@@ -82,6 +82,9 @@ export function hudReaction(events: readonly GameEvent[]): HudReaction {
     switch (e.type) {
       case 'CardUnlocked':
         effects.push({ kind: 'toast', toast: { type: 'newCard', speciesId: e.speciesId } });
+        break;
+      case 'RareFindNear':
+        effects.push({ kind: 'toast', toast: { type: 'rareNear' } });
         break;
       case 'AtlasComplete':
         effects.push({ kind: 'toast', toast: { type: 'atlasComplete' } });

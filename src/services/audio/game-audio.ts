@@ -5,6 +5,7 @@
 import type Phaser from 'phaser';
 import type { Config, MusicTrack } from '../../data/types';
 import { NOTE_SLOTS, SOUND_SLOTS, type AudioPort, type PlayOptions, type PreviewStatus, type SilenceReason, type SoundSlot } from '../ports';
+import { buildAudioGraph, describeGraph, type AudioGraph, type AudioGraphDebug } from './audio-graph';
 import { MusicMixer } from './music-mixer';
 import { MusicPlayer } from './music-player';
 import { pickSfxFormat, slotVolume, type SfxFormat } from './sfx-format';
@@ -41,6 +42,8 @@ export interface AudioDebug {
   readonly played: number;
   /** Последняя сыгранная нота тапа (для e2e: лопание даёт ноту; позже может сыграть ui-new-card). */
   readonly lastNote: string | null;
+  /** Параметры узлов обработки (null — Web Audio не подключён). */
+  readonly graph: AudioGraphDebug | null;
   readonly elements: number;
   readonly current: string | null;
   readonly preview: PreviewStatus;
@@ -56,6 +59,7 @@ export class GameAudio implements AudioPort {
   private manager: SoundManager | null = null;
   private player: MusicPlayer | null = null;
   private musicMaster: GainNode | null = null;
+  private graph: AudioGraph | null = null;
   private format: SfxFormat | null = null;
   private readonly loaded = new Set<SoundSlot>();
   private played = 0;
@@ -82,12 +86,14 @@ export class GameAudio implements AudioPort {
     // фокусом и видимостью управляет VolumeController (причина hidden), а не автопауза Phaser
     manager.pauseOnBlur = false;
     const context = manager.context;
-    const master = context.createGain();
-    master.gain.value = this.volume.silent ? 0 : 1;
-    const bus = context.createGain();
-    bus.gain.value = this.deps.config.musicGain;
-    bus.connect(master).connect(context.destination);
-    this.musicMaster = master;
+    const graph = buildAudioGraph(context, this.deps.config);
+    graph.musicMaster.gain.value = this.volume.silent ? 0 : 1;
+    // эффекты Phaser шли мимо общего узла (masterVolumeNode → destination): ведём их через лимитер
+    manager.masterVolumeNode.disconnect();
+    manager.masterVolumeNode.connect(graph.output);
+    this.graph = graph;
+    this.musicMaster = graph.musicMaster;
+    const bus = graph.musicInput;
     this.player = new MusicPlayer({ context, output: bus, mixer: this.mixer, urlOf: (id) => this.deps.musicUrls.get(id)?.mp3, loopFadeSec: this.deps.config.musicLoopFadeMs / 1000 });
     manager.mute = this.volume.silent;
     this.format = pickSfxFormat(canPlayType);
@@ -184,6 +190,7 @@ export class GameAudio implements AudioPort {
       voices: this.voices.size,
       played: this.played,
       lastNote: this.lastNote,
+      graph: this.graph ? describeGraph(this.graph) : null,
       elements: this.player?.elementCount ?? 0,
       current: this.mixer.currentTrack,
       preview: this.previewStatus(),
