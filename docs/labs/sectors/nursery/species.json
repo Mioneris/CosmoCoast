@@ -1,0 +1,327 @@
+[
+ {
+  "id": "comet-petal",
+  "name": "Лепестковая комета",
+  "kind": "comet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFB3D1",
+    "light": "#FFF0F6",
+    "dark": "#FF5799",
+    "glow": "#FFF0F6"
+   },
+   {
+    "base": "#FFB3F1",
+    "light": "#FFF0FC",
+    "dark": "#FF57E0",
+    "glow": "#FFF0FC"
+   }
+  ],
+  "hx": 66,
+  "hy": 66,
+  "hit_r": 16,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "star-cocoon",
+  "name": "Звёздный кокон",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFC857",
+    "light": "#FFDC94",
+    "dark": "#FAA800",
+    "glow": "#FFDC94"
+   },
+   {
+    "base": "#F0FF57",
+    "light": "#F5FF94",
+    "dark": "#E4FA00",
+    "glow": "#F5FF94"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 27,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "star-cluster",
+  "name": "Молодое скопление",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#BFE8FF",
+    "light": "#F0FAFF",
+    "dark": "#63C7FF",
+    "glow": "#F0FAFF"
+   },
+   {
+    "base": "#BFCDFF",
+    "light": "#F0F3FF",
+    "dark": "#6385FF",
+    "glow": "#F0F3FF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "star-flare",
+  "name": "Вспышка",
+  "kind": "star",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FFB36B",
+    "light": "#FFD2A8",
+    "dark": "#FF840F",
+    "glow": "#FFD2A8"
+   },
+   {
+    "base": "#FF756B",
+    "light": "#FFAEA8",
+    "dark": "#FF1F0F",
+    "glow": "#FFAEA8"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 25,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "planet-proto",
+  "name": "Протопланета",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FF9F5C",
+    "light": "#FFC399",
+    "dark": "#FF6900",
+    "glow": "#FFC399"
+   },
+   {
+    "base": "#FF5C5D",
+    "light": "#FF999A",
+    "dark": "#FF0002",
+    "glow": "#FF999A"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 26,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "planet-cloud",
+  "name": "Облачный мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#F3E3FF",
+    "light": "#F8F0FF",
+    "dark": "#CC87FF",
+    "glow": "#F8F0FF"
+   },
+   {
+    "base": "#FFE3FF",
+    "light": "#FFF0FF",
+    "dark": "#FF87FF",
+    "glow": "#FFF0FF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "planet-amber",
+  "name": "Янтарный мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#E8A93C",
+    "light": "#EEC173",
+    "dark": "#B37915",
+    "glow": "#EEC173"
+   },
+   {
+    "base": "#E8613C",
+    "light": "#EE8D73",
+    "dark": "#B33715",
+    "glow": "#EE8D73"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 26,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "planet-aurora",
+  "name": "Мир сияний",
+  "kind": "planet",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#5CFFC0",
+    "light": "#99FFD8",
+    "dark": "#00FF9D",
+    "glow": "#99FFD8"
+   },
+   {
+    "base": "#5CFAFF",
+    "light": "#99FCFF",
+    "dark": "#00F7FF",
+    "glow": "#99FCFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 27,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "ast-dust",
+  "name": "Пылевой ком",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#C8B6A0",
+    "light": "#DED4C7",
+    "dark": "#A68966",
+    "glow": "#DED4C7"
+   },
+   {
+    "base": "#C8C7A0",
+    "light": "#DEDEC7",
+    "dark": "#A6A566",
+    "glow": "#DEDEC7"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 23,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-greenhouse",
+  "name": "Оранжерея",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#A8E6A1",
+    "light": "#D5F3D1",
+    "dark": "#65D358",
+    "glow": "#D5F3D1"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 27,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "anom-jelly",
+  "name": "Космическая медуза",
+  "kind": "anomaly",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#8FE8FF",
+    "light": "#CCF5FF",
+    "dark": "#33D5FF",
+    "glow": "#CCF5FF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 27,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "anom-pillar",
+  "name": "Газовый столп",
+  "kind": "anomaly",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FFB48A",
+    "light": "#FFDBC7",
+    "dark": "#FF792E",
+    "glow": "#FFDBC7"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": null
+ }
+]
