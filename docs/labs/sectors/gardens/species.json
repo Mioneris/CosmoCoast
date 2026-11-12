@@ -1,0 +1,271 @@
+[
+ {
+  "id": "planet-moss",
+  "name": "Мшистый мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#8FD16B",
+    "light": "#B2E09A",
+    "dark": "#5FAB35",
+    "glow": "#B2E09A"
+   },
+   {
+    "base": "#6BD172",
+    "light": "#9AE09E",
+    "dark": "#35AB3D",
+    "glow": "#9AE09E"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "planet-firefly",
+  "name": "Мир светлячков",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFE08A",
+    "light": "#FFF0C7",
+    "dark": "#FFC82E",
+    "glow": "#FFF0C7"
+   },
+   {
+    "base": "#EDFF8A",
+    "light": "#F6FFC7",
+    "dark": "#DFFF2E",
+    "glow": "#F6FFC7"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 27,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "planet-isle",
+  "name": "Летучий остров",
+  "kind": "planet",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#7CC46A",
+    "light": "#A3D596",
+    "dark": "#4E973C",
+    "glow": "#A3D596"
+   },
+   {
+    "base": "#A2C46A",
+    "light": "#BDD596",
+    "dark": "#74973C",
+    "glow": "#BDD596"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 32,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "star-lantern",
+  "name": "Звезда-фонарик",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFB46B",
+    "light": "#FFD3A8",
+    "dark": "#FF850F",
+    "glow": "#FFD3A8"
+   },
+   {
+    "base": "#FF766B",
+    "light": "#FFAFA8",
+    "dark": "#FF210F",
+    "glow": "#FFAFA8"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 27,
+  "sizes": [
+   "S",
+   "M"
+  ],
+  "sector": null
+ },
+ {
+  "id": "comet-seed",
+  "name": "Комета-семечко",
+  "kind": "comet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#F4EEDC",
+    "light": "#FFFFFF",
+    "dark": "#DECC96",
+    "glow": "#FFFFFF"
+   },
+   {
+    "base": "#F4E4DC",
+    "light": "#FFFFFF",
+    "dark": "#DEAE96",
+    "glow": "#FFFFFF"
+   }
+  ],
+  "hx": 68,
+  "hy": 68,
+  "hit_r": 17,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "ast-spore",
+  "name": "Спора",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#8FDCCB",
+    "light": "#BEEBE1",
+    "dark": "#49C6AB",
+    "glow": "#BEEBE1"
+   },
+   {
+    "base": "#8FCDDC",
+    "light": "#BEE2EB",
+    "dark": "#49AEC6",
+    "glow": "#BEE2EB"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 27,
+  "sizes": [
+   "S",
+   "M"
+  ],
+  "sector": null
+ },
+ {
+  "id": "ast-coral",
+  "name": "Коралловый астероид",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FF8F7A",
+    "light": "#FFC3B7",
+    "dark": "#FF421E",
+    "glow": "#FFC3B7"
+   },
+   {
+    "base": "#FF7A9C",
+    "light": "#FFB7CA",
+    "dark": "#FF1E58",
+    "glow": "#FFB7CA"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 31,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-overgrown",
+  "name": "Заросший зонд",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#9FB0C8",
+    "light": "#C6D0DE",
+    "dark": "#6580A7",
+    "glow": "#C6D0DE"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 32,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "anom-bloom",
+  "name": "Космический цветок",
+  "kind": "anomaly",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FF9BD0",
+    "light": "#FFD8ED",
+    "dark": "#FF3FA5",
+    "glow": "#FFD8ED"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 34,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "anom-whale",
+  "name": "Звёздный кит",
+  "kind": "anomaly",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#6E8FE0",
+    "light": "#A0B6EB",
+    "dark": "#2B58C8",
+    "glow": "#A0B6EB"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 34,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": null
+ }
+]
