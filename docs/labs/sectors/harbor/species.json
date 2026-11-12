@@ -1,0 +1,256 @@
+[
+ {
+  "id": "planet-twin",
+  "name": "Мир двух материков",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#5AAFD6",
+    "light": "#8BC7E2",
+    "dark": "#2A82AA",
+    "glow": "#8BC7E2"
+   },
+   {
+    "base": "#5A7BD6",
+    "light": "#8BA2E2",
+    "dark": "#2A4CAA",
+    "glow": "#8BA2E2"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "planet-dusk",
+  "name": "Сумеречный мир",
+  "kind": "planet",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#F0C987",
+    "light": "#F7E1BD",
+    "dark": "#E6A435",
+    "glow": "#F7E1BD"
+   },
+   {
+    "base": "#F09D87",
+    "light": "#F7C9BD",
+    "dark": "#E65A35",
+    "glow": "#F7C9BD"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "planet-rogue",
+  "name": "Бродячая планета",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFB45C",
+    "light": "#FFD099",
+    "dark": "#FF8A00",
+    "glow": "#FFD099"
+   },
+   {
+    "base": "#FFF05C",
+    "light": "#FFF699",
+    "dark": "#FFE800",
+    "glow": "#FFF699"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "ast-moored",
+  "name": "Причальный астероид",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#A89A8A",
+    "light": "#C2B8AD",
+    "dark": "#7B6C5B",
+    "glow": "#C2B8AD"
+   },
+   {
+    "base": "#A8A68A",
+    "light": "#C2C1AD",
+    "dark": "#7B795B",
+    "glow": "#C2C1AD"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 27,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-container",
+  "name": "Грузовой контейнер",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#E07A4F",
+    "light": "#E9A183",
+    "dark": "#B44C20",
+    "glow": "#E9A183"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-module",
+  "name": "Жилой модуль",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#C9D2E0",
+    "light": "#F0F2F6",
+    "dark": "#8FA1BF",
+    "glow": "#F0F2F6"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-panel",
+  "name": "Солнечная панель",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#6C9BEE",
+    "light": "#A3C0F4",
+    "dark": "#1A63E4",
+    "glow": "#A3C0F4"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 32,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-buoy",
+  "name": "Навигационный буй",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FF7A6B",
+    "light": "#FFB1A8",
+    "dark": "#FF280F",
+    "glow": "#FFB1A8"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-dock",
+  "name": "Стыковочное кольцо",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#A9B4C8",
+    "light": "#CED5E0",
+    "dark": "#7183A4",
+    "glow": "#CED5E0"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 32,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-station",
+  "name": "Орбитальная станция",
+  "kind": "junk",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#E6E9FF",
+    "light": "#FFFFFF",
+    "dark": "#8A98FF",
+    "glow": "#FFFFFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 34,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ }
+]
