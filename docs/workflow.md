@@ -22,6 +22,7 @@
 | `docs/STYLE.md` | штаб (и «Стиль» по запросу) |
 | `docs/labs/style-map/**` | «Стиль» (эскизы карты галактики, запрос `to-style-2.md`) |
 | `docs/labs/style-jumpbar/**` | «Стиль» (эскизы полной полоски, запрос `to-style-3.md`) |
+| `docs/labs/sectors/**` | «Стиль» (черновики новых секторов и видов, запросы `to-style-4.md` … `to-style-8.md`, `docs/content-v2.md`; в `assets/` переносит штаб) |
 | `CLAUDE.md` | штаб; раздел «Команды» ведёт Claude Code |
 | `config.json`, `themes.json` | штаб (числа из spec); Claude Code только читает |
 | `music.json` | штаб (структура); «Звук» дописывает новые треки в конец (цены берутся из лестницы в `config.json`, существующие записи не править) |
