@@ -1,0 +1,262 @@
+[
+ {
+  "id": "planet-gear",
+  "name": "Механический мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#C9A25B",
+    "light": "#D8BC89",
+    "dark": "#977332",
+    "glow": "#D8BC89"
+   },
+   {
+    "base": "#C9745B",
+    "light": "#D89B89",
+    "dark": "#974932",
+    "glow": "#D89B89"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 29,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "planet-ruin",
+  "name": "Мир-руины",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#B8A68A",
+    "light": "#CFC3B0",
+    "dark": "#8F7957",
+    "glow": "#CFC3B0"
+   },
+   {
+    "base": "#B8938A",
+    "light": "#CFB6B0",
+    "dark": "#8F6257",
+    "glow": "#CFB6B0"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "planet-cutaway",
+  "name": "Мир в разрезе",
+  "kind": "planet",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#E0A872",
+    "light": "#EBC7A4",
+    "dark": "#CA7A2C",
+    "glow": "#EBC7A4"
+   },
+   {
+    "base": "#E0D672",
+    "light": "#EBE5A4",
+    "dark": "#CABC2C",
+    "glow": "#EBE5A4"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 27,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "ast-carved",
+  "name": "Резной астероид",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#BFA77A",
+    "light": "#D3C2A3",
+    "dark": "#957A48",
+    "glow": "#D3C2A3"
+   },
+   {
+    "base": "#BF8A7A",
+    "light": "#D3AEA3",
+    "dark": "#955A48",
+    "glow": "#D3AEA3"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 26,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "ast-hollow",
+  "name": "Астероид-город",
+  "kind": "asteroid",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#8A7CC8",
+    "light": "#B0A7DA",
+    "dark": "#5645A4",
+    "glow": "#B0A7DA"
+   },
+   {
+    "base": "#7C8EC8",
+    "light": "#A7B3DA",
+    "dark": "#455BA4",
+    "glow": "#A7B3DA"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-relic",
+  "name": "Реликвия",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#D9B98A",
+    "light": "#E8D5B8",
+    "dark": "#C29045",
+    "glow": "#E8D5B8"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 29,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-beacon",
+  "name": "Древний маяк",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#9FB0C8",
+    "light": "#C6D0DE",
+    "dark": "#6580A7",
+    "glow": "#C6D0DE"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "junk-arch",
+  "name": "Обломок арки",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#BFA77A",
+    "light": "#D3C2A3",
+    "dark": "#957A48",
+    "glow": "#D3C2A3"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 31,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "anom-dyson",
+  "name": "Сфера Дайсона",
+  "kind": "anomaly",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FFE29A",
+    "light": "#FFF4D7",
+    "dark": "#FFC83E",
+    "glow": "#FFF4D7"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 31,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ },
+ {
+  "id": "anom-lens",
+  "name": "Космическая линза",
+  "kind": "anomaly",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#9BD3FF",
+    "light": "#D8EEFF",
+    "dark": "#3FABFF",
+    "glow": "#D8EEFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": null
+ }
+]
