@@ -78,7 +78,7 @@ async function runTrack(trackId, index) {
   const pg = await browser.newPage({ viewport: { width: W, height: H } });
   pg.on('pageerror', (e) => errors.push(e.message));
   pg.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await pg.goto(`http://localhost:${PORT}/?lang=ru&ads=ok&seed=${20 + index}&sector=5&dust=99999`);
+  await pg.goto(`http://localhost:${PORT}/?lang=ru&ads=ok&seed=${20 + index}&sector=1&dust=99999`);
   await pg.waitForFunction(() => window.__cosmoGame?.scene.isActive('hud'));
   await pg.waitForTimeout(600);
   await pg.evaluate((id) => window.__cosmoGame.scene.getScene('game').deps.session.run((c) => [...c.buyTrack(id), ...c.selectTrack(id)]), trackId);
@@ -107,8 +107,8 @@ async function runTrack(trackId, index) {
     if (tier === 'rare') check(sparks.length === 1, `${trackId}: ★ — блеск pop-rare-spark`, slots(fresh).join(' '));
   }
 
-  // пул видов сектора мал: открываем ещё несколько, чтобы повторы открытого вида выпадали чаще
-  for (let i = 0; i < 6; i++) await popOne(pg, true, 20000);
+  // пул видов сектора 1 мал (≈10): открываем ещё несколько, чтобы повторы открытого вида выпадали чаще
+  for (let i = 0; i < 3; i++) await popOne(pg, true, 15000);
   const repeat = await popOne(pg, false, 90000);
   check(repeat !== null, `${trackId}: нашлось тело открытого вида`);
   if (repeat) {
