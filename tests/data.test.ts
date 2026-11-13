@@ -233,9 +233,9 @@ describe('config.json: онбординг, цели, реклама, ввод, �
     for (const kind of ['comet', 'star', 'planet', 'asteroid', 'meteor', 'junk', 'anomaly']) expect(repoFile('assets', 'audio', 'sfx', `pop-${kind}.ogg`), kind).toBe(false);
   });
 
-  it('audio.newCard: задержки > 0, нет слота ui-new-card, громкость мотива ≤ 0 дБ и не тише ноты тапа более чем на 1 дБ', () => {
+  it('audio.newCard: delayMs ≥ 0 (с Ф24 мотив без ноты тапа), noteGapMs > 0, нет слота ui-new-card, громкость мотива ≤ 0 дБ и не тише ноты тапа более чем на 1 дБ', () => {
     const { newCard, melody, slotGainDb } = config.audio;
-    expect(newCard.delayMs).toBeGreaterThan(0);
+    expect(newCard.delayMs).toBeGreaterThanOrEqual(0);
     expect(newCard.noteGapMs).toBeGreaterThan(0);
     expect(newCard.gainDb).toBeLessThanOrEqual(0);
     expect(newCard.gainDb).toBeGreaterThanOrEqual(melody.gainDb - 1);
