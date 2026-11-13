@@ -18,12 +18,36 @@ export interface SoundCue {
 /** Предел сдвига высоты записи (spec «Звук», допущение 09.11). */
 export const MAX_SHIFT_SEMITONES = 2;
 
-/** Слои одного лопания по нотам модели мелодии (midi): ★ — нота и искра; ★★ — арпеджио и искра; tune — строй трека, полутоны. */
-export function popCues(tier: Tier, midis: readonly number[], tune: number, audio: Config['audio']): SoundCue[] {
-  const notes: SoundCue[] = midis.map((midi, i) => ({ slot: noteSlot(midi), semitones: tune, delayMs: tier === 'legend' ? i * audio.legendArp.gapMs : 0, source: tier === 'legend' ? 'arp' : 'tap' }));
-  if (tier === 'rare') return [...notes, { slot: 'pop-rare-spark', semitones: tune, delayMs: audio.sparkDelayMs.rare, source: 'spark' }];
-  if (tier === 'legend') return [...notes, { slot: 'pop-legend-spark', semitones: tune, delayMs: audio.sparkDelayMs.legend, source: 'spark' }];
-  return notes;
+/** Верхняя граница набора pop-note-* (C6): выше акцент уходит октавой вниз. */
+const MAX_NOTE_MIDI = 84;
+
+/** Нота-акцент редких тел: октавой выше данной (midi + 12); не помещается в набор (> C6) — октавой ниже. */
+export function accentMidi(midi: number): number {
+  return midi + 12 > MAX_NOTE_MIDI ? midi - 12 : midi + 12;
+}
+
+/**
+ * Слои одного лопания по нотам модели мелодии (midi), tune — строй трека, полутоны.
+ * Новая карточка (Ф24): нота тапа не играет, акцент ★ тоже (звучит один мотив); ★★ — арпеджио и акцент остаются.
+ * ★ открытого вида — нота и акцент через sparkDelayMs.rare; ★★ — арпеджио и акцент после последней ноты арпеджио.
+ */
+export function popCues(tier: Tier, midis: readonly number[], tune: number, audio: Config['audio'], isNewCard = false): SoundCue[] {
+  if (tier !== 'legend') {
+    if (isNewCard) return [];
+    const [midi] = midis;
+    if (midi === undefined) return [];
+    const tap: SoundCue = { slot: noteSlot(midi), semitones: tune, delayMs: 0, source: 'tap' };
+    if (tier !== 'rare') return [tap];
+    return [tap, accentCue(midi, tune, audio.sparkDelayMs.rare, audio)];
+  }
+  const arp: SoundCue[] = midis.map((midi, i) => ({ slot: noteSlot(midi), semitones: tune, delayMs: i * audio.legendArp.gapMs, source: 'arp' }));
+  const last = midis[midis.length - 1];
+  if (last === undefined) return arp;
+  return [...arp, accentCue(last, tune, (midis.length - 1) * audio.legendArp.gapMs + audio.sparkDelayMs.legend, audio)];
+}
+
+function accentCue(midi: number, tune: number, delayMs: number, audio: Config['audio']): SoundCue {
+  return { slot: noteSlot(accentMidi(midi)), semitones: tune, delayMs, gainDb: audio.accent.gainDb, source: 'spark' };
 }
 
 /** Мотив открытия: две ноты подряд (V, затем тоника выше), общий строй трека и своя громкость; два голоса, ToneGate не применяется. */

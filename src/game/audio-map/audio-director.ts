@@ -57,7 +57,7 @@ export class AudioDirector {
         this.bodies.delete(e.id);
         return;
       case 'BodyPopped':
-        this.onPop(e.id, e.tier);
+        this.onPop(e.id, e.tier, e.isNewCard);
         return;
       case 'SoundChanged':
         audio.setMuted(!e.on);
@@ -78,16 +78,18 @@ export class AudioDirector {
     if (slot) audio.play(slot, { source: 'ui' });
   }
 
-  private onPop(id: number, tier: Tier): void {
+  private onPop(id: number, tier: Tier, isNewCard: boolean): void {
     const size = this.bodies.get(id);
     this.bodies.delete(id);
     if (size === undefined) return;
     const now = this.deps.nowMs();
     const { audio } = this.deps.config;
     if (!this.gate.allow(now, audio.minToneGapMs)) return;
+    // Новая карточка: нота тапа не играет и модель мелодии не двигается (отвечает мотив); у ★★ арпеджио остаётся знаком редкости.
+    if (isNewCard && tier !== 'legend') return;
     const notes = tier === 'legend' ? this.melody.arpeggio(size, now, audio.legendArp.notes) : [this.melody.next(size, now)];
-    for (const cue of popCues(tier, notes, this.melody.tuneSemitones, audio)) {
-      this.deps.audio.play(cue.slot, { semitones: cue.semitones, delayMs: cue.delayMs, source: cue.source });
+    for (const cue of popCues(tier, notes, this.melody.tuneSemitones, audio, isNewCard)) {
+      this.deps.audio.play(cue.slot, { semitones: cue.semitones, delayMs: cue.delayMs, source: cue.source, ...(cue.gainDb !== undefined ? { gainDb: cue.gainDb } : {}) });
     }
   }
 

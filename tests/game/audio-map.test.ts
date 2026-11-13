@@ -5,7 +5,7 @@ import { createSeededRng } from '../../src/core/random';
 import { config, musicFile } from '../../src/data';
 import type { Kind } from '../../src/data/types';
 import { AudioDirector } from '../../src/game/audio-map/audio-director';
-import { MAX_SHIFT_SEMITONES, ToneGate, discoveryCues, eventSlot, popCues } from '../../src/game/audio-map/audio-map';
+import { MAX_SHIFT_SEMITONES, ToneGate, accentMidi, discoveryCues, eventSlot, popCues } from '../../src/game/audio-map/audio-map';
 import { discoveryMotif, parseKey, pentatonicNotes } from '../../src/game/audio-map/tonality';
 import { NOTE_MIDI_MAX, NOTE_MIDI_MIN, noteSlot, type PlayOptions, type SoundSlot } from '../../src/services/ports';
 import { SilentAudio } from '../../src/services/stub/audio-stub';
@@ -27,8 +27,8 @@ class RecordingAudio extends SilentAudio {
 }
 
 const spawned = (id: number, kind: Kind, size: 'S' | 'M' | 'L' = 'M'): GameEvent => ({ type: 'BodySpawned', body: { id, kind, size } } as unknown as GameEvent);
-const popped = (id: number, tier: 'common' | 'rare' | 'legend' = 'common'): GameEvent =>
-  ({ type: 'BodyPopped', id, speciesId: 'x', tier, x: 0, y: 0, dust: 1, charge: 1, isNewCard: false }) as GameEvent;
+const popped = (id: number, tier: 'common' | 'rare' | 'legend' = 'common', isNewCard = false): GameEvent =>
+  ({ type: 'BodyPopped', id, speciesId: 'x', tier, x: 0, y: 0, dust: 1, charge: 1, isNewCard }) as GameEvent;
 
 function director(): { d: AudioDirector; rec: RecordingAudio; clock: { now: number } } {
   const rec = new RecordingAudio();
@@ -102,22 +102,40 @@ describe('popCues', () => {
     expect(popCues('common', [61], -0.41, audio)).toEqual([{ slot: 'pop-note-Cs4', semitones: -0.41, delayMs: 0, source: 'tap' }]);
   });
 
-  it('★: нота и искра pop-rare-spark с задержкой audio.sparkDelayMs.rare', () => {
+  it('★ открытого вида: нота тапа и акцент октавой выше через sparkDelayMs.rare, громкость accent.gainDb', () => {
     const cues = popCues('rare', [67], 0, audio);
-    expect(cues.map((c) => c.slot)).toEqual(['pop-note-G4', 'pop-rare-spark']);
+    expect(cues.map((c) => c.slot)).toEqual(['pop-note-G4', 'pop-note-G5']);
     expect(cues.map((c) => c.delayMs)).toEqual([0, audio.sparkDelayMs.rare]);
+    expect(cues.map((c) => c.source)).toEqual(['tap', 'spark']);
+    expect(cues[1]?.gainDb).toBe(audio.accent.gainDb);
+    expect(cues[0]?.gainDb).toBeUndefined();
   });
 
-  it('★★: арпеджио нот с шагом audio.legendArp.gapMs и искра pop-legend-spark с задержкой sparkDelayMs.legend', () => {
+  it('акцент: октава выше, выше C6 — октавой ниже', () => {
+    expect(accentMidi(60)).toBe(72);
+    expect(accentMidi(72)).toBe(84);
+    expect(accentMidi(73)).toBe(61);
+    expect(accentMidi(81)).toBe(69);
+    const cues = popCues('rare', [81], 0, audio);
+    expect(cues.map((c) => c.slot)).toEqual(['pop-note-A5', 'pop-note-A4']);
+  });
+
+  it('★★: арпеджио и акцент после последней ноты по формуле, октавой выше последней', () => {
     const cues = popCues('legend', [60, 62, 64, 67], 0, audio);
-    expect(cues.map((c) => c.slot)).toEqual(['pop-note-C4', 'pop-note-D4', 'pop-note-E4', 'pop-note-G4', 'pop-legend-spark']);
+    expect(cues.map((c) => c.slot)).toEqual(['pop-note-C4', 'pop-note-D4', 'pop-note-E4', 'pop-note-G4', 'pop-note-G5']);
     expect(cues.slice(0, 4).map((c) => c.delayMs)).toEqual([0, 1, 2, 3].map((i) => i * audio.legendArp.gapMs));
-    // Ф23: группы источников для лаборатории — арпеджио ★★ и искра отдельно от нот тапа
     expect(cues.map((c) => c.source)).toEqual(['arp', 'arp', 'arp', 'arp', 'spark']);
-    expect(cues.at(-1)?.delayMs).toBe(audio.sparkDelayMs.legend);
+    expect(cues.at(-1)?.delayMs).toBe((audio.legendArp.notes - 1) * audio.legendArp.gapMs + audio.sparkDelayMs.legend);
+    expect(cues.at(-1)?.gainDb).toBe(audio.accent.gainDb);
   });
 
-  it('строй трека (tuneCents) сдвигает и ноты, и искры, не больше ±2 полутонов', () => {
+  it('новая карточка: обычный и ★ — ни ноты тапа, ни акцента; ★★ — арпеджио и акцент', () => {
+    expect(popCues('common', [72], 0, audio, true)).toEqual([]);
+    expect(popCues('rare', [72], 0, audio, true)).toEqual([]);
+    expect(popCues('legend', [60, 62, 64, 67], 0, audio, true)).toHaveLength(5);
+  });
+
+  it('строй трека (tuneCents) сдвигает и ноты, и акценты, не больше ±2 полутонов', () => {
     for (const tier of ['common', 'rare', 'legend'] as const) {
       for (const cue of popCues(tier, [72], -0.41, audio)) expect(cue.semitones).toBe(-0.41);
     }
@@ -174,17 +192,38 @@ describe('AudioDirector', () => {
     expect(['pop-note-A4', 'pop-note-D5', 'pop-note-G4', 'pop-note-E5']).toContain(noteSlots(rec)[1]);
   });
 
-  it('★ — нота и искра, ★★ — четыре ноты вверх и искра', () => {
+  it('★ — нота и акцент, ★★ — четыре ноты вверх и акцент', () => {
     const { d, rec, clock } = director();
     d.handle([spawned(1, 'star'), spawned(2, 'ship')]);
     d.handle([popped(1, 'rare')]);
-    expect(noteSlots(rec).map((s) => s.startsWith('pop-note-'))).toEqual([true, false]);
-    expect(noteSlots(rec)[1]).toBe('pop-rare-spark');
+    expect(noteSlots(rec)).toHaveLength(2);
+    expect(rec.plays[1]?.gainDb).toBe(audio.accent.gainDb);
     rec.plays.length = 0;
     clock.now += 500;
     d.handle([popped(2, 'legend')]);
     expect(noteSlots(rec)).toHaveLength(5);
-    expect(noteSlots(rec)[4]).toBe('pop-legend-spark');
+    expect(rec.plays[4]?.gainDb).toBe(audio.accent.gainDb);
+  });
+
+  it('новая карточка: тап не играет, модель мелодии не двигается; ★★ — арпеджио и акцент', () => {
+    const base = director();
+    base.d.handle([spawned(1, 'star'), spawned(2, 'star')]);
+    base.d.handle([popped(1)]);
+    const expected = noteSlots(base.rec);
+    const run = director();
+    run.d.handle([spawned(1, 'star'), spawned(2, 'star'), spawned(3, 'star'), spawned(4, 'ship')]);
+    run.d.handle([popped(1, 'common', true)]);
+    expect(run.rec.plays).toEqual([]);
+    run.clock.now += 500;
+    run.d.handle([popped(2, 'rare', true)]);
+    expect(run.rec.plays).toEqual([]);
+    run.clock.now += 500;
+    run.d.handle([popped(3)]);
+    expect(noteSlots(run.rec)).toEqual(expected);
+    run.rec.plays.length = 0;
+    run.clock.now += 500;
+    run.d.handle([popped(4, 'legend', true)]);
+    expect(noteSlots(run.rec)).toHaveLength(5);
   });
 
   it('смена трека меняет тональность со следующего тапа и строй (space-echo: −41 цент)', () => {

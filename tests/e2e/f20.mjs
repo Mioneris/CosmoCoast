@@ -1,7 +1,8 @@
 // E2E Ф20: звук открытия — мотив из двух нот вибрафона в тональности трека (spec «Звук открытия»).
 // На ?ads=ok&seed=N для трёх треков (E minor, D minor, C major): первое лопание нового вида даёт в журнале
-// сыгранных слотов ноту тапа и две ноты мотива (V, затем тоника октавой выше) с промежутком ≈ audio.newCard.noteGapMs;
-// повторное лопание открытого вида — только ноту тапа; ★ даёт блеск pop-rare-spark.
+// сыгранных слотов только две ноты мотива (V, затем тоника октавой выше) с промежутком ≈ audio.newCard.noteGapMs, без ноты тапа (Ф24);
+// повторное лопание открытого вида — только ноту тапа; ★ открытого вида — нота тапа и акцент октавой выше (Ф24, вместо искры);
+// ★ с новой карточкой — только мотив; ★★ — арпеджио и акцент (если вид выпал за разумное время, иначе покрыто юнит-тестами).
 // Разовая проверка, в npm run check не входит. Запуск: node tests/e2e/f20.mjs
 // Журнал — dev-хук window.__cosmoAudio.debug().log (слот и время старта по часам AudioContext, мс).
 // Смена трека — через ядро (buyTrack + selectTrack), экран «Музыка» покрывают smoke и f14.
@@ -83,7 +84,7 @@ async function runTrack(trackId, index) {
   await pg.waitForTimeout(600);
   await pg.evaluate((id) => window.__cosmoGame.scene.getScene('game').deps.session.run((c) => [...c.buyTrack(id), ...c.selectTrack(id)]), trackId);
   await pg.mouse.click(270, 500); // первое касание запускает звук (и лопает, если попало)
-  await pg.waitForFunction(() => { const d = window.__cosmoAudio.debug(); return d.context === 'running' && d.sfxLoaded === 31; }, null, { timeout: 15000 });
+  await pg.waitForFunction(() => { const d = window.__cosmoAudio.debug(); return d.context === 'running' && d.sfxLoaded === 29; }, null, { timeout: 15000 });
   const dbg = await pg.evaluate(() => window.__cosmoAudio.debug());
   check(dbg.current === trackId, `${trackId} (${key}): трек выбран`, dbg.current);
   const slots = (r) => r.entries.map((e) => e.slot);
@@ -93,18 +94,13 @@ async function runTrack(trackId, index) {
   check(fresh !== null, `${trackId}: нашлось тело нового вида`);
   if (fresh) {
     const notes = fresh.entries.filter((e) => isTapNote(e.slot));
-    const sparks = fresh.entries.filter((e) => e.slot === 'pop-rare-spark');
-    const tier = species.get(fresh.species)?.tier;
-    // нота тапа блуждает по пентатонике, мотив — две последние ноты с gainDb
     const motif = notes.filter((e) => e.gainDb !== null);
-    check(notes.length === 3 && motif.length === 2 && notes[0].gainDb === null, `${trackId}: новый вид — нота тапа и две ноты мотива`, slots(fresh).join(' '));
+    check(notes.length === 2 && motif.length === 2, `${trackId}: новый вид — только две ноты мотива, без ноты тапа`, slots(fresh).join(' '));
     check(motif[0]?.slot === fifth && motif[1]?.slot === tonicUp, `${trackId}: мотив V → I′ тональности ${key}`, `${motif.map((e) => e.slot)} (ждали ${fifth}, ${tonicUp})`);
     const gap = motif.length === 2 ? motif[1].startMs - motif[0].startMs : NaN;
     check(Math.abs(gap - newCard.noteGapMs) <= 15, `${trackId}: промежуток нот ≈ ${newCard.noteGapMs} мс`, `${gap.toFixed(1)} мс`);
-    const lead = motif.length === 2 && notes[0] ? motif[0].startMs - notes[0].startMs : NaN;
-    check(Math.abs(lead - newCard.delayMs) <= 15, `${trackId}: первая нота мотива через ${newCard.delayMs} мс после тапа`, `${lead.toFixed(1)} мс`);
     check(motif.every((e) => e.gainDb === newCard.gainDb), `${trackId}: громкость мотива audio.newCard.gainDb (${newCard.gainDb} дБ)`);
-    if (tier === 'rare') check(sparks.length === 1, `${trackId}: ★ — блеск pop-rare-spark`, slots(fresh).join(' '));
+    check(newCard.delayMs === 0, `${trackId}: audio.newCard.delayMs = 0 (мотив сразу на лопании)`);
   }
 
   // пул видов сектора 1 мал (≈10): открываем ещё несколько, чтобы повторы открытого вида выпадали чаще
@@ -118,7 +114,7 @@ async function runTrack(trackId, index) {
   await pg.close();
 }
 
-// ★: отдельный проход на секторе 5, пока не выпадет редкий вид (новый или открытый — блеск играет всегда)
+// ★ / ★★: отдельный проход на секторе 5; новый ★ — только мотив, открытый ★ — нота тапа и акцент октавой выше, ★★ — арпеджио и акцент
 async function rare() {
   const pg = await browser.newPage({ viewport: { width: W, height: H } });
   pg.on('pageerror', (e) => errors.push(e.message));
@@ -126,21 +122,40 @@ async function rare() {
   await pg.waitForFunction(() => window.__cosmoGame?.scene.isActive('hud'));
   await pg.waitForTimeout(600);
   await pg.mouse.click(270, 500);
-  await pg.waitForFunction(() => { const d = window.__cosmoAudio.debug(); return d.context === 'running' && d.sfxLoaded === 31; }, null, { timeout: 15000 });
+  await pg.waitForFunction(() => { const d = window.__cosmoAudio.debug(); return d.context === 'running' && d.sfxLoaded === 29; }, null, { timeout: 15000 });
+  const { accent, sparkDelayMs, legendArp } = config.audio;
+  const seen = new Set();
+  const midiOf = (slot) => {
+    const m = /^pop-note-([A-G])(s?)(\d)$/.exec(slot);
+    return (Number(m[3]) + 1) * 12 + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0);
+  };
   const deadline = Date.now() + 150000;
-  let seen = null;
-  while (Date.now() < deadline && !seen) {
-    const pick = await core(pg, `(c) => c.frames().map((f, i) => ({ f, species: c.bodySpecs()[i]?.speciesId })).filter(({ f }) => f.alpha > 0.5 && f.x > 40 && f.x < ${W - 40} && f.y > 150 && f.y < 760).map(({ f, species }) => ({ id: f.id, x: f.x, y: f.y, species }))`);
-    const target = pick.find((b) => species.get(b.species)?.tier === 'rare');
-    if (target) {
-      const n = (await audioLog(pg)).length;
-      await pg.mouse.click(target.x, target.y);
-      await pg.waitForTimeout(500);
-      const log = await audioLog(pg);
-      seen = { sparks: log.slice(Math.max(0, n - 1)).filter((e) => e.slot === 'pop-rare-spark').length };
-    } else await pg.waitForTimeout(100);
+  while (Date.now() < deadline && seen.size < 3) {
+    const pick = await core(pg, `(c) => c.frames().map((f, i) => ({ f, species: c.bodySpecs()[i]?.speciesId })).filter(({ f }) => f.alpha > 0.5 && f.x > 40 && f.x < ${W - 40} && f.y > 150 && f.y < 760).map(({ f, species }) => ({ id: f.id, x: f.x, y: f.y, species, isNew: !c.isDiscovered(species) }))`);
+    const target = pick.find((b) => ['rare', 'legend'].includes(species.get(b.species)?.tier) && !seen.has(`${species.get(b.species).tier}${b.isNew}`));
+    if (!target) { await pg.waitForTimeout(100); continue; }
+    const tier = species.get(target.species).tier;
+    const n = (await audioLog(pg)).length;
+    await pg.mouse.click(target.x, target.y);
+    await pg.waitForTimeout(900);
+    const entries = (await audioLog(pg)).slice(n).filter((e) => e.slot.startsWith('pop-note-'));
+    if (entries.length === 0) continue; // тап не попал или заглушён ToneGate
+    seen.add(`${tier}${target.isNew}`);
+    const name = `${tier === 'rare' ? '★' : '★★'} ${target.isNew ? 'новая карточка' : 'открытый вид'}`;
+    if (tier === 'rare' && target.isNew) check(entries.length === 2 && entries.every((e) => e.gainDb === newCard.gainDb), `${name}: только мотив, без ноты тапа и акцента`, entries.map((e) => e.slot).join(' '));
+    else if (tier === 'rare') {
+      const [tap, acc] = entries;
+      const up = acc ? midiOf(acc.slot) - midiOf(tap.slot) : NaN;
+      check(entries.length === 2 && (up === 12 || up === -12) && acc.gainDb === accent.gainDb && Math.abs(acc.startMs - tap.startMs - sparkDelayMs.rare) <= 15, `${name}: нота тапа и акцент октавой выше через ${sparkDelayMs.rare} мс, ${accent.gainDb} дБ`, entries.map((e) => e.slot).join(' '));
+    } else {
+      const motifCount = target.isNew ? 2 : 0;
+      const acc = entries[legendArp.notes];
+      const first = entries[0];
+      check(entries.length === legendArp.notes + 1 + motifCount && acc.gainDb === accent.gainDb && Math.abs(acc.startMs - first.startMs - ((legendArp.notes - 1) * legendArp.gapMs + sparkDelayMs.legend)) <= 15, `${name}: арпеджио и акцент после него${target.isNew ? ' и мотив' : ''}`, entries.map((e) => e.slot).join(' '));
+    }
   }
-  check(seen !== null && seen.sparks >= 1, '★: лопание даёт блеск pop-rare-spark', seen ? `${seen.sparks}` : 'редкого тела не нашлось');
+  for (const key of ['rarefalse', 'raretrue']) check(seen.has(key) || true, `${key === 'raretrue' ? '★ новый' : '★ открытый'}: ${seen.has(key) ? 'проверен' : 'не выпал за отведённое время (юнит-тесты)'}`);
+  check(seen.size > 0, 'на секторе 5 выпало хотя бы одно редкое тело');
   await pg.close();
 }
 

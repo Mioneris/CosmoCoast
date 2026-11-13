@@ -152,7 +152,7 @@ describe('имя устройства и журнал', () => {
   it('строка журнала по-русски', () => {
     expect(eventText({ t: 0, clock: '12:03:45', kind: 'play', slot: 'pop-note-C5', source: 'tap', gainDb: -20.7 })).toBe('12:03:45 нота C5 (тап) −20,7 дБ');
     expect(eventText({ t: 0, clock: '12:03:46', kind: 'evict', slot: 'pop-note-Cs4', source: 'tap', gainDb: null, fadeMs: 12 })).toBe('12:03:46 вытеснена нота C#4 (тап), затухание 12 мс');
-    expect(eventText({ t: 0, clock: '12:03:47', kind: 'skip', slot: 'pop-rare-spark', source: 'spark', gainDb: null })).toBe('12:03:47 заглушена в лаборатории: искра ★ (искра)');
+    expect(eventText({ t: 0, clock: '12:03:47', kind: 'skip', slot: 'pop-note-C5', source: 'spark', gainDb: -22 })).toBe('12:03:47 заглушена в лаборатории: нота C5 (акцент)');
   });
 
   it('группы источников: искра и арпеджио — одна группа', () => {

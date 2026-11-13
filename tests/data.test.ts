@@ -242,6 +242,13 @@ describe('config.json: онбординг, цели, реклама, ввод, �
     expect(Object.keys(slotGainDb)).not.toContain('ui-new-card');
   });
 
+  it('audio.accent: gainDb ≤ 0 и не громче ноты тапа более чем на 1 дБ; sparkDelayMs.legend > 0', () => {
+    const { accent, melody, sparkDelayMs } = config.audio;
+    expect(accent.gainDb).toBeLessThanOrEqual(0);
+    expect(accent.gainDb).toBeLessThanOrEqual(melody.gainDb + 1);
+    expect(sparkDelayMs.legend).toBeGreaterThan(0);
+  });
+
   it('audio.melody: веса шага > 0, ступени регистра S выше L, арпеджио ≥ 2 нот, nota-усиление ≤ 0 дБ', () => {
     const { melody, legendArp } = config.audio;
     expect(melody.stepWeights.length).toBe(2);

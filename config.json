@@ -99,8 +99,6 @@
     "melody": { "gainDb": -20.7, "stepWeights": [7, 3], "registerSteps": { "S": 5, "M": 0, "L": -5 } },
     "hyperjump": { "startSec": 0.4, "durationSec": 1.5, "fadeOutMs": 200 },
     "slotGainDb": {
-      "pop-rare-spark": -16,
-      "pop-legend-spark": -16,
       "ui-buy": -12,
       "ui-tap": -12
     },

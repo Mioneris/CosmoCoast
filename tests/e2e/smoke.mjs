@@ -764,7 +764,7 @@ try {
   await au.waitForFunction(() => window.__cosmoAudio.debug().sfxLoaded === 32, null, { timeout: 8000 }).catch(() => undefined);
   dbg = await audioOf(au);
   check(dbg.context === 'running', 'Ф8: после первого тапа аудиоконтекст running', dbg.context);
-  check(dbg.sfxLoaded === 31 && dbg.format === 'ogg', 'Ф20: 31 слот (25 нот pop-note-C4…C6, искры, ui-*, hyperjump) загружены и декодированы (OGG в Chromium)', `${dbg.sfxLoaded}, ${dbg.format}`);
+  check(dbg.sfxLoaded === 29 && dbg.format === 'ogg', 'Ф24: 29 слотов (25 нот pop-note-C4…C6, pop-rare, ui-*, hyperjump) загружены и декодированы (OGG в Chromium)', `${dbg.sfxLoaded}, ${dbg.format}`);
   await au.waitForFunction(() => window.__cosmoAudio.debug().decks.some((d) => d.track === 'calm-ambient' && !d.paused && d.level > 0.5 && d.timeSec > 0), null, { timeout: 15000 }).catch(() => undefined);
   dbg = await audioOf(au);
   const playing = dbg.decks.find((d) => d.track === 'calm-ambient');

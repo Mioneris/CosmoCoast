@@ -294,7 +294,7 @@ export function deviceName(ua: string): string {
 const SOURCE_LABEL: Readonly<Record<SoundSource, string>> = {
   tap: 'тап',
   motif: 'мотив открытия',
-  spark: 'искра',
+  spark: 'акцент',
   arp: 'арпеджио ★★',
   hyperjump: 'гиперпрыжок',
   ui: 'интерфейс',
@@ -306,8 +306,6 @@ export function slotLabel(slot: string): string {
   if (note) return `нота ${note[1] ?? ''}${note[2] ? '#' : ''}${note[3] ?? ''}`;
   const names: Readonly<Record<string, string>> = {
     'pop-rare': 'лопание ★',
-    'pop-rare-spark': 'искра ★',
-    'pop-legend-spark': 'искра ★★',
     'ui-tap': 'кнопка',
     'ui-buy': 'покупка',
     hyperjump: 'гиперпрыжок',
@@ -351,7 +349,7 @@ export interface SettingDiff {
 const GROUP_LABEL: Readonly<Record<SourceGroup, string>> = {
   tap: 'Ноты тапа',
   motif: 'Мотив открытия',
-  sparkArp: 'Искры ★ и арпеджио ★★',
+  sparkArp: 'Акценты ★ и арпеджио ★★',
   hyperjump: 'Гиперпрыжок',
   ui: 'Кнопки интерфейса',
 };

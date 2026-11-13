@@ -108,7 +108,7 @@ describe('формат и громкость эффектов', () => {
       expect(SFX_URLS.get(slot)?.mp3, slot).toBeTruthy();
     }
     expect(SFX_URLS.size).toBe(SOUND_SLOTS.length);
-    expect(SOUND_SLOTS).toHaveLength(31);
+    expect(SOUND_SLOTS).toHaveLength(29);
     expect(SFX_URLS.has('ui-new-card')).toBe(false);
     for (const track of musicFile.tracks) expect(MUSIC_URLS.get(track.id)?.mp3, track.id).toBeTruthy();
   });

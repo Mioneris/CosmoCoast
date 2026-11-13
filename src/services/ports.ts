@@ -106,8 +106,6 @@ export const noteSlot = (midi: number): NoteSlot => {
 export const SOUND_SLOTS = [
   ...NOTE_SLOTS,
   'pop-rare',
-  'pop-rare-spark',
-  'pop-legend-spark',
   'ui-tap',
   'ui-buy',
   'hyperjump',
@@ -121,7 +119,7 @@ export type SoundSlot = (typeof SOUND_SLOTS)[number];
 export type SilenceReason = 'ad' | 'adOpen' | 'platform' | 'hidden' | 'pause';
 
 /**
- * Откуда звук (Ф23, dev-лаборатория разделяет группы): нота тапа, мотив открытия (те же слоты нот), искра ★,
+ * Откуда звук (Ф23, dev-лаборатория разделяет группы): нота тапа, мотив открытия (те же слоты нот), акцент ★,
  * арпеджио ★★, гиперпрыжок, кнопка интерфейса. Без признака — по слоту (sourceOfSlot).
  */
 export type SoundSource = 'tap' | 'motif' | 'spark' | 'arp' | 'hyperjump' | 'ui';
@@ -139,7 +137,7 @@ export interface PlayOptions {
 export function sourceOfSlot(slot: SoundSlot): SoundSource {
   if (slot === 'hyperjump') return 'hyperjump';
   if (slot.startsWith('ui-')) return 'ui';
-  if (slot.endsWith('-spark') || slot === 'pop-rare') return 'spark';
+  if (slot === 'pop-rare') return 'spark';
   return 'tap';
 }
 

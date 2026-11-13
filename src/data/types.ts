@@ -242,6 +242,7 @@ export interface Config {
     readonly slotGainDb: Readonly<Record<string, number>>;
     readonly sparkDelayMs: { readonly rare: number; readonly legend: number };
     /** Мотив открытия (spec «Звук открытия»): задержка первой ноты, промежуток между нотами, громкость обеих (дБ). */
+    readonly accent: { readonly gainDb: number };
     readonly newCard: { readonly delayMs: number; readonly noteGapMs: number; readonly gainDb: number };
     readonly musicCrossfadeMs: number;
     readonly musicLoopFadeMs: number;
