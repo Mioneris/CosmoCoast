@@ -6,7 +6,9 @@ import { config, musicFile } from '../../src/data';
 import { MUSIC_URLS, SFX_URLS } from '../../src/services/audio/audio-files';
 import { MusicMixer, loopGain, type MixerAction } from '../../src/services/audio/music-mixer';
 import { indexAudioUrls, pickSfxFormat, slotVolume } from '../../src/services/audio/sfx-format';
+import { FADE_STOP_MARGIN_MS, beginRetire, retirePlan, type VoiceState } from '../../src/services/audio/voice-fade';
 import { VoicePool } from '../../src/services/audio/voice-pool';
+import { createAudioContext } from '../../src/services/audio/audio-context';
 import { VolumeController, type MuteCause } from '../../src/services/audio/volume-controller';
 import { SOUND_SLOTS } from '../../src/services/ports';
 
@@ -264,8 +266,85 @@ describe('синтеза звука в коде нет (Playgama 3.3.2)', () => 
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : []));
   const SYNTH = /createOscillator|OscillatorNode|createPeriodicWave|createBuffer\(|createScriptProcessor|AudioWorklet|createConstantSource|createWaveShaper/;
 
+  // src/dev/audio-lab — dev-лаборатория Ф23 (в сборку не попадает): AudioWorklet там только меряет выход, звука не создаёт
+  const LAB = join(SRC, 'dev', 'audio-lab');
+
   it('в src нет осцилляторов, генерации буферов и обработчиков сэмплов — только файлы', () => {
-    const hits = files(SRC).filter((f) => SYNTH.test(readFileSync(f, 'utf8')));
+    const hits = files(SRC).filter((f) => !f.startsWith(LAB) && SYNTH.test(readFileSync(f, 'utf8')));
     expect(hits).toEqual([]);
+  });
+});
+
+describe('Снятие голоса без щелчка (Ф23, audio.evictFadeMs)', () => {
+  it('звучащий голос затухает за fadeMs, stop — после конца рампы', () => {
+    const plan = retirePlan(10, 9.5, config.audio.evictFadeMs);
+    expect(plan.kind).toBe('fade');
+    if (plan.kind !== 'fade') return;
+    expect(plan.endSec).toBeCloseTo(10 + config.audio.evictFadeMs / 1000, 9);
+    expect(plan.stopAfterMs).toBeGreaterThan(config.audio.evictFadeMs);
+    expect(plan.stopAfterMs).toBe(config.audio.evictFadeMs + FADE_STOP_MARGIN_MS);
+  });
+
+  it('голос с отложенным стартом ещё тих — останавливается сразу; fadeMs 0 — обрыв, как в 1.0.4', () => {
+    expect(retirePlan(10, 10.2, 12)).toEqual({ kind: 'stop' });
+    expect(retirePlan(10, 9, 0)).toEqual({ kind: 'stop' });
+    expect(retirePlan(10, 10, 12).kind).toBe('fade');
+  });
+
+  it('голос не снимается дважды', () => {
+    const voice: { state: VoiceState } = { state: 'playing' };
+    expect(beginRetire(voice)).toBe(true);
+    expect(voice.state).toBe('fading');
+    expect(beginRetire(voice)).toBe(false);
+    voice.state = 'done';
+    expect(beginRetire(voice)).toBe(false);
+  });
+
+  it('VoicePool.setMax: лишние старейшие голоса отдаются на снятие, новый лимит держится', () => {
+    const pool = new VoicePool<number>(6);
+    for (let i = 1; i <= 6; i++) pool.add(i);
+    expect(pool.setMax(4)).toEqual([1, 2]);
+    expect(pool.limit).toBe(4);
+    expect(pool.add(7)).toEqual([3]);
+    expect(pool.setMax(0)).toEqual([4, 5, 6]);
+    expect(pool.limit).toBe(1);
+  });
+});
+
+describe('AudioContext с latencyHint (Ф23)', () => {
+  let last: AudioContextOptions | undefined;
+  class FakeContext {
+    readonly options: AudioContextOptions | undefined;
+    constructor(options?: AudioContextOptions) {
+      this.options = options;
+      last = options;
+    }
+  }
+
+  it('создаётся с latencyHint из config; webkit-фолбэк; без Web Audio — undefined', () => {
+    expect(createAudioContext(config.audio.latencyHint, { AudioContext: FakeContext })).toBeInstanceOf(FakeContext);
+    expect(last).toEqual({ latencyHint: config.audio.latencyHint });
+    expect(createAudioContext('playback', { webkitAudioContext: FakeContext })).toBeInstanceOf(FakeContext);
+    expect(last).toEqual({ latencyHint: 'playback' });
+    expect(createAudioContext('interactive', {})).toBeUndefined();
+  });
+
+  it('конструктор не принял опции — контекст без них, как раньше', () => {
+    let calls = 0;
+    class Picky {
+      readonly n: number;
+      constructor(options?: AudioContextOptions) {
+        calls += 1;
+        if (options) throw new TypeError('no options');
+        this.n = calls;
+      }
+    }
+    expect(createAudioContext('balanced', { AudioContext: Picky })).toBeInstanceOf(Picky);
+    expect(calls).toBe(2);
+  });
+
+  it('config.audio: evictFadeMs и latencyHint заданы', () => {
+    expect(config.audio.evictFadeMs).toBeGreaterThanOrEqual(0);
+    expect(['interactive', 'balanced', 'playback']).toContain(config.audio.latencyHint);
   });
 });

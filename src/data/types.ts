@@ -27,6 +27,8 @@ export interface JumpBarConfig {
 
 export type InterstitialPlacement = 'jump' | 'atlasClose' | 'themesClose' | 'travel';
 export type Lang = 'en' | 'ru';
+/** Категория задержки AudioContext (latencyHint): малый буфер, средний, надёжный. */
+export type LatencyHint = 'interactive' | 'balanced' | 'playback';
 
 export interface Palette {
   readonly base: string;
@@ -250,6 +252,10 @@ export interface Config {
     /** Мягкий лимитер на общем выходе (DynamicsCompressor). */
     readonly limiter: { readonly thresholdDb: number; readonly kneeDb: number; readonly ratio: number; readonly attackMs: number; readonly releaseMs: number };
     readonly sfxGain: number;
+    /** Затухание голоса эффектов при вытеснении и при тишине вместо обрыва, мс (spec «Звук»; 0 — обрыв). */
+    readonly evictFadeMs: number;
+    /** Размер буфера Web Audio при создании AudioContext (spec «Звук»). */
+    readonly latencyHint: LatencyHint;
   };
   readonly music: { readonly priceLadder: readonly number[]; readonly adUnlockMaxPrice: number };
   readonly release: { readonly sectors: number; readonly maxArchiveBytes: number };

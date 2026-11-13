@@ -2,17 +2,22 @@
 export class VoicePool<V> {
   private readonly voices: V[] = [];
 
-  constructor(private readonly max: number) {}
+  constructor(private max: number) {}
 
   /** Новый голос; возвращает вытесненные (старейшие), их глушит вызывающий. */
   add(voice: V): V[] {
     this.voices.push(voice);
-    const evicted: V[] = [];
-    while (this.voices.length > Math.max(1, this.max)) {
-      const oldest = this.voices.shift();
-      if (oldest !== undefined) evicted.push(oldest);
-    }
-    return evicted;
+    return this.trim();
+  }
+
+  /** Новый лимит (dev-лаборатория Ф23); возвращает голоса сверх него (старейшие). */
+  setMax(max: number): V[] {
+    this.max = max;
+    return this.trim();
+  }
+
+  get limit(): number {
+    return Math.max(1, this.max);
   }
 
   /** Голос доиграл сам. */
@@ -28,5 +33,14 @@ export class VoicePool<V> {
 
   get size(): number {
     return this.voices.length;
+  }
+
+  private trim(): V[] {
+    const evicted: V[] = [];
+    while (this.voices.length > this.limit) {
+      const oldest = this.voices.shift();
+      if (oldest !== undefined) evicted.push(oldest);
+    }
+    return evicted;
   }
 }

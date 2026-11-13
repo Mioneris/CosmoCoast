@@ -121,7 +121,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['tests/**/*.ts', 'tools/**/*.mjs', '*.config.{js,ts}'],
+    // Ф23: панель аудио-лаборатории — dev-страница, не игра: свои настройки она держит в localStorage своей страницы
+    files: ['tools/audio-lab/**/*.ts'],
+    rules: { 'no-restricted-globals': 'off', 'no-restricted-properties': 'off' },
+  },
+  {
+    files: ['tests/**/*.ts', 'tools/**/*.mjs', 'tools/vite/**/*.ts', '*.config.{js,ts}'],
     languageOptions: { globals: { ...globals.node } },
   },
 );

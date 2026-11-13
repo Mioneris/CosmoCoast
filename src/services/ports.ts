@@ -120,12 +120,27 @@ export type SoundSlot = (typeof SOUND_SLOTS)[number];
  */
 export type SilenceReason = 'ad' | 'adOpen' | 'platform' | 'hidden' | 'pause';
 
+/**
+ * Откуда звук (Ф23, dev-лаборатория разделяет группы): нота тапа, мотив открытия (те же слоты нот), искра ★,
+ * арпеджио ★★, гиперпрыжок, кнопка интерфейса. Без признака — по слоту (sourceOfSlot).
+ */
+export type SoundSource = 'tap' | 'motif' | 'spark' | 'arp' | 'hyperjump' | 'ui';
+
 export interface PlayOptions {
   /** Сдвиг высоты в полутонах (playbackRate записи, не синтез). */
   readonly semitones?: number;
   readonly delayMs?: number;
   /** Громкость, дБ: заменяет усиление слота (audio.slotGainDb / audio.melody.gainDb) на этот вызов. */
   readonly gainDb?: number;
+  readonly source?: SoundSource;
+}
+
+/** Источник по слоту, если вызов его не указал: ноты — тап, искры — искра, ui-* — интерфейс. */
+export function sourceOfSlot(slot: SoundSlot): SoundSource {
+  if (slot === 'hyperjump') return 'hyperjump';
+  if (slot.startsWith('ui-')) return 'ui';
+  if (slot.endsWith('-spark') || slot === 'pop-rare') return 'spark';
+  return 'tap';
 }
 
 /** Превью трека на вкладке «Музыка»: loading — файл буферизуется (дуга на строке), playing — звучит. */

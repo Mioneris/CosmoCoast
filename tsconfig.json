@@ -20,6 +20,6 @@
     "allowJs": false,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "tests", "vite.config.ts"],
+  "include": ["src", "tests", "vite.config.ts", "tools/audio-lab", "tools/vite"],
   "exclude": ["node_modules", "dist", "out", "tests/fixtures"]
 }

@@ -65,8 +65,8 @@ describe('мотив открытия', () => {
   it('discoveryCues: две ноты с задержками delayMs и delayMs + noteGapMs, громкость newCard.gainDb, строй трека', () => {
     const cues = discoveryCues([67, 72], -0.41, audio.newCard);
     expect(cues).toEqual([
-      { slot: 'pop-note-G4', semitones: -0.41, delayMs: audio.newCard.delayMs, gainDb: audio.newCard.gainDb },
-      { slot: 'pop-note-C5', semitones: -0.41, delayMs: audio.newCard.delayMs + audio.newCard.noteGapMs, gainDb: audio.newCard.gainDb },
+      { slot: 'pop-note-G4', semitones: -0.41, delayMs: audio.newCard.delayMs, gainDb: audio.newCard.gainDb, source: 'motif' },
+      { slot: 'pop-note-C5', semitones: -0.41, delayMs: audio.newCard.delayMs + audio.newCard.noteGapMs, gainDb: audio.newCard.gainDb, source: 'motif' },
     ]);
   });
 
@@ -98,8 +98,8 @@ describe('мотив открытия', () => {
 
 describe('popCues', () => {
   it('обычное лопание — одна нота модели, сдвиг = строй трека', () => {
-    expect(popCues('common', [72], 0, audio)).toEqual([{ slot: 'pop-note-C5', semitones: 0, delayMs: 0 }]);
-    expect(popCues('common', [61], -0.41, audio)).toEqual([{ slot: 'pop-note-Cs4', semitones: -0.41, delayMs: 0 }]);
+    expect(popCues('common', [72], 0, audio)).toEqual([{ slot: 'pop-note-C5', semitones: 0, delayMs: 0, source: 'tap' }]);
+    expect(popCues('common', [61], -0.41, audio)).toEqual([{ slot: 'pop-note-Cs4', semitones: -0.41, delayMs: 0, source: 'tap' }]);
   });
 
   it('★: нота и искра pop-rare-spark с задержкой audio.sparkDelayMs.rare', () => {
@@ -112,6 +112,8 @@ describe('popCues', () => {
     const cues = popCues('legend', [60, 62, 64, 67], 0, audio);
     expect(cues.map((c) => c.slot)).toEqual(['pop-note-C4', 'pop-note-D4', 'pop-note-E4', 'pop-note-G4', 'pop-legend-spark']);
     expect(cues.slice(0, 4).map((c) => c.delayMs)).toEqual([0, 1, 2, 3].map((i) => i * audio.legendArp.gapMs));
+    // Ф23: группы источников для лаборатории — арпеджио ★★ и искра отдельно от нот тапа
+    expect(cues.map((c) => c.source)).toEqual(['arp', 'arp', 'arp', 'arp', 'spark']);
     expect(cues.at(-1)?.delayMs).toBe(audio.sparkDelayMs.legend);
   });
 

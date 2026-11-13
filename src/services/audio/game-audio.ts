@@ -4,11 +4,12 @@
 // VolumeController: любая причина глушит эффекты (mute менеджера) и музыку (узел + пауза элементов).
 import type Phaser from 'phaser';
 import type { Config, MusicTrack } from '../../data/types';
-import { NOTE_SLOTS, SOUND_SLOTS, type AudioPort, type PlayOptions, type PreviewStatus, type SilenceReason, type SoundSlot } from '../ports';
+import { NOTE_SLOTS, SOUND_SLOTS, sourceOfSlot, type AudioPort, type PlayOptions, type PreviewStatus, type SilenceReason, type SoundSlot, type SoundSource } from '../ports';
 import { buildAudioGraph, describeGraph, type AudioGraph, type AudioGraphDebug } from './audio-graph';
 import { MusicMixer } from './music-mixer';
 import { MusicPlayer } from './music-player';
 import { pickSfxFormat, slotVolume, type SfxFormat } from './sfx-format';
+import { FADE_STOP_MARGIN_MS, beginRetire, retirePlan, type VoiceState } from './voice-fade';
 import { VoicePool } from './voice-pool';
 import { VolumeController, type MuteCause } from './volume-controller';
 
@@ -21,7 +22,42 @@ type SoundManager = Phaser.Sound.WebAudioSoundManager;
 
 interface Voice {
   readonly sound: Sound;
+  readonly slot: SoundSlot;
+  /** Когда голос зазвучит по часам AudioContext, с (время вызова плюс delay). */
+  readonly startSec: number;
   timer: number | null;
+  state: VoiceState;
+}
+
+/** Почему голос снимается: вытеснен лимитом, тишина, конец куска файла (гиперпрыжок). */
+export type RetireReason = 'evict' | 'silence' | 'end';
+
+export interface RetireLogEntry {
+  readonly slot: string;
+  readonly reason: RetireReason;
+  /** fade — громкость шла к 0 за fadeMs; stop — сразу (голос ещё не звучал или fadeMs = 0). */
+  readonly kind: 'fade' | 'stop';
+  readonly fadeMs: number;
+  /** Громкость голоса в момент снятия (линейная). */
+  readonly fromGain: number;
+}
+
+/** Dev-лаборатория (Ф23): решает, играть ли вызов, и может подменить громкость; узнаёт о каждом звуке и снятии. */
+export interface AudioLabHook {
+  beforePlay(slot: SoundSlot, source: SoundSource): { readonly play: boolean; readonly gainDb?: number };
+  played(slot: SoundSlot, source: SoundSource, gainDb: number | null, delayMs: number): void;
+  retired(entry: RetireLogEntry): void;
+}
+
+/** Доступ лаборатории к узлам (только dev, labAccess()). */
+export interface AudioLabAccess {
+  readonly context: AudioContext;
+  readonly graph: AudioGraph;
+  readonly manager: SoundManager;
+  setHook(hook: AudioLabHook | null): void;
+  setMaxVoices(max: number): void;
+  setFadeMs(ms: number): void;
+  readonly limits: () => { readonly maxVoices: number; readonly fadeMs: number; readonly evictions: number; readonly voices: number };
 }
 
 export interface GameAudioDeps {
@@ -37,9 +73,11 @@ export interface PlayLogEntry {
   /** Когда звук начнётся: время вызова плюс delayMs, по AudioContext, мс. */
   readonly startMs: number;
   readonly gainDb: number | null;
+  readonly source: SoundSource;
 }
 
 const LOG_LIMIT = 64;
+const RETIRE_LOG_LIMIT = 32;
 
 export interface AudioDebug {
   readonly context: string;
@@ -49,6 +87,13 @@ export interface AudioDebug {
   readonly sfxLoaded: number;
   readonly voices: number;
   readonly played: number;
+  /** Вытеснено лимитом голосов с начала сессии. */
+  readonly evictions: number;
+  readonly maxVoices: number;
+  /** Затухание при снятии голоса, мс (audio.evictFadeMs или значение лаборатории). */
+  readonly fadeMs: number;
+  /** Последние снятия голосов (до RETIRE_LOG_LIMIT): как снят, с какой громкости. */
+  readonly retired: readonly RetireLogEntry[];
   /** Последняя сыгранная нота (для e2e: лопание даёт ноту). */
   readonly lastNote: string | null;
   /** Журнал последних вызовов play (до LOG_LIMIT): слот и время старта звука по часам AudioContext, мс (для e2e). */
@@ -76,6 +121,11 @@ export class GameAudio implements AudioPort {
   private played = 0;
   private lastNote: string | null = null;
   private readonly log: PlayLogEntry[] = [];
+  private readonly retireLog: RetireLogEntry[] = [];
+  private evictions = 0;
+  private fadeMs: number;
+  private muteTimer: number | null = null;
+  private labHook: AudioLabHook | null = null;
   /** Усиление слотов, дБ: ноты тапа — audio.melody.gainDb, поверх audio.slotGainDb. */
   private readonly gainDb: Readonly<Record<string, number>>;
   private pendingTrack: string | null = null;
@@ -84,6 +134,7 @@ export class GameAudio implements AudioPort {
   constructor(private readonly deps: GameAudioDeps) {
     const { config, tracks } = deps;
     this.voices = new VoicePool<Voice>(config.maxVoices);
+    this.fadeMs = config.evictFadeMs;
     this.gainDb = { ...Object.fromEntries(NOTE_SLOTS.map((slot) => [slot, config.melody.gainDb])), ...config.slotGainDb };
     this.mixer = new MusicMixer({ crossfadeMs: config.musicCrossfadeMs, previewMs: config.musicPreviewMs }, (id) => tracks.find((tr) => tr.id === id)?.previewStartSec ?? 0);
   }
@@ -125,22 +176,28 @@ export class GameAudio implements AudioPort {
     const manager = this.manager;
     if (!manager || this.volume.silent || !this.contextLive() || !this.loaded.has(slot)) return;
     const { config } = this.deps;
+    const source = opts.source ?? sourceOfSlot(slot);
+    const lab = this.labHook?.beforePlay(slot, source);
+    if (lab && !lab.play) return;
+    const gainDb = lab?.gainDb ?? opts.gainDb;
+    const delayMs = opts.delayMs ?? 0;
     const sound = manager.add(slot) as Sound;
-    const voice: Voice = { sound, timer: null };
+    const voice: Voice = { sound, slot, startSec: manager.context.currentTime + delayMs / 1000, timer: null, state: 'playing' };
     const slice = slot === 'hyperjump' ? config.hyperjump : null;
-    const gain = opts.gainDb === undefined ? this.gainDb : { ...this.gainDb, [slot]: opts.gainDb };
+    const gain = gainDb === undefined ? this.gainDb : { ...this.gainDb, [slot]: gainDb };
     const volume = slotVolume(slot, gain, config.sfxGain);
     sound.once('complete', () => this.endVoice(voice));
-    for (const old of this.voices.add(voice)) this.stopVoice(old);
+    for (const old of this.voices.add(voice)) this.retire(old, 'evict');
     sound.play({
       volume,
       detune: (opts.semitones ?? 0) * CENTS_PER_SEMITONE,
-      delay: (opts.delayMs ?? 0) / 1000,
+      delay: delayMs / 1000,
       ...(slice ? { seek: slice.startSec } : {}),
     });
     this.played += 1;
-    this.log.push({ slot, startMs: manager.context.currentTime * 1000 + (opts.delayMs ?? 0), gainDb: opts.gainDb ?? null });
+    this.log.push({ slot, startMs: manager.context.currentTime * 1000 + delayMs, gainDb: gainDb ?? null, source });
     if (this.log.length > LOG_LIMIT) this.log.shift();
+    this.labHook?.played(slot, source, gainDb ?? null, delayMs);
     if ((NOTE_SLOTS as readonly string[]).includes(slot)) this.lastNote = slot;
     if (slice) this.cutSlice(voice, volume, slice);
   }
@@ -204,6 +261,10 @@ export class GameAudio implements AudioPort {
       sfxLoaded: this.loaded.size,
       voices: this.voices.size,
       played: this.played,
+      evictions: this.evictions,
+      maxVoices: this.voices.limit,
+      fadeMs: this.fadeMs,
+      retired: [...this.retireLog],
       lastNote: this.lastNote,
       log: [...this.log],
       graph: this.graph ? describeGraph(this.graph) : null,
@@ -211,6 +272,30 @@ export class GameAudio implements AudioPort {
       current: this.mixer.currentTrack,
       preview: this.previewStatus(),
       decks: this.player?.debug() ?? [],
+    };
+  }
+
+  /**
+   * Dev-лаборатория (Ф23): узлы графа, контекст и менеджер, перепараметры голосов. Вне dev-сборки и без Web Audio — null.
+   */
+  labAccess(): AudioLabAccess | null {
+    const manager = this.manager;
+    const graph = this.graph;
+    if (!import.meta.env.DEV || !manager || !graph) return null;
+    return {
+      context: manager.context,
+      graph,
+      manager,
+      setHook: (hook) => {
+        this.labHook = hook;
+      },
+      setMaxVoices: (max) => {
+        for (const old of this.voices.setMax(max)) this.retire(old, 'evict');
+      },
+      setFadeMs: (ms) => {
+        this.fadeMs = Math.max(0, ms);
+      },
+      limits: () => ({ maxVoices: this.voices.limit, fadeMs: this.fadeMs, evictions: this.evictions, voices: this.voices.size }),
     };
   }
 
@@ -244,9 +329,19 @@ export class GameAudio implements AudioPort {
   private applySilence(silent: boolean): void {
     const manager = this.manager;
     if (!manager) return;
-    manager.mute = silent;
     this.musicMaster?.gain.setTargetAtTime(silent ? 0 : 1, manager.context.currentTime, MUTE_SMOOTH_SEC);
-    if (silent) for (const voice of this.voices.drain()) this.stopVoice(voice);
+    if (this.muteTimer !== null) window.clearTimeout(this.muteTimer);
+    this.muteTimer = null;
+    if (silent) {
+      // голоса затухают за fadeMs; mute менеджера (мгновенный) ставится после, когда звучать уже нечему
+      for (const voice of this.voices.drain()) this.retire(voice, 'silence');
+      if (this.fadeMs <= 0) manager.mute = true;
+      else
+        this.muteTimer = window.setTimeout(() => {
+          this.muteTimer = null;
+          if (this.volume.silent) manager.mute = true;
+        }, this.fadeMs + FADE_STOP_MARGIN_MS);
+    } else manager.mute = false;
     this.player?.tick(this.canPlay());
   }
 
@@ -284,16 +379,49 @@ export class GameAudio implements AudioPort {
     const gain = voice.sound.volumeNode.gain;
     gain.setValueAtTime(volume, Math.max(now, end - slice.fadeOutMs / 1000));
     gain.linearRampToValueAtTime(0, end);
-    voice.timer = window.setTimeout(() => this.stopVoice(voice), slice.durationSec * 1000);
+    voice.timer = window.setTimeout(() => this.retire(voice, 'end'), slice.durationSec * 1000);
   }
 
   private endVoice(voice: Voice): void {
+    voice.state = 'done';
     this.voices.remove(voice);
     this.dispose(voice);
   }
 
-  private stopVoice(voice: Voice): void {
+  /**
+   * Снять голос одним путём для вытеснения, тишины и конца куска файла: громкость к 0 за fadeMs, затем stop и
+   * освобождение (voice-fade.ts). Голос, который уже затухает или снят, второй раз не снимается.
+   */
+  private retire(voice: Voice, reason: RetireReason): void {
+    const manager = this.manager;
+    if (!manager || !beginRetire(voice)) return;
     this.voices.remove(voice);
+    if (reason === 'evict') this.evictions += 1;
+    const now = manager.context.currentTime;
+    const plan = retirePlan(now, voice.startSec, this.fadeMs);
+    const gain = voice.sound.volumeNode.gain;
+    const fromGain = gain.value;
+    this.noteRetire({ slot: voice.slot, reason, kind: plan.kind, fadeMs: plan.kind === 'fade' ? this.fadeMs : 0, fromGain });
+    if (voice.timer !== null) window.clearTimeout(voice.timer);
+    voice.timer = null;
+    if (plan.kind === 'stop') {
+      this.finish(voice);
+      return;
+    }
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(fromGain, now);
+    gain.linearRampToValueAtTime(0, plan.endSec);
+    voice.timer = window.setTimeout(() => this.finish(voice), plan.stopAfterMs);
+  }
+
+  private noteRetire(entry: RetireLogEntry): void {
+    this.retireLog.push(entry);
+    if (this.retireLog.length > RETIRE_LOG_LIMIT) this.retireLog.shift();
+    this.labHook?.retired(entry);
+  }
+
+  private finish(voice: Voice): void {
+    voice.state = 'done';
     if (voice.sound.isPlaying) voice.sound.stop();
     this.dispose(voice);
   }

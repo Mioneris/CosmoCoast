@@ -3,7 +3,7 @@
 // Ноты тапа выбирает модель мелодии (melody.ts); здесь только слоты. Сдвиг высоты — строй трека (tuneCents), в пределах ±2 полутонов.
 import type { GameEvent } from '../../core/events';
 import type { Config, Tier } from '../../data/types';
-import { noteSlot, type SoundSlot } from '../../services/ports';
+import { noteSlot, type SoundSlot, type SoundSource } from '../../services/ports';
 
 export interface SoundCue {
   readonly slot: SoundSlot;
@@ -11,6 +11,8 @@ export interface SoundCue {
   readonly delayMs: number;
   /** Громкость вместо усиления слота, дБ (мотив открытия). */
   readonly gainDb?: number;
+  /** Группа источника (Ф23): тап, мотив, искра, арпеджио ★★. */
+  readonly source: SoundSource;
 }
 
 /** Предел сдвига высоты записи (spec «Звук», допущение 09.11). */
@@ -18,15 +20,15 @@ export const MAX_SHIFT_SEMITONES = 2;
 
 /** Слои одного лопания по нотам модели мелодии (midi): ★ — нота и искра; ★★ — арпеджио и искра; tune — строй трека, полутоны. */
 export function popCues(tier: Tier, midis: readonly number[], tune: number, audio: Config['audio']): SoundCue[] {
-  const notes: SoundCue[] = midis.map((midi, i) => ({ slot: noteSlot(midi), semitones: tune, delayMs: tier === 'legend' ? i * audio.legendArp.gapMs : 0 }));
-  if (tier === 'rare') return [...notes, { slot: 'pop-rare-spark', semitones: tune, delayMs: audio.sparkDelayMs.rare }];
-  if (tier === 'legend') return [...notes, { slot: 'pop-legend-spark', semitones: tune, delayMs: audio.sparkDelayMs.legend }];
+  const notes: SoundCue[] = midis.map((midi, i) => ({ slot: noteSlot(midi), semitones: tune, delayMs: tier === 'legend' ? i * audio.legendArp.gapMs : 0, source: tier === 'legend' ? 'arp' : 'tap' }));
+  if (tier === 'rare') return [...notes, { slot: 'pop-rare-spark', semitones: tune, delayMs: audio.sparkDelayMs.rare, source: 'spark' }];
+  if (tier === 'legend') return [...notes, { slot: 'pop-legend-spark', semitones: tune, delayMs: audio.sparkDelayMs.legend, source: 'spark' }];
   return notes;
 }
 
 /** Мотив открытия: две ноты подряд (V, затем тоника выше), общий строй трека и своя громкость; два голоса, ToneGate не применяется. */
 export function discoveryCues(motif: readonly number[], tune: number, newCard: Config['audio']['newCard']): SoundCue[] {
-  return motif.map((midi, i) => ({ slot: noteSlot(midi), semitones: tune, delayMs: newCard.delayMs + i * newCard.noteGapMs, gainDb: newCard.gainDb }));
+  return motif.map((midi, i) => ({ slot: noteSlot(midi), semitones: tune, delayMs: newCard.delayMs + i * newCard.noteGapMs, gainDb: newCard.gainDb, source: 'motif' }));
 }
 
 /**

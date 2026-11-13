@@ -1,0 +1,127 @@
+/* Аудио-лаборатория (Ф23): тёмная тема, крупно. Шрифт ≥ 20 px, кнопки и переключатели ≥ 72 px,
+   дорожка ползунка 16 px, ручка 44 px, спектр ≥ 360 px. Окно 1280×720: блок «Слушаем» без прокрутки. */
+:root {
+  --bg: #0d1117;
+  --card: #161b22;
+  --card2: #1f2630;
+  --line: #2d3540;
+  --text: #e9edf2;
+  --muted: #9aa5b1;
+  --on: #2ea043;
+  --on-bg: #133d22;
+  --off: #59636e;
+  --changed: #f0b429;
+  --accent: #58a6ff;
+  --danger: #e5484d;
+  --zone: rgba(240, 180, 41, 0.12);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 20px/1.25 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+small, .small { font-size: 20px; color: var(--muted); }
+.en { color: var(--muted); font-size: 20px; font-weight: 400; }
+
+/* ——— верх ——— */
+.top {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: stretch; gap: 10px;
+  padding: 4px 12px; background: #0b0f14; border-bottom: 1px solid var(--line);
+}
+.link { display: flex; flex-direction: column; justify-content: center; min-width: 300px; max-width: 380px; }
+.link .dot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; background: var(--danger); }
+.link.ok .dot { background: var(--on); }
+.link select { min-height: 44px; background: var(--card2); border: 1px solid var(--line); border-radius: 8px; margin-top: 2px; }
+.presets { display: flex; gap: 8px; flex: 1; }
+.presets button { flex: 1; min-height: 72px; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; line-height: 1.1; }
+.presets button:hover { border-color: var(--accent); }
+.crack {
+  min-width: 220px; min-height: 72px; border: 0; border-radius: 12px;
+  background: var(--danger); color: #fff; font-size: 30px; font-weight: 800; letter-spacing: 0.5px; line-height: 1;
+}
+.crack small { display: block; font-size: 20px; color: #ffe; font-weight: 400; margin-top: 4px; }
+.crack.flash { background: #fff; color: var(--danger); }
+
+/* ——— сетка ——— */
+.main { display: grid; grid-template-columns: 740px 1fr; gap: 10px; padding: 6px 12px; align-items: start; }
+.lower { display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 10px; padding: 0 12px 12px; }
+@media (max-width: 1180px) { .main { grid-template-columns: 1fr; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 10px; min-width: 0; }
+.card h2 { margin: 0 0 4px; font-size: 22px; font-weight: 700; }
+.card h3 { margin: 6px 0 4px; font-size: 20px; color: var(--muted); font-weight: 600; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: stretch; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+
+/* ——— переключатель ——— */
+.tg {
+  position: relative; min-height: 72px; text-align: left; padding: 4px 10px;
+  background: var(--card2); border: 2px solid var(--line); border-radius: 10px; line-height: 1.15;
+}
+.tg .name { display: block; font-weight: 600; }
+.tg .state { font-weight: 800; color: var(--off); }
+.tg.on { background: var(--on-bg); border-color: var(--on); }
+.tg.on .state { color: #7ee2a0; }
+.tg .game { color: var(--muted); }
+.changed { outline: 3px solid var(--changed); outline-offset: -1px; }
+.back {
+  min-height: 44px; min-width: 44px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid var(--changed); background: transparent; color: var(--changed);
+}
+.tg .back { position: absolute; right: 4px; bottom: 4px; min-height: 36px; min-width: 36px; padding: 0 6px; }
+.hidden { display: none; }
+
+/* ——— трек ——— */
+.track { min-height: 72px; padding: 4px 6px; background: var(--card2); border: 2px solid var(--line); border-radius: 10px; line-height: 1.1; }
+.track.sel { border-color: var(--accent); background: #10233d; font-weight: 700; }
+.track.game-track::after { content: ' · в игре'; color: var(--muted); font-weight: 400; }
+
+/* ——— ползунок ——— */
+.sl { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 4px 6px; border-radius: 10px; }
+.sl .head { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.sl .val { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sl .foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 44px; }
+.sl input[type=range] { width: 100%; height: 44px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; }
+.sl input[type=range]::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: var(--line); }
+.sl input[type=range]::-moz-range-track { height: 16px; border-radius: 8px; background: var(--line); }
+.sl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 44px; height: 44px; margin-top: -14px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; }
+.sl input[type=range]::-moz-range-thumb { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; }
+.sl.disabled { opacity: 0.45; }
+
+/* ——— выбор ——— */
+.seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.seg button { flex: 1; min-height: 72px; min-width: 120px; padding: 4px 8px; background: var(--card2); border: 2px solid var(--line); border-radius: 10px; line-height: 1.1; }
+.seg button.sel { border-color: var(--accent); background: #10233d; font-weight: 700; }
+.seg-wrap { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.seg-wrap .head { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 44px; }
+.btn { min-height: 72px; padding: 4px 14px; background: var(--card2); border: 2px solid var(--line); border-radius: 10px; }
+.btn.primary { border-color: var(--accent); }
+.btn.small-btn { min-height: 44px; }
+.num { width: 120px; min-height: 44px; background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; }
+
+/* ——— видно и слышно ——— */
+.spectrum-wrap { position: relative; }
+canvas.spectrum { display: block; width: 100%; height: 360px; background: #05080c; border-radius: 8px; }
+.tip { position: absolute; pointer-events: none; background: rgba(0, 0, 0, 0.85); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.meters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
+.meter { background: var(--card2); border-radius: 10px; padding: 4px 8px; }
+.meter .big { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.meter.alarm .big { color: var(--danger); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 12px; margin-top: 6px; }
+.stats div span { color: var(--muted); }
+.journal { max-height: 300px; overflow: auto; margin-top: 6px; background: #05080c; border-radius: 8px; padding: 4px 8px; font-variant-numeric: tabular-nums; }
+.journal div { white-space: nowrap; }
+.journal .skip { color: var(--muted); }
+.journal .evict { color: var(--changed); }
+
+/* ——— отметки ——— */
+.marks { margin: 6px 0; max-height: 320px; overflow: auto; }
+.marks div { padding: 4px 0; border-bottom: 1px solid var(--line); }
+textarea.fallback { width: 100%; min-height: 200px; background: #05080c; color: var(--text); border: 1px solid var(--changed); border-radius: 8px; font: 18px/1.3 ui-monospace, monospace; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--on); color: #fff; padding: 12px 20px; border-radius: 10px; z-index: 10; }
+.see-head { justify-content: space-between; align-items: center; }
+.tg .line2 { display: block; }
+.card.listen { padding-bottom: 4px; }

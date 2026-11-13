@@ -15,8 +15,11 @@
 //   ?bench=1     — замер fps: 7 тел всегда и полный пул частиц (tests/perf/fps.mjs);
 //   ?mute=1      — платформа «выключила звук» на старте (причина тишины «платформа», VolumeController);
 //                  платформа при этом — заглушка, сейв и реклама остаются на Bridge;
-//   ?calm=fast   — спокойные фразы чаще: пауза в тапах 1 с, шёпот 15 с, промежуток 5 с.
-import type { Lang } from '../data/types';
+//   ?calm=fast   — спокойные фразы чаще: пауза в тапах 1 с, шёпот 15 с, промежуток 5 с;
+//   ?latency=interactive|balanced|playback — размер буфера Web Audio вместо config.audio.latencyHint (Ф23);
+//   ?lab=1       — аудио-лаборатория (Ф23): игра на связи с панелью /audio-lab/; подразумевает ?bridge=0,
+//                  если не задан ?bridge=1; скрытая вкладка не глушит звук.
+import type { Lang, LatencyHint } from '../data/types';
 import { toLang } from '../i18n';
 
 export interface DevParams {
@@ -35,6 +38,15 @@ export interface DevParams {
   /** false — ?bridge=0: Bridge не инициализируется. */
   readonly bridge: boolean;
   readonly seed: number | null;
+  readonly latency: LatencyHint | null;
+  /** ?lab=1: аудио-лаборатория. */
+  readonly lab: boolean;
+}
+
+const LATENCY_HINTS: readonly LatencyHint[] = ['interactive', 'balanced', 'playback'];
+
+function latencyHint(raw: string | null): LatencyHint | null {
+  return LATENCY_HINTS.find((hint) => hint === raw) ?? null;
 }
 
 const DUST_MAX = 1_000_000;
@@ -59,6 +71,8 @@ export function readDevParams(search: string, sectorCount = 5): DevParams {
   const bar = numberIn(params.get('bar'), 0, BAR_MAX);
   const charge = numberIn(params.get('charge'), 0, BAR_MAX);
   const seed = numberIn(params.get('seed'), 0, SEED_MAX);
+  const lab = flag(params, 'lab');
+  const bridgeParam = params.get('bridge');
   return {
     lang: toLang(params.get('lang')),
     holdBoot: flag(params, 'hold'),
@@ -72,8 +86,11 @@ export function readDevParams(search: string, sectorCount = 5): DevParams {
     charge: charge !== null && Number.isInteger(charge) ? charge : null,
     mute: flag(params, 'mute'),
     calmFast: params.get('calm') === 'fast',
-    bridge: params.get('bridge') !== '0',
+    // лаборатория идёт без Bridge (нет паузы по фокусу и рекламы), если Bridge не попросили явно
+    bridge: lab ? bridgeParam === '1' : bridgeParam !== '0',
     seed: seed !== null && Number.isInteger(seed) ? seed : null,
+    latency: latencyHint(params.get('latency')),
+    lab,
   };
 }
 

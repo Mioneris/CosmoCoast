@@ -47,6 +47,7 @@ import { StubPlatform } from './services/platform/stub';
 import { MathRng } from './services/random/math-rng';
 import { SaveScheduler } from './services/save/save-scheduler';
 import { StubAds } from './services/stub/ads-stub';
+import type { PlayOptions, SoundSlot } from './services/ports';
 
 const GAME_PARENT_ID = 'game';
 
@@ -122,9 +123,11 @@ async function main(): Promise<void> {
   audio.setMuted(!core.status().sound);
   // сигналы платформы (звук, пауза, окно рекламы) — одним местом: game/platform-wiring.ts
   wirePlatformSignals({ platform, audio, saver, gate: host.gate, armGuard: () => session.armGuard() });
+  // ?lab=1 (Ф23): скрытое окно не глушит звук — слушать при перекрытой игре; кадры браузер всё равно остановит
+  const hiddenSilences = !(dev?.lab ?? false);
   const syncHidden = (): void => {
     journal.log(`visibility ${document.hidden ? 'hidden' : 'visible'}`);
-    if (document.hidden) audio.pauseAll('hidden');
+    if (document.hidden && hiddenSilences) audio.pauseAll('hidden');
     else audio.resumeAll('hidden');
     host.gate.hold('hidden', document.hidden);
   };
@@ -185,6 +188,7 @@ async function main(): Promise<void> {
   ];
 
   const maxDpr = dev?.maxDpr ?? MAX_DEVICE_PIXEL_RATIO;
+  const latencyHint = dev?.latency ?? config.audio.latencyHint;
   game = new Phaser.Game(
     createGameConfig({
       parent: GAME_PARENT_ID,
@@ -192,6 +196,7 @@ async function main(): Promise<void> {
       cssZoom: cssZoom(window, maxDpr),
       backgroundColor: theme.top,
       scenes,
+      latencyHint,
     }),
   );
   const phaser = game;
@@ -237,7 +242,14 @@ async function main(): Promise<void> {
     hooks.__cosmoGame = phaser;
     hooks.__cosmoStore = store;
     hooks.__cosmoWarmup = screenWarmup;
-    hooks.__cosmoAudio = { debug: () => audio.debug(), platform };
+    let lab: { debug: () => unknown } | null = null;
+    hooks.__cosmoAudio = { debug: () => ({ ...audio.debug(), lab: lab?.debug() ?? null }), platform, play: (slot: SoundSlot, opts?: PlayOptions) => audio.play(slot, opts) };
+    // аудио-лаборатория (Ф23): модуль грузится только при ?lab=1 и только в dev — в сборку не попадает
+    if (import.meta.env.DEV && dev.lab) {
+      void import('./dev/audio-lab').then(({ startAudioLab }) => {
+        lab = startAudioLab({ audio, labTrack: (id) => director.labTrack(id), gameTrack: () => core.status().track, config: config.audio, tracks: musicFile.tracks, game: phaser, stats, latency: latencyHint });
+      });
+    }
     hooks.__cosmoBridge = { status: services.bridge, journal: () => journal.tail(), saver, host };
   }
 }

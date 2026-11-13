@@ -18,6 +18,18 @@ describe('dev-параметры адреса', () => {
     expect(readDevParams('').seed).toBeNull();
   });
 
+  it('?lab=1 подразумевает ?bridge=0, если не задан ?bridge=1; ?latency — категория буфера', () => {
+    expect(readDevParams('?lab=1')).toMatchObject({ lab: true, bridge: false });
+    expect(readDevParams('?lab=1&bridge=1')).toMatchObject({ lab: true, bridge: true });
+    expect(readDevParams('?lab=0')).toMatchObject({ lab: false, bridge: true });
+    expect(readDevParams('').lab).toBe(false);
+    expect(readDevParams('?latency=playback').latency).toBe('playback');
+    expect(readDevParams('?latency=balanced').latency).toBe('balanced');
+    expect(readDevParams('?latency=interactive').latency).toBe('interactive');
+    expect(readDevParams('?latency=0.1').latency).toBeNull();
+    expect(readDevParams('').latency).toBeNull();
+  });
+
   it('?ads=ok включает заглушку rewarded, ?dust — стартовая пыль', () => {
     expect(readDevParams('?ads=ok').adsOk).toBe(true);
     expect(readDevParams('?ads=1').adsOk).toBe(false);

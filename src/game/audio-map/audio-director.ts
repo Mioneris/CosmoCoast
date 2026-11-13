@@ -35,12 +35,12 @@ export class AudioDirector {
 
   /** Кнопка сработала (ButtonPress, тап по плитке или строке экрана). */
   uiTap(): void {
-    this.deps.audio.play('ui-tap');
+    this.deps.audio.play('ui-tap', { source: 'ui' });
   }
 
   /** Анимация гиперпрыжка пошла (первый кадр в сцене игры): кусок файла hyperjump идёт вместе со вспышкой. */
   hyperjumpStarted(): void {
-    this.deps.audio.play('hyperjump');
+    this.deps.audio.play('hyperjump', { source: 'hyperjump' });
   }
 
   handle(events: readonly GameEvent[]): void {
@@ -75,7 +75,7 @@ export class AudioDirector {
         break;
     }
     const slot = eventSlot(e);
-    if (slot) audio.play(slot);
+    if (slot) audio.play(slot, { source: 'ui' });
   }
 
   private onPop(id: number, tier: Tier): void {
@@ -87,14 +87,19 @@ export class AudioDirector {
     if (!this.gate.allow(now, audio.minToneGapMs)) return;
     const notes = tier === 'legend' ? this.melody.arpeggio(size, now, audio.legendArp.notes) : [this.melody.next(size, now)];
     for (const cue of popCues(tier, notes, this.melody.tuneSemitones, audio)) {
-      this.deps.audio.play(cue.slot, { semitones: cue.semitones, delayMs: cue.delayMs });
+      this.deps.audio.play(cue.slot, { semitones: cue.semitones, delayMs: cue.delayMs, source: cue.source });
     }
   }
 
   /** Новая карточка: мотив V → I′ в тональности текущего трека, мимо ToneGate (он относится только к лопанию). */
   private onDiscovery(): void {
     const cues = discoveryCues(discoveryMotif(this.melody.tonality), this.melody.tuneSemitones, this.deps.config.audio.newCard);
-    for (const cue of cues) this.deps.audio.play(cue.slot, { semitones: cue.semitones, delayMs: cue.delayMs, ...(cue.gainDb !== undefined ? { gainDb: cue.gainDb } : {}) });
+    for (const cue of cues) this.deps.audio.play(cue.slot, { semitones: cue.semitones, delayMs: cue.delayMs, source: cue.source, ...(cue.gainDb !== undefined ? { gainDb: cue.gainDb } : {}) });
+  }
+
+  /** Dev-лаборатория (Ф23): трек без покупки — музыка и тональность нот, сейв и ядро не меняются. */
+  labTrack(id: string): void {
+    this.setTrack(id);
   }
 
   /** Трек стал текущим: музыка и тональность мелодии (со следующего тапа). */

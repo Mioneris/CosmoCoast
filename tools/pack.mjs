@@ -4,6 +4,7 @@
 // Ф9: playgama-bridge-config.json рядом с index.html (валидный JSON) и playgama-bridge.js без правок
 // (побайтное совпадение с node_modules/@playgama/bridge — иначе check-urls считает его адреса нарушением).
 // Ф10а: архив больше config.json → release.maxArchiveBytes — ошибка (один архив для всех площадок ≤ 30 МБ).
+// Ф23: аудио-лаборатория (src/dev/audio-lab, tools/audio-lab) в сборку не попадает — в dist нет её строк и файлов.
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, relative, resolve, sep } from 'node:path';
@@ -72,6 +73,21 @@ function checkBridge(paths) {
   if (/\b(async|defer)\b|type="module"/i.test(firstScript)) fail(`${BRIDGE_FILE} подключён async/defer/module`, [firstScript]);
 }
 
+/** Строки и пути лаборатории Ф23, которых не должно быть в сборке. */
+const LAB_MARKERS = ['audio-lab', 'cosmo-lab', 'cosmo-click-detector'];
+
+function checkNoLab(files, paths) {
+  const hits = [];
+  paths.forEach((p, i) => {
+    if (p.includes('audio-lab') || p.startsWith('tools/')) hits.push(`файл ${p}`);
+    if (!/\.(js|html|css|json|mjs|txt)$/i.test(p)) return;
+    const text = readFileSync(files[i], 'utf8');
+    for (const marker of LAB_MARKERS) if (text.includes(marker)) hits.push(`${p}: «${marker}»`);
+  });
+  if (hits.length > 0) fail('в сборку попала аудио-лаборатория (Ф23):', hits);
+  console.log('pack: аудио-лаборатории в сборке нет');
+}
+
 function main() {
   run('npm run build');
 
@@ -83,6 +99,7 @@ function main() {
 
   const files = listFiles(DIST);
   const paths = checkDist(files);
+  checkNoLab(files, paths);
 
   const { version } = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
   const archiveName = `cosmo-coast-${version}-${shortHash()}.zip`;
