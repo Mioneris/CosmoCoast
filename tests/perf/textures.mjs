@@ -3,6 +3,7 @@
 // Запуск: node tests/perf/textures.mjs [минут=5]. Playwright — из окружения (NODE_PATH), как в fps.mjs.
 // Оценка МБ — RGBA без сжатия (ширина × высота × 4), то есть то, что текстуры занимают в видеопамяти.
 /* global process */
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 
@@ -10,6 +11,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
 const minutes = Number(process.argv[2] ?? 5);
+const SPECIES_COUNT = JSON.parse(readFileSync(new URL('../../assets/species.json', import.meta.url), 'utf8')).length;
 const VIEWPORT = { width: 540, height: 960 };
 const PORT = 5196;
 const mb = (bytes) => (bytes / 1048576).toFixed(1);
@@ -66,7 +68,7 @@ try {
       await page.waitForTimeout(150);
     }
     await page.waitForTimeout(800);
-    line('после прохода по атласу (сектор 1 → арт всех 50 карточек)', await tex(page));
+    line(`после прохода по атласу (сектор 1 → арт всех ${SPECIES_COUNT} карточек)`, await tex(page));
     await page.close();
   }
   // 2. ?sector=5: сразу и через N минут игры с тапами

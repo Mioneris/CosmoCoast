@@ -5,8 +5,12 @@
 // свайп по карте не лопает тела и не открывает плашку; текстуры карты освобождаются при закрытии атласа.
 // Разовая проверка, в npm run check не входит. Запуск: node tests/e2e/f13.mjs
 /* global process */
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
+
+// число карточек — из каталога (с Ф22 — 73), а не зашитое
+const SPECIES_COUNT = JSON.parse(readFileSync(new URL('../../assets/species.json', import.meta.url), 'utf8')).length;
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -200,7 +204,8 @@ console.log('# Карта галактики');
   await pg.mouse.click(102, 144); // «Карточки»
   await pg.waitForTimeout(300);
   check((await scene(pg, 'atlas', (s) => s.galaxy.debug.selected)) === null, 'смена вкладки закрывает плашку');
-  check((await scene(pg, 'atlas', (s) => s.cards.length)) === 50, '50 карточек на вкладке «Карточки» не задеты');
+  const cardsLen = await scene(pg, 'atlas', (s) => s.cards.length);
+  check(cardsLen === SPECIES_COUNT, `${SPECIES_COUNT} карточек на вкладке «Карточки» не задеты`, String(cardsLen));
   await pg.mouse.click(270, 144);
   await pg.waitForTimeout(400);
 
