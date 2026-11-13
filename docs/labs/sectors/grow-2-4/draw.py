@@ -181,19 +181,24 @@ def meteor_shower():
 
 
 def planet_moonlet():
-    cx, cy, r = 45, 55, 19
-    rot, rx, ry = -22, 41, 12
-    mx, my = ellipse_pt(cx, cy, rx, ry, rot, 22)
-    s = glow(r + 3, cx, cy)
-    s += line(ell_arc(cx, cy, rx, ry, rot, 0, 180) + ell_arc(cx, cy, rx, ry, rot, 180, 360), "{light}", 2, ".6",
-              ' stroke-dasharray="5 4"')
+    """«Мир-вихрь» (id оставлен): без луны и орбиты (спутники даёт игра, запрос №11).
+    Фишка — тёмный глаз-вихрь бури, широкая светлая полоса по диагонали и облачные кучи на лимбе
+    (бугры в силуэте)."""
+    cx, cy, r = 50, 53, 22
+    cid = "planet-moonlet-c"
+    s = glow(r + 2, cx, cy)
     s += circ(cx, cy, r, "{base}")
-    s += band(cx, cy, r, 44, 49, "{dark}", ".55") + band(cx, cy, r, 58, 63, "{dark}", ".55")
-    s += band(cx, cy, r, 51, 56, "{light}", ".35")
-    s += crescent(cx, cy, r) + rim(cx, cy, r * .82)
-    s += circ(cx - 7, cy - 7, 2.6, "#FFFFFF", ".3")
-    s += circ(mx, my, 6, "{light}") + circ(mx + 1.9, my + 1.5, 1.6, "{dark}")
-    s += circ(mx - 1.7, my - 1.9, 1.5, "{dark}") + crescent(mx, my, 6, ".3")
+    s += f'<clipPath id="{cid}"><circle cx="{cx}" cy="{cy}" r="{r}"/></clipPath>'
+    s += f'<g clip-path="url(#{cid})">'
+    s += '<rect x="14" y="40" width="72" height="11" fill="{light}" opacity=".5" transform="rotate(-18 50 53)"/>'
+    s += '<rect x="14" y="70" width="72" height="5" fill="{dark}" opacity=".45" transform="rotate(-18 50 53)"/>'
+    s += '<ellipse cx="59" cy="61" rx="13" ry="9.5" fill="none" stroke="{light}" stroke-width="2.4" opacity=".6" transform="rotate(-18 59 61)"/>'
+    s += '<ellipse cx="59" cy="61" rx="9" ry="6.2" fill="{dark}" opacity=".9" transform="rotate(-18 59 61)"/>'
+    s += line("M53 62Q58 67 64 62Q66 58 60 56", "{light}", 2, ".85")
+    s += "</g>"
+    s += crescent(cx, cy, r) + rim(cx, cy, r * .84)
+    s += "".join(circ(x, y, rr, "{light}", ".8") for x, y, rr in ((30.5, 63, 6.5), (27, 55, 5), (36, 71.5, 5.5), (26, 47, 3.4)))
+    s += circ(cx - 8, cy - 9, 2.6, "#FFFFFF", ".3")
     return s
 
 
@@ -364,7 +369,7 @@ def star_magnet():
 # id, название, тип, тир, основной hex, сдвиг оттенка второй палитры (None — одна палитра), hit_r, sector, hx/hy, функция
 BODIES = [
     ("meteor-shower", "Звездопад", "meteor", "common", "#BFD9FF", -25, 19, 2, 66, meteor_shower),
-    ("planet-moonlet", "Мир с луной", "planet", "common", "#9DB8E8", 25, 31, 3, None, planet_moonlet),
+    ("planet-moonlet", "Мир-вихрь", "planet", "common", "#9DB8E8", 25, 28, 3, None, planet_moonlet),
     ("ast-twin", "Двойной астероид", "asteroid", "common", "#B7A99A", 25, 29, 3, None, ast_twin),
     ("star-white", "Белый карлик", "star", "common", "#E9F2FF", -25, 25, 3, None, star_white),
     ("anom-prism", "Призма", "anomaly", "rare", "#CFE6FF", None, 30, 3, None, anom_prism),

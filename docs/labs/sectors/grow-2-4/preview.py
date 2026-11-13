@@ -18,7 +18,7 @@ THEMES = [("Тихая ночь", "#0B1026", "#1B2550"), ("Синтвейв", "#
 SIZES = [160, 80, 60]
 RISK = {  # новый вид -> существующие, с которыми может путаться (риски запроса №9)
     "meteor-shower": ["meteor", "meteor-bolide"],
-    "planet-moonlet": ["planet-ring", "planet-ice"],
+    "planet-moonlet": ["planet-gas", "planet-ice"],
     "ast-twin": ["ast-swarm", "ast-rock"],
     "star-white": ["star-blue", "star-pulsar"],
     "anom-prism": ["anom-wormhole", "planet-glass"],

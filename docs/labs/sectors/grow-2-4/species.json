@@ -30,7 +30,7 @@
  },
  {
   "id": "planet-moonlet",
-  "name": "Мир с луной",
+  "name": "Мир-вихрь",
   "kind": "planet",
   "tier": "common",
   "palettes": [
@@ -49,7 +49,7 @@
   ],
   "hx": null,
   "hy": null,
-  "hit_r": 31,
+  "hit_r": 28,
   "sizes": [
    "S",
    "M",
