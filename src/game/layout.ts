@@ -40,7 +40,7 @@ export const HUD_LAYOUT = {
   dust: { cx: ZONE.centerX, cy: 56, width: 190, height: 56, gemPx: 36, gap: 10, fontSize: FONT_SIZE.M },
   pause: { cx: 62, cy: 56, size: 64, iconPx: 44 },
   sound: { cx: 478, cy: 56, size: 64, iconPx: 44 },
-  jumpBar: { cx: ZONE.centerX, cy: 124, width: 340, height: 14, radius: 7, trackAlpha: 0.15, hitHeight: 40 },
+  jumpBar: { cx: ZONE.centerX, cy: 124, width: 340, height: 14, radius: 7, trackAlpha: 0.15, hitHeight: 40, soonMaxWidth: 340, soonHeight: 36, soonPadding: 20, soonFontSize: FONT_SIZE.S, soonFill: '#1B1F4A', soonStrokePx: 2, soonStrokeAlpha: 0.35 },
   sectorChip: { x: 24, y: 146, width: 152, height: 36, emblemPx: 24, checkPx: 20, padding: 10, fontSize: FONT_SIZE.S },
   /**
    * «×2»: правый край 516, y 162..218 (STYLE, «UI»). Ширина 208 (x 308..516), а не 176: группа «значок + Реклама + пыль + ×2»

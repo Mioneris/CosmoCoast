@@ -116,6 +116,23 @@ export class JumpBarFx {
     this.draw();
   }
 
+  /** Режим soon: звёзды возвращают места в пул, заливка и мигание гаснут (рисует только пустая Graphics). */
+  reset(): void {
+    for (const s of this.stars) {
+      s.img.setVisible(false);
+      this.spare.push(s.img);
+    }
+    this.pool()?.release(this.stars.length);
+    this.stars.length = 0;
+    this.shown = this.from = this.to = 0;
+    this.fillMs = Number.POSITIVE_INFINITY;
+    this.full = false;
+    this.lastAlpha = 0;
+    this.notFullMs = Number.POSITIVE_INFINITY;
+    this.drawnKey = '';
+    this.graphics.clear();
+  }
+
   destroy(): void {
     for (const s of this.stars) s.img.destroy();
     for (const img of this.spare) img.destroy();

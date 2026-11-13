@@ -1,5 +1,5 @@
 // E2E Ф13: полоска «до прыжка» (вариант F) и карта галактики на вкладке «Сектора».
-// Полоска (с Ф16 — в режиме «лопания»: ?sector=5, куплено всё, прыжка «в тот же сектор» нет): ?bar=50 — звёзды у переднего края
+// Полоска (с Ф25 — в режиме «лопания»: сектор 1 при открытых 1..2; на ?sector=5 вместо неё плашка «скоро», см. f25.mjs): ?bar=50 — звёзды у переднего края
 // заливки при росте; ?bar=59 — после лопания полоска мигает, на паузе стоит, после прыжка гаснет; scale не меняется. Карта: тап по области (в том числе под туманом) → плашка; покупка → туман
 // отступает → «Поехали!» → гиперпрыжок без interstitial; «Лететь» → interstitial travel; тап по пустому закрывает плашку;
 // свайп по карте не лопает тела и не открывает плашку; текстуры карты освобождаются при закрытии атласа.
@@ -56,6 +56,16 @@ async function open(query) {
   return pg;
 }
 
+// Ф25: на ?sector=5 вместо полоски плашка «скоро». Полоска «лопания» — в секторе 1 при открытых 1..2 (рубеж выше текущего).
+async function openBelow(query) {
+  const pg = await open(query);
+  await pg.evaluate(() => {
+    window.__cosmoGame.scene.getScene('game').deps.session.run((c) => c.load(JSON.stringify({ ...c.snapshot(), sector: 1 })));
+  });
+  await pg.waitForTimeout(200);
+  return pg;
+}
+
 async function popOne(pg) {
   for (let i = 0; i < 80; i++) {
     const ok = await pg.evaluate(() => {
@@ -76,7 +86,7 @@ const bar = (pg) => scene(pg, 'hud', (h) => ({ ...h.barFx.debug, scale: h.pulses
 // ---------- полоска ----------
 console.log('# Полоска «до прыжка», вариант F');
 {
-  const pg = await open('sector=5&bar=50&fps=1');
+  const pg = await openBelow('sector=2&bar=50&fps=1');
   const before = await bar(pg);
   check(before.stars === 0 && !before.full && before.overlayAlpha === 0, 'старт: звёзд нет, накладки нет', JSON.stringify(before));
   const seen = [];
@@ -106,7 +116,7 @@ console.log('# Полоска «до прыжка», вариант F');
 }
 
 {
-  const pg = await open('sector=5&bar=59');
+  const pg = await openBelow('sector=2&bar=59');
   await popOne(pg);
   await pg.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
   await pg.waitForTimeout(400);
@@ -155,10 +165,12 @@ console.log('# Полоска «до прыжка», вариант F');
   await pg.waitForTimeout(500);
   check(await pg.evaluate(() => window.__cosmoGame.scene.isActive('jump')), 'тап по полной полоске после «×» открывает оверлей');
   await pg.mouse.click(270, 574);
-  await pg.waitForFunction(() => { const st = window.__cosmoGame.scene.getScene('game').deps.session.core.status(); return st.sector === 1 && !st.hyperjumping; }, null, { timeout: 8000 }).catch(() => undefined);
+  await pg.waitForFunction(() => { const st = window.__cosmoGame.scene.getScene('game').deps.session.core.status(); return st.sector === 2 && !st.hyperjumping; }, null, { timeout: 8000 }).catch(() => undefined);
   await pg.waitForTimeout(400);
   const after = await bar(pg);
-  check(!after.full && after.overlayAlpha === 0 && after.shown === 0, 'после прыжка полоска пуста, накладка и ореол погасли', JSON.stringify(after));
+  // прилёт на рубеж 2: полоска в режиме «пыль», заливка = пыль / цена (не 0), счётчик лопаний обнулён
+  const st = await core(pg, (c) => c.status());
+  check(!after.full && after.overlayAlpha === 0 && st.jumpProgress === 0 && Math.abs(after.shown - st.jumpBarFill) < 1e-3, 'после прыжка счётчик обнулён, не полная, накладка и ореол погасли, заливка = пыль / цена', JSON.stringify(after));
   await pg.close();
 }
 

@@ -275,7 +275,7 @@ export class AtlasScene extends Phaser.Scene {
     this.filter = 'all';
     this.dwell = new Map();
     this.newIds = new Set(session.core.unseenIds());
-    this.chrome.setGoal(this.showGoalLine ? t('ui.hint.goal', { m: session.core.status().atlas.total }) : '');
+    this.updateGoal();
     this.galaxy.resync();
     this.refresh(true);
     this.musicScroll?.setContentHeight(this.music?.contentHeight ?? 0, true);
@@ -458,6 +458,17 @@ export class AtlasScene extends Phaser.Scene {
       this.music?.ensureRows(this.musicScroll?.offset ?? 0);
     }
     if (tab === 0 && rebind) this.syncCards(true);
+    this.updateGoal();
+  }
+
+  /**
+   * Слот под заголовком (y 96): на «Секторах» при всех купленных — «Новые галактики скоро» (Ф25), строка цели
+   * ui.hint.goal там не показывается; на остальных вкладках — строка цели при первом открытии.
+   */
+  private updateGoal(): void {
+    const status = this.deps.session.core.status();
+    if (this.tab === 1) this.chrome.setGoal(status.nextSector === null ? t('ui.jump.soon') : '');
+    else this.chrome.setGoal(this.showGoalLine ? t('ui.hint.goal', { m: status.atlas.total }) : '');
   }
 
   private setTabVisibility(tab: number): void {
@@ -504,6 +515,7 @@ export class AtlasScene extends Phaser.Scene {
     if (this.hidden || !this.warm.done) return;
     if (events.some((e) => e.type === 'SectorBought' || e.type === 'DustChanged' || e.type === 'CardSeen')) this.refresh(false);
     const bought = events.find((e) => e.type === 'SectorBought');
+    if (bought) this.updateGoal();
     if (bought?.type === 'SectorBought') this.galaxy.onCoreChanged(bought.sector);
     else if (events.some((e) => e.type === 'DustChanged')) this.galaxy.onCoreChanged(null);
     if (events.some((e) => e.type === 'DustChanged' || e.type === 'TrackUnlocked' || e.type === 'TrackChanged')) {

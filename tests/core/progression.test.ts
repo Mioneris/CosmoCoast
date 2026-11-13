@@ -4,7 +4,7 @@ import { atlasGoal, sectorGoal } from '../../src/core/goals/goals';
 import { shouldShowAtlasHint, shouldShowJumpHint, shouldShowTapHint } from '../../src/core/onboarding/hints';
 import { addJumpProgress, jumpBarState, type JumpBarInput } from '../../src/core/progression/jump-bar';
 import { rareFindCandidates } from '../../src/core/progression/rare-find';
-import { checkBuySector, jumpTarget, nextSectorToBuy } from '../../src/core/progression/sectors';
+import { checkBuySector, nextSectorToBuy } from '../../src/core/progression/sectors';
 import { catalog, config } from './helpers';
 
 const target = config.jump.progressTarget;
@@ -54,11 +54,16 @@ describe('режим полоски (Ф16)', () => {
     expect(state([1, 2], 1, 0, 20).full).toBe(false);
   });
 
-  it('все сектора релиза куплены: «лопания» по кругу; один выпущенный сектор — прыжка нет', () => {
-    expect(state([1, 2, 3, 4, 5], 5, 0, 60)).toMatchObject({ mode: 'pops', full: true, target: 1, action: 'fly' });
-    expect(state([1, 2, 3, 4, 5], 2, 0, 60)).toMatchObject({ target: 3, full: true });
-    expect(state([1, 2, 3, 4, 5], 5, 0, 30)).toMatchObject({ fill: 0.5, full: false });
-    expect(state([1], 1, 0, 60, 1)).toMatchObject({ mode: 'pops', full: false, target: 1 });
+  it('все сектора релиза куплены (Ф25): «скоро» из любого текущего сектора, не полная, заливки нет, цели прыжка нет', () => {
+    for (const current of [1, 2, 3, 4, 5]) {
+      expect(state([1, 2, 3, 4, 5], current, 99_999, 60)).toMatchObject({ mode: 'soon', fill: 0, full: false, target: current });
+    }
+    expect(state([1], 1, 99_999, 60, 1)).toMatchObject({ mode: 'soon', full: false });
+  });
+
+  it('выпущено больше купленного — полоска возвращается: на рубеже «пыль», ниже «лопания»', () => {
+    expect(state([1, 2, 3, 4, 5], 5, 0, 0, 6)).toMatchObject({ mode: 'dust', target: 6 });
+    expect(state([1, 2, 3, 4, 5], 2, 0, 60, 6)).toMatchObject({ mode: 'pops', full: true });
   });
 
   it('прыжка в тот же сектор нет ни в одном состоянии', () => {
@@ -83,12 +88,6 @@ describe('сектора', () => {
     expect(checkBuySector(2, [1], 0, config.sectors, 5)).toBe('noDust');
     expect(checkBuySector(4, [1, 2, 3], 99_999, config.sectors, 3)).toBe('notReleased');
     expect(nextSectorToBuy([1, 2, 3], 3)).toBeNull();
-  });
-
-  it('цель прыжка — следующий открытый по кругу; один сектор — он же', () => {
-    expect(jumpTarget([1], 1)).toBe(1);
-    expect(jumpTarget([1, 2, 3], 1)).toBe(2);
-    expect(jumpTarget([1, 2, 3], 3)).toBe(1);
   });
 
 });

@@ -159,6 +159,22 @@ describe('прыжок по полоске', () => {
     expect(core.status().jumpProgress).toBe(0);
   });
 
+  it('Ф25: все сектора куплены → режим soon: 60 лопаний оверлея не дают, подсказки и firstJump нет, прыжок отказывает', () => {
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, sectors: [1, 2, 3, 4, 5], sector: 5, jumpProgress: target - 1 }), 5);
+    const ev = popMany(core, 1);
+    expect(has(ev, 'JumpReady')).toBe(false);
+    expect(core.status()).toMatchObject({ jumpBarMode: 'soon', jumpBarFull: false, jumpBarFill: 0 });
+    expect(core.status().flags.firstJump).toBe(false);
+    expect(core.openJumpOverlay()).toEqual([{ type: 'CommandRejected', command: 'openJumpOverlay', reason: 'barNotFull' }]);
+    expect(core.startJump()).toEqual([{ type: 'CommandRejected', command: 'startJump', reason: 'barNotFull' }]);
+  });
+
+  it('Ф25: jumpHint в режиме soon не выдаётся', () => {
+    const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, sectors: [1, 2, 3, 4, 5], sector: 5, jumpProgress: config.onboarding.hints.jumpBarAtBodies - 1 }), 5);
+    const ev = popMany(core, 1);
+    expect(ev.some((e) => e.type === 'HintShown' && e.hint === 'jumpHint')).toBe(false);
+  });
+
   it('один открытый сектор (игрок на рубеже, пыли нет): 60 лопаний полоску не наполняют, оверлея и прыжка нет', () => {
     const core = makeCore(saveJson({ species: { 'comet-ice': 1 }, jumpProgress: target - 1 }));
     const ev = popMany(core, 1);
@@ -234,11 +250,10 @@ describe('полоска ведёт вперёд (Ф12)', () => {
     expect(ready).toMatchObject({ target: 2, mode: 'fly' });
   });
 
-  it('все сектора релиза куплены → круг по открытым', () => {
-    const owned = [1, 2, 3, 4, 5];
-    const ready = must(ofType(makeCore(full({ sectors: owned, sector: 5, dust: 99_999 })).openJumpOverlay(), 'JumpReady')[0]);
-    expect(ready).toMatchObject({ target: 1, mode: 'fly' });
-    expect(ready.need).toBeUndefined();
+  it('все сектора релиза куплены → режим soon, оверлей не открывается (Ф25)', () => {
+    const core = makeCore(full({ sectors: [1, 2, 3, 4, 5], sector: 5, dust: 99_999 }));
+    expect(core.status()).toMatchObject({ jumpBarMode: 'soon', jumpBarFull: false });
+    expect(core.openJumpOverlay()).toEqual([{ type: 'CommandRejected', command: 'openJumpOverlay', reason: 'barNotFull' }]);
   });
 
   it('на рубеже пыль выросла от лопаний — полоска стала полной без самооткрытия оверлея, тап открывает его как buy', () => {

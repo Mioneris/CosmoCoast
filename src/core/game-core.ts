@@ -51,7 +51,7 @@ export interface CoreStatus {
   readonly jumpProgress: number;
   readonly jumpBarFull: boolean;
   /** Режим полоски: «лопания» (jumpProgress / цель) или «пыль» (на рубеже: пыль / цена следующего сектора). */
-  readonly jumpBarMode: 'pops' | 'dust';
+  readonly jumpBarMode: 'pops' | 'dust' | 'soon';
   /** Доля заливки 0..1 в текущем режиме. */
   readonly jumpBarFill: number;
   readonly jumpTarget: number;
@@ -275,7 +275,7 @@ export class GameCore {
     return [{ type: 'JumpOverlayClosed' }];
   }
 
-  /** «Лететь»: interstitial (если зовём) → гиперпрыжок к цели (рубеж, купленный или круг), полоска обнулится в конце. */
+  /** «Лететь»: interstitial (если зовём) → гиперпрыжок к цели (рубеж или купленный), полоска обнулится в конце. */
   startJump(): GameEvent[] {
     if (this.hyperjump) return reject('startJump', 'hyperjump');
     // состояние пересчитывается в момент тапа: пыли могло стать меньше, чем при открытии оверлея
@@ -730,7 +730,7 @@ export class GameCore {
     if (step.progress !== p.jumpProgress) {
       p.jumpProgress = step.progress;
       ev.push({ type: 'JumpProgressChanged', progress: p.jumpProgress, target: config.jump.progressTarget });
-      if (shouldShowJumpHint(p.jumpProgress, p.flags, this.jumpOverlaySeen, config.onboarding.hints)) {
+      if (this.jumpBar().mode !== 'soon' && shouldShowJumpHint(p.jumpProgress, p.flags, this.jumpOverlaySeen, config.onboarding.hints)) {
         this.setFlag('jumpHint');
         ev.push({ type: 'HintShown', hint: 'jumpHint' });
       }

@@ -103,6 +103,13 @@ describe('hudCommand: кнопки HUD → команды', () => {
     expect(hudCommand('jumpBar', full)).toEqual({ kind: 'openJumpOverlay' });
   });
 
+  it('все сектора куплены: плашка «скоро», тап по ней — только тост-команда (Ф25)', () => {
+    const soon = view(makeCore(saveJson({ species: { 'comet-ice': 1 }, sectors: [1, 2, 3, 4, 5], sector: 5, jumpProgress: config.jump.progressTarget }), 5));
+    expect(soon.jumpSoon).toBe(true);
+    expect(soon.jumpFull).toBe(false);
+    expect(hudCommand('jumpBar', soon)).toEqual({ kind: 'soonToast' });
+  });
+
   it('сверхновая: команда только при полном заряде и доступном rewarded; без рекламы кнопка скрыта', () => {
     const charged = makeCore(saveJson({ species: { 'comet-ice': 1 }, charge: config.discovery.chargeThreshold }));
     expect(hudCommand('discovery', rewardedView(charged, true))).toEqual({ kind: 'rewarded', reward: { kind: 'discovery' } });

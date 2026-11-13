@@ -508,8 +508,8 @@ try {
 
   // --- Ф12/Ф13-0а: заголовок оверлея «Прыжок в сектор «Название»» влезает в карточку (все 5 секторов, RU и EN) ---
   for (const lang of ['ru', 'en']) {
-    for (const [sec, dust, target] of [[2, 0, 2], [3, 0, 3], [4, 0, 4], [4, 99999, 5], [5, 0, 1]]) {
-      const tp = await (sec === 5 ? open : openBelow)(`sector=${sec}&dust=${dust}&bar=59&lang=${lang}`);
+    for (const [sec, dust, target] of [[2, 0, 2], [3, 0, 3], [4, 0, 4], [4, 99999, 5]]) {
+      const tp = await openBelow(`sector=${sec}&dust=${dust}&bar=59&lang=${lang}`);
       await popOne(tp);
       await tp.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
       await tp.waitForTimeout(450);

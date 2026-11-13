@@ -2,11 +2,11 @@
 // Режим определяется по состоянию в каждый момент и не хранится в сейве:
 //   «пыль» — игрок на рубеже (текущий сектор = максимальный открытый) и есть следующий сектор к покупке:
 //            заливка = min(1, пыль / цена), полная ⇔ хватает на «Купить и лететь»;
-//   «лопания» — иначе (ниже рубежа или куплено всё): заливка = лопнутые тела / jump.progressTarget.
+//   «скоро» (Ф25) — куплены все сектора релиза: заливки нет, полной не бывает, вместо полоски плашка;
+//   «лопания» — иначе (ниже рубежа): заливка = лопнутые тела / jump.progressTarget.
 // Счётчик лопаний (jumpProgress) копится до цели в обоих режимах; прыжок по полоске его обнуляет.
-// Прыжка в тот же сектор нет: если цель совпала бы с текущим сектором, полоска не бывает полной.
 import type { SectorConfig } from '../../data/types';
-import { jumpTarget, maxSector, nextSectorToBuy } from './sectors';
+import { maxSector, nextSectorToBuy } from './sectors';
 
 export interface JumpBarStep {
   readonly progress: number;
@@ -31,7 +31,7 @@ export interface JumpBarInput {
 }
 
 export interface JumpBarState {
-  readonly mode: 'pops' | 'dust';
+  readonly mode: 'pops' | 'dust' | 'soon';
   /** Доля заливки 0..1. */
   readonly fill: number;
   readonly full: boolean;
@@ -54,8 +54,7 @@ export function jumpBarState(input: JumpBarInput): JumpBarState {
   const max = maxSector(owned);
 
   if (next === null) {
-    const target = jumpTarget(owned, current);
-    return { mode: 'pops', fill: popsFill, full: popsFull && target !== current, target, action: 'fly' };
+    return { mode: 'soon', fill: 0, full: false, target: current, action: 'fly' };
   }
 
   const price = sectors.find((s) => s.id === next)?.price ?? 0;

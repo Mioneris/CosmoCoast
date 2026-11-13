@@ -3,7 +3,7 @@
 // 2) ?sector=2&dust=<цена>&bar=0 — полная; тап → «Купить и лететь» → покупка → interstitial jump → прилёт в 3 (ждём опросом статуса).
 // 3) пыль растёт от лопаний (звёзды), трата на тему уменьшает заливку (твин вниз), полная гаснет.
 // 4) ?sector=3, игрок улетел в сектор 1 — режим «лопания», цель 3 (рубеж), полёт без покупки.
-// 5) ?sector=5 — всё куплено: «лопания», круг (цель 1).
+// 5) всё куплено — плашка «скоро» (Ф25, проверяет f25.mjs).
 // Разовая проверка, в npm run check не входит. Запуск: node tests/e2e/f16.mjs
 /* global process */
 import { readFileSync } from 'node:fs';
@@ -199,25 +199,7 @@ console.log('# Ниже рубежа: режим «лопания», цель �
   await pg.close();
 }
 
-// ---------- 5. всё куплено: круг ----------
-console.log('# Все сектора куплены: «лопания» по кругу');
-{
-  const pg = await open('sector=5&bar=59&ads=ok');
-  const st = await status(pg);
-  check(st.jumpBarMode === 'pops' && !st.jumpBarFull && near(st.jumpBarFill, 59 / 60, 1e-6) && st.jumpTarget === 1, 'сектор 5: «лопания», 59/60, цель 1 (круг)', JSON.stringify({ mode: st.jumpBarMode, fill: st.jumpBarFill, target: st.jumpTarget }));
-  await popOne(pg);
-  await pg.waitForFunction(() => window.__cosmoGame.scene.isActive('jump'), null, { timeout: 5000 }).catch(() => undefined);
-  await pg.waitForTimeout(500);
-  const texts = await scene(pg, 'jump', (s) => s.texts.map((t) => t.object.text));
-  check(texts.includes('Прыжок в сектор «Окраина»') && texts.includes('Поехали!'), 'оверлей: «Прыжок в сектор «Окраина»»', texts.join(' | '));
-  const before = interstitials('jump');
-  await pg.mouse.click(270, 572);
-  check(await until(pg, '(c) => c.status().sector === 1 && !c.status().hyperjumping'), 'прилёт в сектор 1');
-  check(interstitials('jump') === before + 1, '[ads] interstitial jump вызван один раз');
-  const end = await status(pg);
-  check(end.jumpProgress === 0 && end.jumpBarFill === 0, 'полоска пуста после прыжка');
-  await pg.close();
-}
+// 5. всё куплено — плашка «скоро» (Ф25), см. f25.mjs
 
 check(errors.length === 0, 'ни одной ошибки в консоли', errors.join(' | '));
 await browser.close();

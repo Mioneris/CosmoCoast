@@ -121,6 +121,11 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private doubleGem!: Phaser.GameObjects.Image;
   private bar!: Baked;
   private barFx!: JumpBarFx;
+  private barGroup!: PulseGroup;
+  /** Плашка «Новые галактики скоро» (режим soon): одна Graphics и один текст. */
+  private soon!: Baked;
+  private soonText!: CrispText;
+  private soonWidth = 0;
   /** Экран (атлас, «Темы») закрывает HUD: мигание стоит. */
   private covered = false;
   private chip!: Baked;
@@ -227,6 +232,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
       overlayOpen: plugin.isActive(SceneKey.Jump),
       adBusy: this.adBusy,
     });
+    if (this.hud.jumpSoon) return;
     this.barFx.update(Math.min(delta, MAX_FRAME_MS), running);
   }
 
@@ -268,6 +274,34 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.barFx = new JumpBarFx(this, b, this.deps.config.jump.bar, group.container, () => this.gamePool());
     this.barFx.setState(0, false);
     this.pulses = { jumpBar: group } as Record<PulseTarget, PulseGroup>;
+    this.barGroup = group;
+    this.soon = this.bake(centered(b.cx, b.cy, b.soonMaxWidth, b.soonHeight), () => undefined);
+    this.soonText = this.text('', { x: b.cx, y: b.cy, fontSize: b.soonFontSize, color: UI_COLOR.textMuted });
+  }
+
+  /** Режим soon: плашка вместо полоски; заливка, мигание, ореол и звёзды гасятся и освобождают пул. */
+  private renderSoon(soon: boolean): void {
+    const b = HUD_LAYOUT.jumpBar;
+    const wasSoon = this.soon.image.visible;
+    this.soon.image.setVisible(soon);
+    this.soonText.object.setVisible(soon);
+    this.barGroup.container.setVisible(!soon);
+    if (!soon) return;
+    this.soonText.setContent(t('ui.jump.soon'), this.view);
+    const w = Math.min(b.soonMaxWidth, Math.ceil(this.soonText.object.width) + b.soonPadding * 2);
+    if (w !== this.soonWidth) {
+      this.soonWidth = w;
+      this.soon.redraw((g) => {
+        const x = b.cx - w / 2;
+        const y = b.cy - b.soonHeight / 2;
+        g.fillStyle(hexToInt(b.soonFill), UI_SURFACE.alpha).fillRoundedRect(x, y, w, b.soonHeight, b.soonHeight / 2);
+        g.lineStyle(b.soonStrokePx, hexToInt(UI_COLOR.accent), b.soonStrokeAlpha).strokeRoundedRect(x, y, w, b.soonHeight, b.soonHeight / 2);
+      });
+    }
+    if (!wasSoon) {
+      this.pulses.jumpBar.stop();
+      this.barFx.reset();
+    }
   }
 
   private buildChip(): void {
@@ -404,6 +438,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
       case 'openJumpOverlay':
         this.deps.session.run((core) => core.openJumpOverlay());
         break;
+      case 'soonToast':
+        this.toasts.push({ text: t('ui.toast.soon'), color: UI_COLOR.text });
+        break;
       case 'rewarded':
         void this.watch(command.reward);
         break;
@@ -470,7 +507,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
       const before = this.hud.jumpRatio;
       this.hud = this.readView();
       // звёзды варианта F — только когда заливка выросла от лопания (рост от рекламы и спад — без звёзд)
-      if (events.some((e) => e.type === 'BodyPopped') && this.hud.jumpRatio > before) this.barFx.onGrow(before, this.hud.jumpRatio);
+      if (!this.hud.jumpSoon && events.some((e) => e.type === 'BodyPopped') && this.hud.jumpRatio > before) this.barFx.onGrow(before, this.hud.jumpRatio);
       this.render();
     }
     for (const effect of reaction.effects) this.applyEffect(effect);
@@ -516,6 +553,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
       g.fillStyle(0xffffff, b.trackAlpha).fillRoundedRect(b.cx - b.width / 2, b.cy - b.height / 2, b.width, b.height, b.radius);
     });
     this.barFx.setState(h.jumpRatio, h.jumpFull);
+    this.renderSoon(h.jumpSoon);
 
     const c = L.sectorChip;
     const sector = this.deps.config.sectors.find((s) => s.id === h.chip.sector);
@@ -531,7 +569,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.atlasGroup.container.setVisible(h.atlas.visible);
     this.setZoneEnabled('atlas', h.atlas.visible);
     // зона полоски «до прыжка» нужна только при полной полоске (иначе перехватывает тап по телам у верхнего края)
-    this.setZoneEnabled('jumpBar', h.jumpFull);
+    this.setZoneEnabled('jumpBar', h.jumpFull || h.jumpSoon);
     this.atlas.redraw((g) => {
       surfaceRoundRect(g, a.cx - a.size / 2, a.cy - a.size / 2, a.size, a.size, a.radius);
       if (h.atlas.dot) dot(g, a.cx + a.size / 2 - 8, a.cy - a.size / 2 + 8, L.dot.size, L.dot.strokePx);

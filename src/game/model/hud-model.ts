@@ -11,6 +11,8 @@ export interface HudView {
   /** Доля полоски «до прыжка», 0..1: в режиме «лопания» — тела, в режиме «пыль» — пыль до следующего сектора (jumpBarFill ядра). */
   readonly jumpRatio: number;
   readonly jumpFull: boolean;
+  /** Все сектора релиза куплены: вместо полоски плашка «Новые галактики скоро» (Ф25). */
+  readonly jumpSoon: boolean;
   readonly chip: { readonly sector: number; readonly n: number; readonly k: number; readonly complete: boolean };
   /** Кнопка «Атлас» появляется после первой карточки; «N/M». */
   readonly atlas: { readonly visible: boolean; readonly n: number; readonly m: number; readonly dot: boolean };
@@ -26,6 +28,7 @@ export function hudView(status: CoreStatus, chargeThreshold: number, rewardedAva
     dust: status.dust,
     jumpRatio: Math.max(0, Math.min(1, status.jumpBarFill)),
     jumpFull: status.jumpBarFull,
+    jumpSoon: status.jumpBarMode === 'soon',
     chip: {
       sector: status.sector,
       n: status.sectorGoal.n,
@@ -126,6 +129,8 @@ export type HudCommand =
   | { readonly kind: 'openThemes' }
   /** Тап по полной полоске: ядро снова открывает оверлей (JumpReady). */
   | { readonly kind: 'openJumpOverlay' }
+  /** Тап по плашке «Новые галактики скоро»: только тост. */
+  | { readonly kind: 'soonToast' }
   /** Rewarded-кнопка: показать рекламу, при watched — grantRewarded. */
   | { readonly kind: 'rewarded'; readonly reward: Extract<Reward, { kind: 'discovery' | 'doubleDust' }> };
 
@@ -144,6 +149,7 @@ export function hudCommand(id: HudButtonId, view: HudView): HudCommand | null {
     case 'double':
       return view.rewarded.doubleOffer ? { kind: 'rewarded', reward: { kind: 'doubleDust' } } : null;
     case 'jumpBar':
+      if (view.jumpSoon) return { kind: 'soonToast' };
       return view.jumpFull ? { kind: 'openJumpOverlay' } : null;
   }
 }

@@ -28,10 +28,3 @@ export function checkBuySector(
   if (dust < sector.price) return 'noDust';
   return 'ok';
 }
-
-/** Следующий открытый сектор по кругу (1→2→…→max→1); если открыт один — он же (прыжка тогда нет, см. jumpBarState). */
-export function jumpTarget(owned: readonly number[], current: number): number {
-  const sorted = [...owned].sort((a, b) => a - b);
-  const after = sorted.find((s) => s > current);
-  return after ?? sorted[0] ?? current;
-}
