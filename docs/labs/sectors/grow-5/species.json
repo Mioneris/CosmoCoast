@@ -1,0 +1,298 @@
+[
+ {
+  "id": "planet-tidal",
+  "name": "Приливной мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#9FB4D9",
+    "light": "#CBD6EA",
+    "dark": "#5D81BF",
+    "glow": "#CBD6EA"
+   },
+   {
+    "base": "#A29FD9",
+    "light": "#CCCBEA",
+    "dark": "#625DBF",
+    "glow": "#CCCBEA"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 27,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "ast-shard",
+  "name": "Осколок",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#A9C4D6",
+    "light": "#D2E0EA",
+    "dark": "#6B99B8",
+    "glow": "#D2E0EA"
+   },
+   {
+    "base": "#A9B1D6",
+    "light": "#D2D7EA",
+    "dark": "#6B79B8",
+    "glow": "#D2D7EA"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 24,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "junk-sail",
+  "name": "Солнечный парус",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#E8D9B0",
+    "light": "#F6F0DF",
+    "dark": "#D3B769",
+    "glow": "#F6F0DF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "star-lonely",
+  "name": "Одинокая звезда",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#CFE0FF",
+    "light": "#F0F5FF",
+    "dark": "#73A5FF",
+    "glow": "#F0F5FF"
+   },
+   {
+    "base": "#D2CFFF",
+    "light": "#F1F0FF",
+    "dark": "#7C73FF",
+    "glow": "#F1F0FF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 26,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "comet-far",
+  "name": "Дальняя комета",
+  "kind": "comet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#D9E6FF",
+    "light": "#F0F5FF",
+    "dark": "#7DAAFF",
+    "glow": "#F0F5FF"
+   },
+   {
+    "base": "#D9F6FF",
+    "light": "#F0FBFF",
+    "dark": "#7DE0FF",
+    "glow": "#F0FBFF"
+   }
+  ],
+  "hx": 80,
+  "hy": 80,
+  "hit_r": 16,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "planet-moons",
+  "name": "Мир тысячи лун",
+  "kind": "planet",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#C9B8F0",
+    "light": "#EFEBFB",
+    "dark": "#8F6CE0",
+    "glow": "#EFEBFB"
+   },
+   {
+    "base": "#E0B8F0",
+    "light": "#F6EBFB",
+    "dark": "#BF6CE0",
+    "glow": "#F6EBFB"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 32,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "star-crown",
+  "name": "Коронная звезда",
+  "kind": "star",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FFE9A8",
+    "light": "#FFF8E5",
+    "dark": "#FFD24C",
+    "glow": "#FFF8E5"
+   },
+   {
+    "base": "#FFC5A8",
+    "light": "#FFEEE5",
+    "dark": "#FF884C",
+    "glow": "#FFEEE5"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "meteor-glass",
+  "name": "Стеклянный метеор",
+  "kind": "meteor",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#B8F0FF",
+    "light": "#F0FCFF",
+    "dark": "#5CDDFF",
+    "glow": "#F0FCFF"
+   },
+   {
+    "base": "#B8D2FF",
+    "light": "#F0F5FF",
+    "dark": "#5C98FF",
+    "glow": "#F0F5FF"
+   }
+  ],
+  "hx": 66,
+  "hy": 66,
+  "hit_r": 19,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "ast-mirror",
+  "name": "Зеркальный астероид",
+  "kind": "asteroid",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#D5DCE8",
+    "light": "#F5F7FA",
+    "dark": "#9AABC8",
+    "glow": "#F5F7FA"
+   },
+   {
+    "base": "#D6D5E8",
+    "light": "#F5F5FA",
+    "dark": "#9C9AC8",
+    "glow": "#F5F5FA"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 26,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "anom-echo",
+  "name": "Эхо",
+  "kind": "anomaly",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#8FB8FF",
+    "light": "#CCDFFF",
+    "dark": "#337EFF",
+    "glow": "#CCDFFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": 5
+ },
+ {
+  "id": "anom-veil",
+  "name": "Вуаль",
+  "kind": "anomaly",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#A8F0D0",
+    "light": "#DCF9EC",
+    "dark": "#5AE2A6",
+    "glow": "#DCF9EC"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "M",
+   "L"
+  ],
+  "sector": 5
+ }
+]
