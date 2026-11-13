@@ -36,6 +36,17 @@ export function pentatonicNotes(tonality: Tonality): number[] {
   return notes;
 }
 
+/** Тоника второй ноты мотива открытия: C5 + класс высоты тоники (C5…B5). */
+const MOTIF_TONIC_BASE_MIDI = 72;
+/** V ступень лежит на чистую квинту выше тоники, то есть на 5 полутонов ниже тоники октавой выше. */
+const MOTIF_FIFTH_BELOW = 5;
+
+/** Мотив открытия (spec «Звук открытия»): [V ступень, тоника октавой выше] в тональности трека, midi. */
+export function discoveryMotif(tonality: Tonality): [number, number] {
+  const tonic = MOTIF_TONIC_BASE_MIDI + tonality.tonic;
+  return [tonic - MOTIF_FIFTH_BELOW, tonic];
+}
+
 /** Опорная высота «домашней» ноты: G4. */
 const HOME_TARGET_MIDI = 67;
 

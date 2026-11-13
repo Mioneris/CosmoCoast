@@ -220,6 +220,15 @@ describe('config.json: онбординг, цели, реклама, ввод, �
     for (const kind of ['comet', 'star', 'planet', 'asteroid', 'meteor', 'junk', 'anomaly']) expect(repoFile('assets', 'audio', 'sfx', `pop-${kind}.ogg`), kind).toBe(false);
   });
 
+  it('audio.newCard: задержки > 0, нет слота ui-new-card, громкость мотива ≤ 0 дБ и не тише ноты тапа более чем на 1 дБ', () => {
+    const { newCard, melody, slotGainDb } = config.audio;
+    expect(newCard.delayMs).toBeGreaterThan(0);
+    expect(newCard.noteGapMs).toBeGreaterThan(0);
+    expect(newCard.gainDb).toBeLessThanOrEqual(0);
+    expect(newCard.gainDb).toBeGreaterThanOrEqual(melody.gainDb - 1);
+    expect(Object.keys(slotGainDb)).not.toContain('ui-new-card');
+  });
+
   it('audio.melody: веса шага > 0, ступени регистра S выше L, арпеджио ≥ 2 нот, nota-усиление ≤ 0 дБ', () => {
     const { melody, legendArp } = config.audio;
     expect(melody.stepWeights.length).toBe(2);

@@ -1,13 +1,13 @@
 // Звуковой режиссёр: слушает события ядра и зовёт AudioPort по карте audio-map.ts. Единственное место,
-// где игра решает «что звучит»: тоны лопания (с лимитом частоты), покупка, новая карточка, гиперпрыжок (по сигналу сцены),
+// где игра решает «что звучит»: тоны лопания (с лимитом частоты), покупка, мотив новой карточки, гиперпрыжок (по сигналу сцены),
 // тап по кнопке, смена трека и кнопка звука. Без Phaser: время приходит функцией.
 import type { GameEvent } from '../../core/events';
 import type { Rng } from '../../core/ports';
 import type { Config, MusicTrack, SizeClass, Tier } from '../../data/types';
 import type { AudioPort } from '../../services/ports';
-import { ToneGate, eventSlot, popCues } from './audio-map';
+import { ToneGate, discoveryCues, eventSlot, popCues } from './audio-map';
 import { Melody } from './melody';
-import { DEFAULT_TONALITY, parseKey } from './tonality';
+import { DEFAULT_TONALITY, discoveryMotif, parseKey } from './tonality';
 
 export interface AudioDirectorDeps {
   readonly audio: AudioPort;
@@ -65,6 +65,9 @@ export class AudioDirector {
       case 'TrackChanged':
         this.setTrack(e.id);
         return;
+      case 'CardUnlocked':
+        this.onDiscovery();
+        return;
       case 'JumpStarted':
         for (const id of e.clearedIds) this.bodies.delete(id);
         break;
@@ -86,6 +89,12 @@ export class AudioDirector {
     for (const cue of popCues(tier, notes, this.melody.tuneSemitones, audio)) {
       this.deps.audio.play(cue.slot, { semitones: cue.semitones, delayMs: cue.delayMs });
     }
+  }
+
+  /** Новая карточка: мотив V → I′ в тональности текущего трека, мимо ToneGate (он относится только к лопанию). */
+  private onDiscovery(): void {
+    const cues = discoveryCues(discoveryMotif(this.melody.tonality), this.melody.tuneSemitones, this.deps.config.audio.newCard);
+    for (const cue of cues) this.deps.audio.play(cue.slot, { semitones: cue.semitones, delayMs: cue.delayMs, ...(cue.gainDb !== undefined ? { gainDb: cue.gainDb } : {}) });
   }
 
   /** Трек стал текущим: музыка и тональность мелодии (со следующего тапа). */

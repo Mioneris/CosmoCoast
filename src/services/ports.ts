@@ -110,7 +110,6 @@ export const SOUND_SLOTS = [
   'pop-legend-spark',
   'ui-tap',
   'ui-buy',
-  'ui-new-card',
   'hyperjump',
 ] as const;
 export type SoundSlot = (typeof SOUND_SLOTS)[number];
@@ -125,6 +124,8 @@ export interface PlayOptions {
   /** Сдвиг высоты в полутонах (playbackRate записи, не синтез). */
   readonly semitones?: number;
   readonly delayMs?: number;
+  /** Громкость, дБ: заменяет усиление слота (audio.slotGainDb / audio.melody.gainDb) на этот вызов. */
+  readonly gainDb?: number;
 }
 
 /** Превью трека на вкладке «Музыка»: loading — файл буферизуется (дуга на строке), playing — звучит. */

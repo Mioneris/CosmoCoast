@@ -237,6 +237,8 @@ export interface Config {
     readonly hyperjump: { readonly startSec: number; readonly durationSec: number; readonly fadeOutMs: number };
     readonly slotGainDb: Readonly<Record<string, number>>;
     readonly sparkDelayMs: { readonly rare: number; readonly legend: number };
+    /** Мотив открытия (spec «Звук открытия»): задержка первой ноты, промежуток между нотами, громкость обеих (дБ). */
+    readonly newCard: { readonly delayMs: number; readonly noteGapMs: number; readonly gainDb: number };
     readonly musicCrossfadeMs: number;
     readonly musicLoopFadeMs: number;
     readonly musicPreviewMs: number;

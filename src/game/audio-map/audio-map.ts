@@ -9,6 +9,8 @@ export interface SoundCue {
   readonly slot: SoundSlot;
   readonly semitones: number;
   readonly delayMs: number;
+  /** Громкость вместо усиления слота, дБ (мотив открытия). */
+  readonly gainDb?: number;
 }
 
 /** Предел сдвига высоты записи (spec «Звук», допущение 09.11). */
@@ -22,8 +24,13 @@ export function popCues(tier: Tier, midis: readonly number[], tune: number, audi
   return notes;
 }
 
+/** Мотив открытия: две ноты подряд (V, затем тоника выше), общий строй трека и своя громкость; два голоса, ToneGate не применяется. */
+export function discoveryCues(motif: readonly number[], tune: number, newCard: Config['audio']['newCard']): SoundCue[] {
+  return motif.map((midi, i) => ({ slot: noteSlot(midi), semitones: tune, delayMs: newCard.delayMs + i * newCard.noteGapMs, gainDb: newCard.gainDb }));
+}
+
 /**
- * События без параметров тела: покупка и новая карточка. Гиперпрыжок сюда не входит: его звук стартует
+ * События без параметров тела: покупка (новая карточка — мотив, discoveryCues). Гиперпрыжок сюда не входит: его звук стартует
  * вместе с анимацией (AudioDirector.hyperjumpStarted), а не на JumpStarted — между ними может идти реклама.
  */
 export function eventSlot(event: GameEvent): SoundSlot | null {
@@ -32,8 +39,6 @@ export function eventSlot(event: GameEvent): SoundSlot | null {
     case 'ThemeUnlocked':
     case 'TrackUnlocked':
       return 'ui-buy';
-    case 'CardUnlocked':
-      return 'ui-new-card';
     default:
       return null;
   }

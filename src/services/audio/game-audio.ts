@@ -32,6 +32,15 @@ export interface GameAudioDeps {
   readonly musicUrls: ReadonlyMap<string, Readonly<Record<string, string>>>;
 }
 
+export interface PlayLogEntry {
+  readonly slot: string;
+  /** Когда звук начнётся: время вызова плюс delayMs, по AudioContext, мс. */
+  readonly startMs: number;
+  readonly gainDb: number | null;
+}
+
+const LOG_LIMIT = 64;
+
 export interface AudioDebug {
   readonly context: string;
   readonly silent: boolean;
@@ -40,8 +49,10 @@ export interface AudioDebug {
   readonly sfxLoaded: number;
   readonly voices: number;
   readonly played: number;
-  /** Последняя сыгранная нота тапа (для e2e: лопание даёт ноту; позже может сыграть ui-new-card). */
+  /** Последняя сыгранная нота (для e2e: лопание даёт ноту). */
   readonly lastNote: string | null;
+  /** Журнал последних вызовов play (до LOG_LIMIT): слот и время старта звука по часам AudioContext, мс (для e2e). */
+  readonly log: readonly PlayLogEntry[];
   /** Параметры узлов обработки (null — Web Audio не подключён). */
   readonly graph: AudioGraphDebug | null;
   readonly elements: number;
@@ -64,6 +75,7 @@ export class GameAudio implements AudioPort {
   private readonly loaded = new Set<SoundSlot>();
   private played = 0;
   private lastNote: string | null = null;
+  private readonly log: PlayLogEntry[] = [];
   /** Усиление слотов, дБ: ноты тапа — audio.melody.gainDb, поверх audio.slotGainDb. */
   private readonly gainDb: Readonly<Record<string, number>>;
   private pendingTrack: string | null = null;
@@ -116,7 +128,8 @@ export class GameAudio implements AudioPort {
     const sound = manager.add(slot) as Sound;
     const voice: Voice = { sound, timer: null };
     const slice = slot === 'hyperjump' ? config.hyperjump : null;
-    const volume = slotVolume(slot, this.gainDb, config.sfxGain);
+    const gain = opts.gainDb === undefined ? this.gainDb : { ...this.gainDb, [slot]: opts.gainDb };
+    const volume = slotVolume(slot, gain, config.sfxGain);
     sound.once('complete', () => this.endVoice(voice));
     for (const old of this.voices.add(voice)) this.stopVoice(old);
     sound.play({
@@ -126,6 +139,8 @@ export class GameAudio implements AudioPort {
       ...(slice ? { seek: slice.startSec } : {}),
     });
     this.played += 1;
+    this.log.push({ slot, startMs: manager.context.currentTime * 1000 + (opts.delayMs ?? 0), gainDb: opts.gainDb ?? null });
+    if (this.log.length > LOG_LIMIT) this.log.shift();
     if ((NOTE_SLOTS as readonly string[]).includes(slot)) this.lastNote = slot;
     if (slice) this.cutSlice(voice, volume, slice);
   }
@@ -190,6 +205,7 @@ export class GameAudio implements AudioPort {
       voices: this.voices.size,
       played: this.played,
       lastNote: this.lastNote,
+      log: [...this.log],
       graph: this.graph ? describeGraph(this.graph) : null,
       elements: this.player?.elementCount ?? 0,
       current: this.mixer.currentTrack,

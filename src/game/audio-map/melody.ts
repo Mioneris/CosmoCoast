@@ -18,6 +18,7 @@ export class Melody {
   private position: number | null = null;
   private lastMs = Number.NEGATIVE_INFINITY;
   private tuneCents = 0;
+  private current: Tonality = DEFAULT_TONALITY;
 
   constructor(private readonly timing: MelodyTiming, private readonly rng: Rng) {
     this.setTrack(DEFAULT_TONALITY, 0);
@@ -25,10 +26,16 @@ export class Melody {
 
   /** Новый трек: новая тональность и строй со следующего тапа, блуждание начнётся с «дома». */
   setTrack(tonality: Tonality, tuneCents: number): void {
+    this.current = tonality;
     this.notes = pentatonicNotes(tonality);
     this.home = homeIndex(this.notes, tonality);
     this.tuneCents = tuneCents;
     this.position = null;
+  }
+
+  /** Тональность текущего трека (источник и для мелодии тапа, и для мотива открытия). */
+  get tonality(): Tonality {
+    return this.current;
   }
 
   /** Сдвиг нот трека относительно A=440, полутоны (дробные). */

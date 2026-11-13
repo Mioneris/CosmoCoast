@@ -5,17 +5,18 @@ import { createSeededRng } from '../../src/core/random';
 import { config, musicFile } from '../../src/data';
 import type { Kind } from '../../src/data/types';
 import { AudioDirector } from '../../src/game/audio-map/audio-director';
-import { MAX_SHIFT_SEMITONES, ToneGate, eventSlot, popCues } from '../../src/game/audio-map/audio-map';
-import type { PlayOptions, SoundSlot } from '../../src/services/ports';
+import { MAX_SHIFT_SEMITONES, ToneGate, discoveryCues, eventSlot, popCues } from '../../src/game/audio-map/audio-map';
+import { discoveryMotif, parseKey, pentatonicNotes } from '../../src/game/audio-map/tonality';
+import { NOTE_MIDI_MAX, NOTE_MIDI_MIN, noteSlot, type PlayOptions, type SoundSlot } from '../../src/services/ports';
 import { SilentAudio } from '../../src/services/stub/audio-stub';
 
 const audio = config.audio;
 
 class RecordingAudio extends SilentAudio {
-  readonly plays: { slot: SoundSlot; semitones: number; delayMs: number }[] = [];
+  readonly plays: { slot: SoundSlot; semitones: number; delayMs: number; gainDb?: number }[] = [];
   readonly calls: string[] = [];
   override play(slot?: SoundSlot, opts: PlayOptions = {}): void {
-    if (slot) this.plays.push({ slot, semitones: opts.semitones ?? 0, delayMs: opts.delayMs ?? 0 });
+    if (slot) this.plays.push({ slot, semitones: opts.semitones ?? 0, delayMs: opts.delayMs ?? 0, ...(opts.gainDb !== undefined ? { gainDb: opts.gainDb } : {}) });
   }
   override setMusic(id?: string | null): void {
     this.calls.push(`music:${id}`);
@@ -34,6 +35,66 @@ function director(): { d: AudioDirector; rec: RecordingAudio; clock: { now: numb
   const clock = { now: 1000 };
   return { d: new AudioDirector({ audio: rec, config, tracks: musicFile.tracks, rng: createSeededRng(7), nowMs: () => clock.now }), rec, clock };
 }
+
+const cardUnlocked = { type: 'CardUnlocked', speciesId: 'x', tier: 'common', bonus: 10, atlas: { done: 1, total: 50 } } as unknown as GameEvent;
+
+describe('мотив открытия', () => {
+  it('для каждой тональности из music.json: [V, тоника выше], обе ноты в пентатонике трека и в наборе C4…C6', () => {
+    for (const track of musicFile.tracks) {
+      const tonality = parseKey(track.key);
+      const [fifth, tonic] = discoveryMotif(tonality);
+      expect(tonic, track.id).toBe(72 + tonality.tonic);
+      expect(tonic - fifth, track.id).toBe(5);
+      const notes = pentatonicNotes(tonality);
+      for (const midi of [fifth, tonic]) {
+        expect(notes, track.id).toContain(midi);
+        expect(midi).toBeGreaterThanOrEqual(NOTE_MIDI_MIN);
+        expect(midi).toBeLessThanOrEqual(NOTE_MIDI_MAX);
+      }
+    }
+  });
+
+  it('все 12 тоник и режимы (включая drone): ноты в наборе', () => {
+    for (let tonic = 0; tonic < 12; tonic++) {
+      for (const mode of ['major', 'minor', 'drone'] as const) {
+        for (const midi of discoveryMotif({ tonic, mode })) expect(() => noteSlot(midi)).not.toThrow();
+      }
+    }
+  });
+
+  it('discoveryCues: две ноты с задержками delayMs и delayMs + noteGapMs, громкость newCard.gainDb, строй трека', () => {
+    const cues = discoveryCues([67, 72], -0.41, audio.newCard);
+    expect(cues).toEqual([
+      { slot: 'pop-note-G4', semitones: -0.41, delayMs: audio.newCard.delayMs, gainDb: audio.newCard.gainDb },
+      { slot: 'pop-note-C5', semitones: -0.41, delayMs: audio.newCard.delayMs + audio.newCard.noteGapMs, gainDb: audio.newCard.gainDb },
+    ]);
+  });
+
+  it('CardUnlocked: директор играет V и тонику выше текущего трека со строем; без трека — C major', () => {
+    const { d, rec } = director();
+    d.handle([cardUnlocked]);
+    expect(rec.plays.map((p) => p.slot)).toEqual(['pop-note-G4', 'pop-note-C5']);
+    rec.plays.length = 0;
+    d.start({ sound: true, track: 'space-echo' });
+    d.handle([cardUnlocked]);
+    expect(rec.plays.map((p) => p.slot)).toEqual(['pop-note-B4', 'pop-note-E5']);
+    expect(rec.plays.every((p) => p.semitones === -0.41 && p.gainDb === audio.newCard.gainDb)).toBe(true);
+    expect(rec.plays.map((p) => p.delayMs)).toEqual([audio.newCard.delayMs, audio.newCard.delayMs + audio.newCard.noteGapMs]);
+  });
+
+  it('мотив не режется ToneGate и не зависит от лопания открытого вида', () => {
+    const { d, rec, clock } = director();
+    d.handle([spawned(1, 'star'), spawned(2, 'star')]);
+    d.handle([popped(1)]);
+    d.handle([cardUnlocked]); // в тот же момент: ToneGate закрыт для тонов, мотив идёт
+    expect(rec.plays.map((p) => p.slot)).toHaveLength(3);
+    clock.now += 1000;
+    rec.plays.length = 0;
+    d.handle([popped(2)]);
+    expect(rec.plays).toHaveLength(1);
+    expect(rec.plays[0]?.gainDb).toBeUndefined();
+  });
+});
 
 describe('popCues', () => {
   it('обычное лопание — одна нота модели, сдвиг = строй трека', () => {
@@ -67,7 +128,7 @@ describe('eventSlot', () => {
     expect(eventSlot({ type: 'SectorBought', sector: 2, price: 120 })).toBe('ui-buy');
     expect(eventSlot({ type: 'ThemeUnlocked', id: 'aurora', via: 'dust' })).toBe('ui-buy');
     expect(eventSlot({ type: 'TrackUnlocked', id: 'space-echo', via: 'rewarded' })).toBe('ui-buy');
-    expect(eventSlot({ type: 'CardUnlocked', speciesId: 'x', tier: 'common', bonus: 10, atlas: { done: 1, total: 50 } } as unknown as GameEvent)).toBe('ui-new-card');
+    expect(eventSlot(cardUnlocked)).toBeNull();
     expect(eventSlot({ type: 'JumpStarted', from: 1, to: 2, via: 'bar', clearedIds: [] })).toBeNull();
     expect(eventSlot({ type: 'ChargeFull' })).toBeNull();
   });
