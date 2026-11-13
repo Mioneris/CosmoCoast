@@ -35,14 +35,14 @@ function relativeLuminance(hex: string): number {
 }
 
 describe('assets/species.json', () => {
-  it('50 видов с уникальными id', () => {
-    expect(species).toHaveLength(50);
+  it('73 вида с уникальными id', () => {
+    expect(species).toHaveLength(73);
     expect(new Set(species.map((s) => s.id)).size).toBe(species.length);
   });
 
-  it('тиры 34 / 13 / 3, ★★ только у кораблей', () => {
-    expect(count(species, (s) => s.tier === 'common')).toBe(34);
-    expect(count(species, (s) => s.tier === 'rare')).toBe(13);
+  it('тиры 48 / 22 / 3, ★★ только у кораблей', () => {
+    expect(count(species, (s) => s.tier === 'common')).toBe(48);
+    expect(count(species, (s) => s.tier === 'rare')).toBe(22);
     expect(count(species, (s) => s.tier === 'legend')).toBe(3);
     for (const s of species) {
       expect(TIERS, s.id).toContain(s.tier);
@@ -50,8 +50,8 @@ describe('assets/species.json', () => {
     }
   });
 
-  it('сектора 8 + 9 + 10 + 11 + 12', () => {
-    expect(config.sectors.map((sec) => count(species, (s) => s.sector === sec.id))).toEqual([8, 9, 10, 11, 12]);
+  it('сектора 8 + 10 + 14 + 18 + 23', () => {
+    expect(config.sectors.map((sec) => count(species, (s) => s.sector === sec.id))).toEqual([8, 10, 14, 18, 23]);
   });
 
   it('тип известен, hit_r в пределах бокса, sizes — непустое подмножество S/M/L', () => {
@@ -65,12 +65,12 @@ describe('assets/species.json', () => {
     }
   });
 
-  it('голова hx,hy задана у комет и метеоров (64–72) и отсутствует у остальных', () => {
+  it('голова hx,hy задана у комет и метеоров (64–80) и отсутствует у остальных', () => {
     for (const s of species) {
       if (HEAD_KINDS.includes(s.kind)) {
         for (const v of [s.hx, s.hy]) {
           expect(v, s.id).toBeGreaterThanOrEqual(64);
-          expect(v, s.id).toBeLessThanOrEqual(72);
+          expect(v, s.id).toBeLessThanOrEqual(80);
         }
       } else {
         expect([s.hx, s.hy], s.id).toEqual([null, null]);

@@ -27,7 +27,7 @@ describe('сейв: схема v1', () => {
     const after = makeCore(json, 2);
     expect(after.snapshot()).toEqual(before.snapshot());
     expect(after.snapshot().sectors).toEqual([1, 2, 3, 4]);
-    expect(Object.keys(after.snapshot().species).length).toBe(27);
+    expect(Object.keys(after.snapshot().species).length).toBe(32);
     expect(after.snapshot().themes).toContain('aurora');
   });
 

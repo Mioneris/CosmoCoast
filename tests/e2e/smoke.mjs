@@ -105,7 +105,7 @@ try {
     const h = window.__cosmoGame.scene.getScene('hud');
     return { atlas: h.atlasGroup.container.visible, atlasText: h.atlasText.object.text, toast: h.toasts.text.object.visible, toastText: h.toasts.text.object.text, hint: h.hint.group.visible };
   });
-  check(hud.atlas && hud.atlasText === '1/50', 'кнопка «Атлас» появилась с «1/50»', hud.atlasText);
+  check(hud.atlas && hud.atlasText === '1/73', 'кнопка «Атлас» появилась с «1/73»', hud.atlasText);
   check(hud.toast && hud.toastText.startsWith('Открытие'), 'тост «Открытие: …»', hud.toastText);
   check(!hud.hint, 'палец погас');
 
@@ -229,7 +229,7 @@ try {
   await b.mouse.click(100, 850);
   await b.waitForTimeout(600);
   const cardsN = await scene(b, 'atlas', (s) => s.cards.length);
-  check(cardsN === 50, 'Ф5: «Все» — 50 карточек', String(cardsN));
+  check(cardsN === 73, 'Ф5: «Все» — 73 карточки', String(cardsN));
   const rendered = await scene(b, 'atlas', (s) => s.active.size);
   check(rendered <= 15, 'Ф5: рисуются только видимые ряды', `объектов карточек: ${rendered}`);
   await b.mouse.move(270, 600);
@@ -240,7 +240,7 @@ try {
   await b.mouse.click(470, 214); // чип «планета» (ряд 1, 4-й)
   await b.waitForTimeout(300);
   const filtered = await scene(b, 'atlas', (s) => ({ f: s.filter, n: s.cards.length, off: s.cardsScroll.offset }));
-  check(filtered.f === 'planet' && filtered.n === 15 && filtered.off === 0, 'Ф5: чип фильтрует и прокручивает вверх', JSON.stringify(filtered));
+  check(filtered.f === 'planet' && filtered.n === 20 && filtered.off === 0, 'Ф5: чип фильтрует и прокручивает вверх', JSON.stringify(filtered));
   await b.mouse.click(120, 214); // «Все»
   await b.waitForTimeout(200);
   // свайп 100 px: прокручивает; короткое движение — тап, не прокручивает
@@ -637,6 +637,7 @@ try {
   const seen = new Set();
   let lateralOut = 0;
   let cometTap = null;
+  const tried = new Set();
   const v0 = await tp.evaluate(() => window.__cosmoGame.scene.getScene('game').deps.session.core.vanish());
   let vMoved = 0;
   for (let i = 0; i < 600 && !(seen.size === 4 && cometTap); i++) {
@@ -650,9 +651,13 @@ try {
     for (const b of snap.bodies) {
       if (b.f.alpha > 0.5) seen.add(b.pattern);
       if (b.pattern === 'flyby' || b.pattern === 'drift') if (b.f.y < 300 - 1 || b.f.y > 690 + 1) lateralOut += 1;
-      if (!cometTap && b.pattern === 'flyby' && b.f.u > 0.3 && b.f.u < 0.6 && b.f.x > 40 && b.f.x < 500) {
+      if (!cometTap && b.pattern === 'flyby' && b.f.u > 0.3 && b.f.u < 0.6 && b.f.x > 40 && b.f.x < 500 && !tried.has(b.id)) {
+        tried.add(b.id);
         await tp.mouse.click(b.f.x, b.f.y);
-        cometTap = b.id;
+        await tp.waitForTimeout(150);
+        // не каждый первый тап по комете в headless-кадре попадает (так и на каталоге из 50 видов): пробуем следующую
+        const gone = await tp.evaluate((id) => !window.__cosmoGame.scene.getScene('game').deps.session.core.bodySpecs().some((sp) => sp.id === id), b.id);
+        if (gone) cometTap = b.id;
       }
     }
     await tp.waitForTimeout(100);

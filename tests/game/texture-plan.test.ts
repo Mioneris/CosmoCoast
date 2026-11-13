@@ -83,8 +83,8 @@ const splitPairs = (list: typeof species): number => list.filter(hasSplitTail).r
 describe('голова и хвост комет и метеоров (Ф19)', () => {
   const split = species.filter(hasSplitTail);
 
-  it('hx,hy есть ровно у 8 комет и 2 метеоров; у остальных тело — одна картинка', () => {
-    expect(split.map((s) => s.kind).sort()).toEqual([...Array(8).fill('comet'), ...Array(2).fill('meteor')].sort());
+  it('hx,hy есть ровно у 9 комет и 4 метеоров; у остальных тело — одна картинка', () => {
+    expect(split.map((s) => s.kind).sort()).toEqual([...Array(9).fill('comet'), ...Array(4).fill('meteor')].sort());
     const other = species.find((s) => !hasSplitTail(s));
     if (!other) throw new Error('нет обычного вида');
     expect(flightRequests(other, 0).map((r) => r.key)).toEqual([bodyKey(other.id, 0)]);

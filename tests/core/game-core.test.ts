@@ -70,7 +70,7 @@ describe('первое тело сессии', () => {
     expect(core.status().dust).toBe(config.dust.baseByKind.planet + config.dust.newCardBonus);
     expect(ofType(ev, 'HintDismissed').map((e) => e.hint)).toEqual(['tapHint']);
     expect(ofType(ev, 'HintShown').map((e) => e.hint)).toEqual(['atlasHint']);
-    expect(ofType(ev, 'CardUnlocked')[0]?.atlas).toEqual({ n: 1, total: 50 });
+    expect(ofType(ev, 'CardUnlocked')[0]?.atlas).toEqual({ n: 1, total: 73 });
     expect(has(ev, 'SaveRequested')).toBe(true);
     const opened = core.openAtlas();
     expect(opened).toContainEqual({ type: 'AtlasOpened', showGoalLine: true });
@@ -525,7 +525,7 @@ describe('покупка сектора', () => {
     const core = makeCore(saveJson({ species: speciesUpTo(3), sectors: [1, 2, 3], dust: 99_999 }), 1, short);
     expect(core.buySector(4)).toEqual([{ type: 'CommandRejected', command: 'buySector', reason: 'notReleased' }]);
     expect(core.sectorRows().map((r) => r.id)).toEqual([1, 2, 3]);
-    expect(core.status().atlas).toEqual({ n: 27, total: 27 });
+    expect(core.status().atlas).toEqual({ n: 32, total: 32 });
   });
 });
 
@@ -587,7 +587,7 @@ describe('цели и обучение', () => {
     popBody(core, body.id);
     const s = core.status();
     expect(s.sectorGoal).toEqual({ n: 1, total: 8 });
-    expect(s.atlas).toEqual({ n: 1, total: 50 });
+    expect(s.atlas).toEqual({ n: 1, total: 73 });
     expect(s.atlasDot).toBe(true);
     expect(core.markCardSeen('planet-rock')).toEqual([{ type: 'CardSeen', speciesId: 'planet-rock' }]);
     expect(core.status().atlasDot).toBe(false);

@@ -271,8 +271,8 @@ describe('фильтры и счётчики чипов', () => {
     expect(FILTERS).toHaveLength(9);
     const chips = chipViews(data(speciesUpTo(1)));
     const all = chips.find((c) => c.id === 'all');
-    expect(all).toMatchObject({ opened: 8, total: 50 });
-    expect(chips.filter((c) => c.id !== 'all').reduce((n, c) => n + c.total, 0)).toBe(50);
+    expect(all).toMatchObject({ opened: 8, total: 73 });
+    expect(chips.filter((c) => c.id !== 'all').reduce((n, c) => n + c.total, 0)).toBe(73);
     expect(chips.find((c) => c.id === 'comet')?.opened).toBe(2);
   });
 
@@ -282,7 +282,7 @@ describe('фильтры и счётчики чипов', () => {
     const chips = chipViews(data({ 'planet-rock': 1 }, ['planet-rock']));
     expect(chips.filter((c) => c.hasNew).map((c) => c.id).sort()).toEqual(['all', 'planet']);
     const three = catalog.all.filter((s) => s.sector <= 3);
-    expect(atlasTotals(data({}, [], three)).m).toBe(27);
+    expect(atlasTotals(data({}, [], three)).m).toBe(32);
   });
 
   it('порядок карточек — по сектору, затем по каталогу; фильтр оставляет один тип', () => {
@@ -290,8 +290,8 @@ describe('фильтры и счётчики чипов', () => {
     for (let i = 1; i < order.length; i++) expect(order[i]?.sector ?? 0).toBeGreaterThanOrEqual(order[i - 1]?.sector ?? 0);
     const planets = cardViews(data({}), 'planet');
     expect(planets.every((c) => c.kind === 'planet')).toBe(true);
-    expect(planets).toHaveLength(15);
-    expect(cardViews(data({}), 'all')).toHaveLength(50);
+    expect(planets).toHaveLength(20);
+    expect(cardViews(data({}), 'all')).toHaveLength(73);
   });
 
   it('карточка: открыта, NEW до просмотра, счётчик ×N; закрытая сохраняет тир', () => {
@@ -308,7 +308,7 @@ describe('фильтры и счётчики чипов', () => {
     popBody(core, spawnedBody(core.tick(16)).id);
     const d: AtlasData = { released: core.catalog.released, counts: core.snapshot().species, unseen: new Set(core.unseenIds()) };
     expect(cardViews(d, 'all').filter((c) => c.isNew)).toHaveLength(1);
-    expect(atlasTotals(d)).toEqual({ n: 1, m: 50 });
+    expect(atlasTotals(d)).toEqual({ n: 1, m: 73 });
   });
 });
 
@@ -327,7 +327,7 @@ describe('строка сектора', () => {
   it('прогресс «N/K»: при N = K — complete (зелёный); строки вне релиза скрыты', () => {
     const all1 = makeCore(saveJson({ species: speciesUpTo(1) })).sectorRows().map(sectorRowView);
     expect(all1[0]?.progress).toEqual({ n: 8, k: 8, complete: true });
-    expect(all1[1]?.progress).toEqual({ n: 0, k: 9, complete: false });
+    expect(all1[1]?.progress).toEqual({ n: 0, k: 10, complete: false });
   });
 
   it('при release.sectors = 3 строки 4 и 5 скрыты', () => {

@@ -158,6 +158,6 @@ describe('пул', () => {
 
 describe('данные', () => {
   it('комет и метеоров хватает: у всех головы hx,hy, а шлейфу есть чем рождаться', () => {
-    expect(species.filter((s) => s.hx !== null).length).toBe(10);
+    expect(species.filter((s) => s.hx !== null).length).toBe(13);
   });
 });

@@ -107,8 +107,8 @@ describe('цели', () => {
   it('«N/K» по собственному списку, «N/M» по выпущенным секторам', () => {
     const opened = new Set(['comet-ice', 'planet-ring']);
     expect(sectorGoal(catalog, 1, (id) => opened.has(id))).toEqual({ n: 1, total: 8 });
-    expect(sectorGoal(catalog, 2, (id) => opened.has(id))).toEqual({ n: 1, total: 9 });
-    expect(atlasGoal(catalog, (id) => opened.has(id))).toEqual({ n: 2, total: 50 });
+    expect(sectorGoal(catalog, 2, (id) => opened.has(id))).toEqual({ n: 1, total: 10 });
+    expect(atlasGoal(catalog, (id) => opened.has(id))).toEqual({ n: 2, total: 73 });
   });
 });
 

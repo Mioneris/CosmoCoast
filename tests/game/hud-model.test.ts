@@ -15,13 +15,13 @@ describe('hudView', () => {
     expect(v.charge).toEqual({ ratio: 0, full: false });
   });
 
-  it('после первой карточки атлас «1/50», чип «1/8»', () => {
+  it('после первой карточки атлас «1/73», чип «1/8»', () => {
     const core = makeCore();
     const body = core.tick(16).find((e) => e.type === 'BodySpawned');
     if (body?.type !== 'BodySpawned') throw new Error('нет тела');
     popBody(core, body.body.id);
     const v = view(core);
-    expect(v.atlas).toMatchObject({ visible: true, n: 1, m: 50 });
+    expect(v.atlas).toMatchObject({ visible: true, n: 1, m: 73 });
     expect(v.chip).toMatchObject({ n: 1, k: 8 });
   });
 

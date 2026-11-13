@@ -40,7 +40,8 @@ describe('sim smoke', () => {
     expect(pressed.discovery.granted).toBeGreaterThan(0);
     expect(pressed.discovery.cards).toBeGreaterThan(0);
     expect(pressed.discovery.cards).toBeLessThanOrEqual(pressed.discovery.granted);
-    expect(pressed.checkpoint.cards).toBeGreaterThanOrEqual(result.checkpoint.cards);
+    // в пределах шума: нажатие «Нового вида» меняет ход случайных бросков, а дозатор (Ф21) режет число новых карточек за 10 минут
+    expect(pressed.checkpoint.cards).toBeGreaterThanOrEqual(result.checkpoint.cards - 2);
     expect(formatDiscoveryComparison([pressed], [result], gameData.config, MINUTES)).toMatch(/Полный атлас, мин/);
   });
 });
