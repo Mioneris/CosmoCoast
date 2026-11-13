@@ -51,7 +51,7 @@ const audioLog = (pg) => pg.evaluate(() => window.__cosmoAudio.debug().log);
 async function popOne(pg, wantNew, timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const pick = await core(pg, `(c) => c.frames().filter((f) => f.alpha > 0.5 && f.x > 40 && f.x < ${W - 40} && f.y > 150 && f.y < 760).map((f) => ({ id: f.id, x: f.x, y: f.y, species: f.speciesId, isNew: !c.isDiscovered(f.speciesId) }))`);
+    const pick = await core(pg, `(c) => c.frames().map((f, i) => ({ f, species: c.bodySpecs()[i]?.speciesId })).filter(({ f }) => f.alpha > 0.5 && f.x > 40 && f.x < ${W - 40} && f.y > 150 && f.y < 760).map(({ f, species }) => ({ id: f.id, x: f.x, y: f.y, species, isNew: !c.isDiscovered(species) }))`);
     const target = pick.find((b) => b.isNew === wantNew);
     if (target) {
       const before = (await audioLog(pg)).length;
@@ -130,7 +130,7 @@ async function rare() {
   const deadline = Date.now() + 150000;
   let seen = null;
   while (Date.now() < deadline && !seen) {
-    const pick = await core(pg, `(c) => c.frames().filter((f) => f.alpha > 0.5 && f.x > 40 && f.x < ${W - 40} && f.y > 150 && f.y < 760).map((f) => ({ id: f.id, x: f.x, y: f.y, species: f.speciesId }))`);
+    const pick = await core(pg, `(c) => c.frames().map((f, i) => ({ f, species: c.bodySpecs()[i]?.speciesId })).filter(({ f }) => f.alpha > 0.5 && f.x > 40 && f.x < ${W - 40} && f.y > 150 && f.y < 760).map(({ f, species }) => ({ id: f.id, x: f.x, y: f.y, species }))`);
     const target = pick.find((b) => species.get(b.species)?.tier === 'rare');
     if (target) {
       const n = (await audioLog(pg)).length;
