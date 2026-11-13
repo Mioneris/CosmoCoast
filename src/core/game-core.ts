@@ -23,6 +23,7 @@ import { cardsCount, type Progress, type SaveFlags } from './save/progress';
 import { parseSaveJson, serializeSave, toSave } from './save/save';
 import type { SaveV1 } from './save/schema';
 import type { BodySpec } from './spawn/body-spec';
+import { gapSecFor, isDispenserClosed } from './spawn/dispenser';
 import { Spawner, type SpawnContext } from './spawn/spawner';
 import { checkApplyTheme, checkBuyTheme, checkRewardTheme } from './themes/themes';
 
@@ -121,6 +122,8 @@ export class GameCore {
   private bodies: FlyingBody[] = [];
   /** Игровое время для V(t), мс: идёт только в tick вне гиперпрыжка. */
   private flightMs = 0;
+  /** flightMs последней новой карточки; null — таймер дозатора истёк (старт, загрузка, SectorBought). */
+  private lastNewCardMs: number | null = null;
   private doubleDust!: DoubleDust;
   private hyperjump: Hyperjump | null = null;
   /** Сектора, купленные в сессии и ещё не посещённые; гаснут при прилёте в сектор любым способом. */
@@ -310,6 +313,7 @@ export class GameCore {
     this.progress.dust -= price;
     this.progress.sectors = [...this.progress.sectors, id].sort((a, b) => a - b);
     this.freshSectors.add(id);
+    this.lastNewCardMs = null;
     this.boughtThisVisit = true;
     this.dirty = true;
     return [
@@ -536,6 +540,7 @@ export class GameCore {
     this.doubleDust = new DoubleDust(config.doubleDust);
     this.bodies = [];
     this.flightMs = 0;
+    this.lastNewCardMs = null;
     this.hyperjump = null;
     this.freshSectors = new Set();
     this.boughtThisVisit = false;
@@ -620,6 +625,7 @@ export class GameCore {
       rareFind: this.rareFindWanted() ? rareFindCandidates(this.catalog, this.progress.sector, this.isDiscovered) : [],
       // пока тело награды летит, второе не нужно; улетело — следующий спавн снова «новый вид»
       discovery: this.progress.discoveryPending && !this.bodies.some((b) => b.spec.forced === 'discovery'),
+      dispenserClosed: isDispenserClosed(this.lastNewCardMs, this.flightMs, gapSecFor(this.data.config.spawn.newCardGapSec, this.maxSector())),
     };
   }
 
@@ -739,6 +745,7 @@ export class GameCore {
   private onNewCard(species: Species, bonus: number, ev: GameEvent[]): void {
     const p = this.progress;
     this.unseen.add(species.id);
+    this.lastNewCardMs = this.flightMs;
     const atlas = atlasGoal(this.catalog, this.isDiscovered);
     ev.push({ type: 'CardUnlocked', speciesId: species.id, tier: species.tier, bonus, atlas });
     if (isComplete(sectorGoal(this.catalog, species.sector, this.isDiscovered))) {

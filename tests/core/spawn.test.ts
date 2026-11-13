@@ -16,6 +16,7 @@ const ctx = (maxSector: number, discovered: ReadonlySet<string> = new Set()): Sp
   isDiscovered: (id) => discovered.has(id),
   rareFind: [],
   discovery: false,
+  dispenserClosed: false,
 });
 
 /** Серия спавнов без таймера; вернуть тиры. */

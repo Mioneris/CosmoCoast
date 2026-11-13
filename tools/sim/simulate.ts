@@ -39,6 +39,8 @@ export interface SimResult {
   /** Минута открытия секторов 2..N (null — не открыт за прогон). */
   readonly sectorMinute: Readonly<Record<number, number | null>>;
   readonly allCardsMinute: number | null;
+  /** Минута, на которой открыта карточка вида (id → мин); нет ключа — не открыта за прогон. */
+  readonly cardMinute: Readonly<Record<string, number>>;
   readonly allPaidThemesMinute: number | null;
   /** Состояние на минуте balanceTargets.firstTenMinutes.minutes. */
   readonly checkpoint: { readonly minute: number; readonly cards: number; readonly maxSector: number };
@@ -61,6 +63,7 @@ export function simulate({ data, seed, minutes, discovery = false }: SimOptions)
   const sectorMinute: Record<number, number | null> = {};
   for (let s = 2; s <= core.catalog.releasedSectors; s++) sectorMinute[s] = null;
   let allCardsMinute: number | null = null;
+  const cardMinute: Record<string, number> = {};
   let allPaidThemesMinute: number | null = null;
   let checkpoint: SimResult['checkpoint'] | null = null;
   let spawned = 0;
@@ -110,6 +113,7 @@ export function simulate({ data, seed, minutes, discovery = false }: SimOptions)
           sectorMinute[e.sector] = minute();
           break;
         case 'CardUnlocked':
+          cardMinute[e.speciesId] = minute();
           if (e.atlas.n >= e.atlas.total && allCardsMinute === null) allCardsMinute = minute();
           break;
         case 'ThemeUnlocked': {
@@ -184,6 +188,7 @@ export function simulate({ data, seed, minutes, discovery = false }: SimOptions)
     seed,
     sectorMinute,
     allCardsMinute,
+    cardMinute,
     allPaidThemesMinute,
     checkpoint: checkpoint ?? { minute: checkpointMinute, cards: s.cards, maxSector: s.maxSector },
     discovery: { granted: discoveryGranted, cards: discoveryCards },

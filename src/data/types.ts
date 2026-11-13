@@ -181,6 +181,8 @@ export interface Config {
     readonly rareChance: number;
     readonly pity: { readonly rareAfterSpawns: number; readonly legendAfterSpawns: number };
     readonly undiscoveredWeight: number;
+    /** Дозатор новых видов: пауза после новой карточки, с, по максимальному сектору; 0 — выключен. */
+    readonly newCardGapSec: readonly number[];
     readonly rareFindWindowSec: number;
   };
   readonly sectorTempo: {

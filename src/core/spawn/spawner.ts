@@ -10,6 +10,7 @@ import { uniform } from '../random';
 import { tempoFor, type Tempo } from '../tempo/tempo';
 import { makeBodySpec } from './body-params';
 import type { BodySpec, ForcedSpawn } from './body-spec';
+import { commonCandidates } from './dispenser';
 import { pickSpecies } from './species-pick';
 import { advancePity, newPityCounters, rollDiscoveryTier, rollTier, type PityCounters, type TierAvailability } from './tier-roll';
 
@@ -24,6 +25,8 @@ export interface SpawnContext {
   readonly rareFind: readonly Species[];
   /** Награда «Новый вид» ждёт тела: спавн — неоткрытый вид пула (если такие есть). */
   readonly discovery: boolean;
+  /** Дозатор новых видов закрыт (spec п. 4а): обычный тир на обычном броске берёт только открытые виды. */
+  readonly dispenserClosed: boolean;
 }
 
 export class Spawner {
@@ -120,7 +123,8 @@ export class Spawner {
       if (species) return { species, forced: 'discovery' };
     }
     const roll = rollTier(this.rng, this.availability(ctx.maxSector), this.pity, spawn);
-    const candidates = this.catalog.poolOfTier(ctx.maxSector, roll.tier);
+    const pool = this.catalog.poolOfTier(ctx.maxSector, roll.tier);
+    const candidates = roll.tier === 'common' ? commonCandidates(pool, ctx.isDiscovered, ctx.dispenserClosed) : pool;
     const species = pickSpecies(this.rng, candidates, ctx.isDiscovered, spawn.undiscoveredWeight);
     const forced: ForcedSpawn | null = roll.byPity ? (roll.tier === 'legend' ? 'pityLegend' : 'pityRare') : null;
     return { species, forced };

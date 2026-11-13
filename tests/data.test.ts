@@ -142,6 +142,19 @@ describe('config.json: темп секторов (sectorTempo)', () => {
   });
 });
 
+describe('config.json: дозатор новых видов', () => {
+  it('spawn.newCardGapSec — неотрицательные числа, по одному на сектор', () => {
+    const gaps = config.spawn.newCardGapSec;
+    expect(Array.isArray(gaps)).toBe(true);
+    expect(gaps).toHaveLength(config.sectors.length);
+    for (const g of gaps) {
+      expect(Number.isFinite(g)).toBe(true);
+      expect(g).toBeGreaterThanOrEqual(0);
+    }
+    expect(gaps[0]).toBe(0);
+  });
+});
+
 describe('config.json: онбординг, цели, реклама, ввод, звук', () => {
   it('onboarding.firstBodySpeciesId есть в species.json и лежит в секторе 1', () => {
     const first = species.find((s) => s.id === config.onboarding.firstBodySpeciesId);

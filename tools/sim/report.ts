@@ -1,5 +1,5 @@
 // Сводка прогонов sim: медиана и худший сид, критерий 10 минут, таблица «spec ↔ sim».
-import type { Config } from '../../src/data/types';
+import type { Config, Species } from '../../src/data/types';
 import type { SimResult } from './simulate';
 
 /** Оценки из docs/spec.md, «Прогрессия и темп» (минуты накопленной игры, для эталонного темпа). */
@@ -153,4 +153,37 @@ export function formatJumpAds(withDiscovery: readonly SimResult[], noAds: readon
     `| A: «Новый вид» | ${cell(withDiscovery, (r) => r.jumpAds.by10)} | ${cell(withDiscovery, (r) => r.jumpAds.by30)} |`,
     `| B: без рекламы | ${cell(noAds, (r) => r.jumpAds.by10)} | ${cell(noAds, (r) => r.jumpAds.by30)} |`,
   ].join('\n');
+}
+
+/**
+ * Ф21: как быстро дозатор растягивает открытие новых видов. По секторам 2..N (медиана по сидам):
+ * вход (покупка), через сколько минут после входа открыт последний обычный вид собственного списка сектора,
+ * то же со всеми ★ (★★ не считаются), сколько сектор живёт до входа в следующий (для последнего — прочерк).
+ * «Не достигнуто» — хотя бы один вид списка не открыт за прогон.
+ */
+export function formatSectorClosure(results: readonly SimResult[], species: readonly Species[], sectorCount: number, minutes: number): string {
+  const lines = [
+    '## Сектора: когда закрыты (медиана по сидам, мин)',
+    '',
+    '| Сектор | видов (обычн. / ★) | вход, мин | обычные закрыты, +мин | всё новое вкл. ★, +мин | живёт до следующего входа, мин |',
+    '|---|---|---|---|---|---|',
+  ];
+  const enter = (r: SimResult, s: number): number => asNumber(r.sectorMinute[s] ?? null);
+  const closedAfter = (r: SimResult, s: number, tiers: readonly string[]): number => {
+    const own = species.filter((x) => x.sector === s && tiers.includes(x.tier));
+    const last = Math.max(...own.map((x) => r.cardMinute[x.id] ?? Number.POSITIVE_INFINITY));
+    return last - enter(r, s);
+  };
+  const min = (v: number): string => fmtMin(v, minutes);
+  for (let s = 2; s <= sectorCount; s++) {
+    const own = species.filter((x) => x.sector === s);
+    const commons = own.filter((x) => x.tier === 'common').length;
+    const rares = own.filter((x) => x.tier === 'rare').length;
+    const entered = stat(results, (r) => enter(r, s), true).median;
+    const common = stat(results, (r) => closedAfter(r, s, ['common']), true).median;
+    const all = stat(results, (r) => closedAfter(r, s, ['common', 'rare']), true).median;
+    const lives = s < sectorCount ? min(stat(results, (r) => enter(r, s + 1) - enter(r, s), true).median) : '—';
+    lines.push(`| ${s} | ${commons} / ${rares} | ${min(entered)} | ${min(common)} | ${min(all)} | ${lives} |`);
+  }
+  return lines.join('\n');
 }

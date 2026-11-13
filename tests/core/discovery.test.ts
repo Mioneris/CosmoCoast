@@ -23,6 +23,7 @@ const ctx = (maxSector: number, discovered: ReadonlySet<string>): SpawnContext =
   isDiscovered: (id) => discovered.has(id),
   rareFind: [],
   discovery: true,
+  dispenserClosed: false,
 });
 
 describe('«Новый вид»: выбор вида', () => {
