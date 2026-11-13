@@ -107,7 +107,7 @@
     "sparkDelayMs": { "rare": 120, "legend": 200 },
     "newCard": { "delayMs": 150, "noteGapMs": 120, "gainDb": -18 },
     "musicCrossfadeMs": 1500, "musicLoopFadeMs": 2000, "musicPreviewMs": 15000,
-    "musicGain": 0.5, "musicFilter": { "highpassHz": 70, "lowShelfHz": 120, "lowShelfGainDb": -4 }, "limiter": { "thresholdDb": -6, "kneeDb": 6, "ratio": 12, "attackMs": 3, "releaseMs": 150 }, "sfxGain": 1.0
+    "musicGain": 0.5, "musicFilter": { "highpassHz": 70, "lowShelfHz": 120, "lowShelfGainDb": -4 }, "limiter": { "thresholdDb": -6, "kneeDb": 6, "ratio": 12, "attackMs": 3, "releaseMs": 150 }, "sfxGain": 1.0, "evictFadeMs": 12, "latencyHint": "interactive"
   },
 
   "music": {
