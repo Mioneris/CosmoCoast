@@ -17,6 +17,7 @@ const PORT = 5197;
 const only = process.argv[2] ?? null;
 const config = JSON.parse(readFileSync(new URL('../../config.json', import.meta.url), 'utf8'));
 const ru = JSON.parse(readFileSync(new URL('../../locales/ru.json', import.meta.url), 'utf8'));
+const species = JSON.parse(readFileSync(new URL('../../assets/species.json', import.meta.url), 'utf8'));
 
 const cfgPattern = (kind) => config.flight.patternByKind[kind];
 let failed = 0;
@@ -76,6 +77,29 @@ async function atlas() {
   check(await pg.evaluate(() => window.__cosmoGame.scene.isActive('atlas')), 'атлас открыт (?sector=5&dust=99999)');
 
   const chips = await scene(pg, 'atlas', (s) => s.chips.map((c) => ({ id: c.id, x: c.box.x + c.box.width / 2, y: c.box.y + c.box.height / 2 })));
+
+  // Ф22б: каталог целиком (73 вида) — число карточек «Все», счётчик «N/73» в заголовке и на чипе, фильтр «Планеты»
+  const totalSpecies = species.length;
+  const planets = species.filter((s) => s.kind === 'planet').length;
+  const head = await scene(pg, 'atlas', (s) => ({
+    filter: s.filter,
+    cards: s.cards.length,
+    released: s.deps.session.core.catalog.released.length,
+    counter: s.chrome.counter.object.text,
+    allChip: s.chips.find((c) => c.id === 'all')?.text.object.text ?? '',
+  }));
+  check(totalSpecies === 73 && head.released === totalSpecies, `атлас: каталог ${totalSpecies} видов (ожидается 73)`, `в ядре ${head.released}`);
+  check(head.filter === 'all' && head.cards === totalSpecies, `атлас: «Все» — ${totalSpecies} карточек`, String(head.cards));
+  check(new RegExp(`^\\d+/${totalSpecies}$`).test(head.counter), `атлас: счётчик в заголовке «N/${totalSpecies}»`, head.counter);
+  check(head.allChip.endsWith(`/${totalSpecies}`), `атлас: чип «Все» кончается на «/${totalSpecies}»`, head.allChip);
+  const planetChip = chips.find((c) => c.id === 'planet');
+  await pg.mouse.click(planetChip.x, planetChip.y);
+  await pg.waitForTimeout(300);
+  const planetView = await scene(pg, 'atlas', (s) => ({ filter: s.filter, cards: s.cards.length, chip: s.chips.find((c) => c.id === 'planet')?.text.object.text ?? '' }));
+  check(planetView.filter === 'planet' && planetView.cards === planets && planets === 20, `атлас: фильтр «Планеты» — ${planets} карточек (ожидается 20)`, `${planetView.cards}, чип «${planetView.chip}»`);
+  const allChip = chips.find((c) => c.id === 'all');
+  await pg.mouse.click(allChip.x, allChip.y);
+  await pg.waitForTimeout(300);
   /** Все изображения слоя карточек с текстурой тела («вид:палитра») и рамки активных карточек. */
   const measure = () =>
     scene(pg, 'atlas', (s) => {

@@ -20,7 +20,7 @@ const check = (ok, name, extra = '') => {
 
 const server = await createServer({ server: { port: PORT, strictPort: true }, logLevel: 'error' });
 await server.listen();
-const { config } = await server.ssrLoadModule('/src/data/index.ts');
+const { config, species: speciesList } = await server.ssrLoadModule('/src/data/index.ts');
 const trail = config.particles.cometTrail;
 const tail = config.flight.tailAnim;
 const browser = await chromium.launch();
@@ -197,7 +197,162 @@ async function popCheck(pg) {
   }
 }
 
+// ---------- Ф22б: новые виды с головой (comet-far с hx 80, meteor-shower, ★ meteor-glass) ----------
+// ★ meteor-glass своим ходом приходит редко (доля ★ 3% на 22 вида), поэтому вид подставляется в странице:
+// следующий обычный спавн берёт заданный вид (обёртка над Spawner.chooseSpecies, в src ничего не меняется).
+const forceSpecies = (pg, id) =>
+  pg.evaluate((want) => {
+    const core = window.__cosmoGame.scene.getScene('game').deps.session.core;
+    const sp = core.spawner;
+    if (!sp.__f22orig) {
+      sp.__f22orig = sp.chooseSpecies;
+      sp.chooseSpecies = function (ctx) {
+        const w = window.__f22want;
+        if (!w) return sp.__f22orig.call(this, ctx);
+        window.__f22want = null;
+        return { species: core.catalog.released.find((s) => s.id === w), forced: null };
+      };
+    }
+    window.__f22want = want;
+  }, id);
+
+/** Тело вида speciesId с собранными головой и Rope-хвостом, возраст ≥ minAgeMs, голова в кадре. */
+const waitSpecies = (pg, speciesId, minAgeMs) =>
+  pg
+    .waitForFunction(
+      ([sid, age]) => {
+        const s = window.__cosmoGame.scene.getScene('game');
+        const specs = new Map(s.deps.session.core.bodySpecs().map((b) => [b.id, b]));
+        const frames = new Map(s.deps.session.core.frames().map((f) => [f.id, f]));
+        const t = s.bodies.tailDebug().find((x) => specs.get(x.id)?.speciesId === sid && x.head && x.tail === 'rope' && x.ageMs >= age);
+        const f = t && frames.get(t.id);
+        return f && f.x > 30 && f.x < 510 && f.y > 200 && f.y < 860 ? t.id : null;
+      },
+      [speciesId, minAgeMs],
+      { timeout: 60000, polling: 50 },
+    )
+    .then((h) => h.jsonValue());
+
+async function speciesPass(pg, speciesId) {
+  const sp = speciesList.find((s) => s.id === speciesId);
+  const label = `${speciesId} (hx ${sp.hx})`;
+  // ждём, пока на сцене меньше maxBodies тел, иначе подменённый спавн придёт позже
+  await forceSpecies(pg, speciesId);
+  let id;
+  try {
+    id = await waitSpecies(pg, speciesId, 600);
+  } catch {
+    check(false, `${label}: тело появилось с головой и хвостом за 60 с`);
+    return;
+  }
+  const look = await pg.evaluate((bid) => {
+    const s = window.__cosmoGame.scene.getScene('game');
+    const v = s.bodies.views.get(bid);
+    const f = s.deps.session.core.frames().find((x) => x.id === bid);
+    return {
+      origin: [v.image.originX, v.image.originY],
+      headKey: v.image.texture.key,
+      tailKey: v.tail?.texture.key ?? null,
+      image: [v.image.x, v.image.y],
+      tail: [v.tail?.x ?? NaN, v.tail?.y ?? NaN],
+      frame: f ? { x: f.x, y: f.y, hit: f.hitRadiusPx, side: f.boxSidePx } : null,
+      palette: v.spec.paletteIndex,
+    };
+  }, id);
+  check(Math.abs(look.origin[0] - sp.hx / 100) < 1e-6 && Math.abs(look.origin[1] - sp.hy / 100) < 1e-6, `${label}: origin головы = hx,hy / 100`, look.origin.join(', '));
+  check(look.headKey === `${speciesId}:${look.palette}:head` && look.tailKey === `${speciesId}:${look.palette}:tail`, `${label}: текстуры «вид:палитра:head» и «…:tail»`, `${look.headKey} / ${look.tailKey}`);
+  const near = (a, b) => Math.abs(a - b) < 6; // кадр ядра мог уйти на шаг вперёд
+  check(look.frame && near(look.image[0], look.frame.x) && near(look.image[1], look.frame.y) && near(look.tail[0], look.frame.x) && near(look.tail[1], look.frame.y), `${label}: голова, хвост и центр зоны попадания в одной точке`, JSON.stringify({ image: look.image, tail: look.tail, frame: look.frame }));
+  // лента хвоста: у головы 0, кончик в пределах амплитуды
+  const n = tail.ropePoints;
+  const ampMax = tail.waveAmp * 256 * (1 + tail.stretch) * (sp.kind === 'meteor' ? tail.meteorAmpFactor : 1);
+  const samples = [];
+  for (let i = 0; i < 4; i++) {
+    samples.push(find(await snap(pg), id)?.points ?? []);
+    await pg.waitForTimeout(150);
+  }
+  check(samples.every((p) => p.length === n && p[n - 1].x === 0 && p[n - 1].y === 0), `${label}: Rope из ${n} точек, у головы смещение 0`);
+  const tipMax = Math.max(...samples.map((p) => Math.abs(p[0]?.y ?? 0)));
+  check(tipMax <= ampMax + 1, `${label}: кончик хвоста в пределах waveAmp × длина${sp.kind === 'meteor' ? ' × meteorAmpFactor' : ''}`, `${tipMax.toFixed(1)} из ${ampMax.toFixed(1)} px`);
+  // тап по голове: тело лопается, вспышка — в точке головы, по оси хвоста, радиус диска головы 13–19
+  await pg.evaluate(() => {
+    const s = window.__cosmoGame.scene.getScene('game');
+    window.__f22pops = [];
+    if (!s.fx.__f22orig) {
+      s.fx.__f22orig = s.fx.pop;
+      s.fx.pop = function (arg) {
+        window.__f22pops.push({ kind: arg.kind, x: arg.x, y: arg.y, side: arg.boxSidePx, disc: arg.discRadiusPx, axis: arg.tailAxis ?? null });
+        return s.fx.__f22orig.call(this, arg);
+      };
+    }
+  });
+  const res = await pg.evaluate((bid) => {
+    const s = window.__cosmoGame.scene.getScene('game');
+    const f = s.deps.session.core.frames().find((x) => x.id === bid);
+    if (!f) return null;
+    // тап на краю зоны попадания со стороны движения (дальше от хвоста): зона — круг вокруг головы
+    const v = Math.hypot(f.vx, f.vy) || 1;
+    const k = f.hitRadiusPx * 0.9;
+    const x = f.x + (f.vx / v) * k;
+    const y = f.y + (f.vy / v) * k;
+    const popped = s.deps.session.run((core) => core.tap(x, y)).some((e) => e.type === 'BodyPopped' && e.id === bid);
+    return { popped, head: { x: f.x, y: f.y }, side: f.boxSidePx };
+  }, id);
+  check(res?.popped === true, `${label}: тап у края зоны попадания перед головой лопает тело`);
+  await pg.waitForTimeout(80);
+  const pops = await pg.evaluate(() => window.__f22pops);
+  const pop = pops.at(-1);
+  const discUnits = Math.min(19, Math.max(13, sp.hit_r));
+  check(
+    pop && res && Math.hypot(pop.x - res.head.x, pop.y - res.head.y) < 6 && pop.axis !== null && Math.abs(pop.disc - (pop.side * discUnits) / 100) < 0.5,
+    `${label}: вспышка в точке головы, по оси хвоста, радиус диска ${discUnits} ед.`,
+    JSON.stringify(pop ?? null),
+  );
+  await pg.waitForTimeout(200);
+  check(!find(await snap(pg), id), `${label}: после лопания головы и хвоста нет`);
+}
+
+/** Края текстур хвоста 256×128: левый столбец с непрозрачными пикселями и нет ли их на кромке (обрезка). */
+async function tailEdges(pg) {
+  const rows = await pg.evaluate(() => {
+    const s = window.__cosmoGame.scene.getScene('game');
+    const out = [];
+    for (const key of s.textures.getTextureKeys().filter((k) => k.endsWith(':tail')).sort()) {
+      const src = s.textures.get(key).getSourceImage();
+      const c = document.createElement('canvas');
+      c.width = src.width;
+      c.height = src.height;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(src, 0, 0);
+      const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
+      let left = width;
+      let right = -1;
+      let top = height;
+      let bottom = -1;
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++)
+          if (data[(y * width + x) * 4 + 3] > 8) {
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+          }
+      out.push({ key, w: width, h: height, left, right, top, bottom });
+    }
+    return out;
+  });
+  for (const r of rows) console.log(`  хвост ${r.key}: ${r.w}×${r.h}, непрозрачное x ${r.left}..${r.right}, y ${r.top}..${r.bottom}`);
+  const clipped = rows.filter((r) => r.left <= 0 || r.top <= 0 || r.right >= r.w - 1 || r.bottom >= r.h - 1);
+  const far = rows.filter((r) => r.key.startsWith('comet-far:'));
+  check(far.length > 0 && clipped.length === 0, 'хвосты: ни одна текстура хвоста не касается кромки 256×128 (comet-far не обрезан)', clipped.map((r) => r.key).join(', ') || `comet-far: левый край x ${far.map((r) => r.left).join(' / ')}`);
+}
+
 try {
+  const pg0 = await open('sector=5&seed=19');
+  for (const sid of ['comet-far', 'meteor-glass', 'meteor-shower']) await speciesPass(pg0, sid);
+  await tailEdges(pg0);
+  await pg0.close();
+
   const pg = await open('sector=5&seed=19');
   const comet = await perKind(pg, 'comet');
   await perKind(pg, 'meteor');

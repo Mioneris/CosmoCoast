@@ -16,7 +16,7 @@ function argValue(name: string): number | null {
 
 const countsIndex = process.argv.indexOf('--counts');
 const counts = countsIndex < 0 ? null : parseCounts(process.argv[countsIndex + 1] ?? '', realData.config.sectors.length);
-// --counts: синтетический каталог (клоны видов секторов), пока нет настоящих 73 видов (Ф22)
+// --counts: синтетический каталог (клоны видов секторов); с Ф22 в репо настоящие 73 вида (8/10/14/18/23), ключ — для других размеров
 const gameData = counts ? withCounts(realData, counts) : realData;
 const seedArg = argValue('--seed');
 const minutes = argValue('--minutes') ?? gameData.config.sim.minutes;
