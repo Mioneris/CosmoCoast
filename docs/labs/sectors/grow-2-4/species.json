@@ -1,0 +1,332 @@
+[
+ {
+  "id": "meteor-shower",
+  "name": "Звездопад",
+  "kind": "meteor",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#BFD9FF",
+    "light": "#FCFDFF",
+    "dark": "#63A2FF",
+    "glow": "#FCFDFF"
+   },
+   {
+    "base": "#BFF4FF",
+    "light": "#FCFFFF",
+    "dark": "#63E4FF",
+    "glow": "#FCFFFF"
+   }
+  ],
+  "hx": 66,
+  "hy": 66,
+  "hit_r": 19,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 2
+ },
+ {
+  "id": "planet-moonlet",
+  "name": "Мир с луной",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#9DB8E8",
+    "light": "#CFDCF4",
+    "dark": "#5382D7",
+    "glow": "#CFDCF4"
+   },
+   {
+    "base": "#A19DE8",
+    "light": "#D1CFF4",
+    "dark": "#5A53D7",
+    "glow": "#D1CFF4"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 31,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "ast-twin",
+  "name": "Двойной астероид",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#B7A99A",
+    "light": "#D0C7BE",
+    "dark": "#8F7B66",
+    "glow": "#D0C7BE"
+   },
+   {
+    "base": "#B7B59A",
+    "light": "#D0CFBE",
+    "dark": "#8F8C66",
+    "glow": "#D0CFBE"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 29,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "star-white",
+  "name": "Белый карлик",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#E9F2FF",
+    "light": "#FFFFFF",
+    "dark": "#8DBCFF",
+    "glow": "#FFFFFF"
+   },
+   {
+    "base": "#E9FBFF",
+    "light": "#FFFFFF",
+    "dark": "#8DEAFF",
+    "glow": "#FFFFFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 25,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "anom-prism",
+  "name": "Призма",
+  "kind": "anomaly",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#CFE6FF",
+    "light": "#FFFFFF",
+    "dark": "#73B6FF",
+    "glow": "#FFFFFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 3
+ },
+ {
+  "id": "star-ringed",
+  "name": "Звезда в кольце газа",
+  "kind": "star",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#FFC27A",
+    "light": "#FFDEB7",
+    "dark": "#FF981E",
+    "glow": "#FFDEB7"
+   },
+   {
+    "base": "#FF8B7A",
+    "light": "#FFC0B7",
+    "dark": "#FF3B1E",
+    "glow": "#FFC0B7"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 30,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "planet-ash",
+  "name": "Пепельный мир",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#8D8680",
+    "light": "#AAA5A0",
+    "dark": "#5D5854",
+    "glow": "#AAA5A0"
+   },
+   {
+    "base": "#8D8B80",
+    "light": "#AAA8A0",
+    "dark": "#5D5C54",
+    "glow": "#AAA8A0"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 25,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "planet-vent",
+  "name": "Мир гейзеров",
+  "kind": "planet",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#D9A27A",
+    "light": "#E7C3AA",
+    "dark": "#C07137",
+    "glow": "#E7C3AA"
+   },
+   {
+    "base": "#D97A7A",
+    "light": "#E7AAAA",
+    "dark": "#C03737",
+    "glow": "#E7AAAA"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "ast-ember",
+  "name": "Тлеющий астероид",
+  "kind": "asteroid",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#6E5A52",
+    "light": "#91776C",
+    "dark": "#392F2B",
+    "glow": "#91776C"
+   },
+   {
+    "base": "#6E6652",
+    "light": "#91876C",
+    "dark": "#39352B",
+    "glow": "#91876C"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 25,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "junk-shield",
+  "name": "Опалённый щит",
+  "kind": "junk",
+  "tier": "common",
+  "palettes": [
+   {
+    "base": "#B08A6E",
+    "light": "#C6AA96",
+    "dark": "#7E5D44",
+    "glow": "#C6AA96"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "anom-fountain",
+  "name": "Фонтан плазмы",
+  "kind": "anomaly",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#FF9E6B",
+    "light": "#FFC6A8",
+    "dark": "#FF620F",
+    "glow": "#FFC6A8"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ },
+ {
+  "id": "star-magnet",
+  "name": "Магнитная звезда",
+  "kind": "star",
+  "tier": "rare",
+  "palettes": [
+   {
+    "base": "#B58CFF",
+    "light": "#DCC9FF",
+    "dark": "#7A30FF",
+    "glow": "#DCC9FF"
+   },
+   {
+    "base": "#8C93FF",
+    "light": "#C9CCFF",
+    "dark": "#303DFF",
+    "glow": "#C9CCFF"
+   }
+  ],
+  "hx": null,
+  "hy": null,
+  "hit_r": 28,
+  "sizes": [
+   "S",
+   "M",
+   "L"
+  ],
+  "sector": 4
+ }
+]
