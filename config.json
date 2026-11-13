@@ -38,6 +38,7 @@
     "rareChance": 0.03,
     "pity": { "rareAfterSpawns": 40, "legendAfterSpawns": 150 },
     "undiscoveredWeight": 3,
+    "newCardGapSec": [0, 20, 40, 60, 90],
     "rareFindWindowSec": 10
   },
 
@@ -105,6 +106,7 @@
       "ui-tap": -12
     },
     "sparkDelayMs": { "rare": 120, "legend": 200 },
+    "newCard": { "delayMs": 150, "noteGapMs": 120, "gainDb": -18 },
     "musicCrossfadeMs": 1500, "musicLoopFadeMs": 2000, "musicPreviewMs": 15000,
     "musicGain": 0.5, "musicFilter": { "highpassHz": 70, "lowShelfHz": 120, "lowShelfGainDb": -4 }, "limiter": { "thresholdDb": -6, "kneeDb": 6, "ratio": 12, "attackMs": 3, "releaseMs": 150 }, "sfxGain": 1.0
   },
