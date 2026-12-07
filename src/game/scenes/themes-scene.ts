@@ -7,12 +7,13 @@ import type { GameEvent } from '../../core/events';
 import type { Config, Theme } from '../../data/types';
 import { t } from '../../i18n';
 import type { AdsPort } from '../../services/ports';
-import { THEMES_LAYOUT, type Box } from '../layout';
+import type { Box } from '../layout';
 import { itemView, type ItemView } from '../model/shop-model';
 import { bodyKey as bodyTextureKey } from '../model/texture-plan';
 import { WarmupQueue } from '../model/warmup-queue';
 import { RewardedGrant } from '../rewarded-grant';
 import { closeScreen } from '../screen-flow';
+import { themeTilePos, themeTilesHeight, type ScreenLayout } from '../screen-layout';
 import type { GameSession } from '../session';
 import { UI_COLOR } from '../style';
 import { ContentKit } from '../view/content-kit';
@@ -40,9 +41,9 @@ interface TileWidget {
   readonly id: string;
   readonly hits: () => Hit[];
   readonly refresh: () => void;
+  /** Плитка на новом месте раскладки (поворот, число колонок): тот же набор объектов. */
+  readonly place: () => void;
 }
-
-const T = THEMES_LAYOUT;
 
 export class ThemesScene extends Phaser.Scene {
   private chrome!: ScreenChrome;
@@ -69,7 +70,7 @@ export class ThemesScene extends Phaser.Scene {
   }
 
   create(): void {
-    attachViewport(this, (v) => this.onLayout(v));
+    attachViewport(this, (v) => this.onLayout(v), { follow: true });
     this.deps.session.subscribe((events) => this.onEvents(events));
     this.events.on(Phaser.Scenes.Events.WAKE, () => this.show());
     this.events.on(Phaser.Scenes.Events.SLEEP, () => this.hide());
@@ -96,25 +97,34 @@ export class ThemesScene extends Phaser.Scene {
     return this.created && this.warm.done;
   }
 
+  /** Раскладка экрана под текущий вид (её держит каркас; меняется в applyLayout). */
+  private get sl(): ScreenLayout {
+    return this.chrome.sl;
+  }
+
   private get tilesHeight(): number {
-    const rows = Math.ceil(this.deps.themes.length / T.tile.columns);
-    return rows * T.tile.height + (rows - 1) * T.tile.gap;
+    return themeTilesHeight(this.deps.themes.length, this.sl.themes.tile);
   }
 
   private queueBuild(): void {
     const { session } = this.deps;
     this.warm.add('themes:chrome', () => {
-      this.chrome = new ScreenChrome(this, { session, title: t('ui.themes.title'), tabLabels: [], onButton: (id) => this.onButton(id) });
+      this.chrome = new ScreenChrome(this, { session, title: t('ui.themes.title'), tabLabels: [], screen: 'themes', onButton: (id) => this.onButton(id) }, this.view);
       if (this.hidden) this.chrome.detach();
     });
     this.warm.add('themes:scroll', () => {
       const height = this.tilesHeight;
-      this.kit = new ContentKit(this, this.chrome.view, Math.max(height, T.area.height));
-      this.scroll = new ScrollArea(this, { rect: T.area, nowMs: () => session.nowMs(), onTap: (x, y) => this.tapHits(x, y) }, height, this.chrome.view);
+      const { area } = this.sl.themes;
+      this.kit = new ContentKit(this, this.chrome.view, Math.max(height, area.height));
+      this.scroll = new ScrollArea(this, { rect: area, nowMs: () => session.nowMs(), onTap: (x, y) => this.tapHits(x, y) }, height, this.chrome.view);
       this.chrome.fixed.add(this.scroll.indicatorObject);
       this.scroll.contentCamera.ignore(this.chrome.fixed);
     });
     this.deps.themes.forEach((theme, i) => this.warm.add('themes:tile', () => this.tiles.push(this.buildTile(theme, i))));
+    // всё построено по виду каркаса; ушло ли окно дальше, пока шла сборка, решит show()
+    this.warm.add('themes:wire', () => {
+      this.appliedView = this.chrome.view;
+    });
   }
 
   private show(): void {
@@ -149,23 +159,25 @@ export class ThemesScene extends Phaser.Scene {
 
   private buildTile(theme: Theme, index: number): TileWidget {
     const { kit } = this;
-    const tile = T.tile;
-    const col = index % tile.columns;
-    const row = Math.floor(index / tile.columns);
-    const x = tile.marginX + col * (tile.width + tile.gap);
-    const y = row * (tile.height + tile.gap);
-    const box: Box = { x, y, width: tile.width, height: tile.height };
-    const key = ensureThemeTile(this.textures, theme);
-    kit.add(this.add.image(x, y, key).setOrigin(0, 0).setDisplaySize(tile.width, tile.height));
+    const L0 = this.sl.themes.tile;
+    const p0 = themeTilePos(index, L0);
+    let tile = L0;
+    let x = p0.x;
+    let y = p0.y;
+    const tileKey = (): string => ensureThemeTile(this.textures, theme, tile);
+    const bg = kit.add(this.add.image(x, y, tileKey()).setOrigin(0, 0).setDisplaySize(tile.width, tile.height));
     const body = kit.add(this.add.image(x + tile.width / 2, y + tile.bodyCy, this.bodyKey()).setDisplaySize(tile.bodyPx, tile.bodyPx));
+    const drawDim = (w: number, h: number, r: number) => (g: Phaser.GameObjects.Graphics): void => void g.fillStyle(0x05060f, 0.45).fillRoundedRect(0, 0, w, h - tile.footerHeight, r);
+    const drawSel = (w: number, h: number, r: number) => (g: Phaser.GameObjects.Graphics): void => void g.lineStyle(4, 0x7ee8ff, 1).strokeRoundedRect(2, 2, w - 4, h - 4, r - 2);
     const dim = kit.image('tile-dim', tile.width, tile.height - tile.footerHeight, (g) => g.fillStyle(0x05060f, 0.45).fillRoundedRect(0, 0, tile.width, tile.height - tile.footerHeight, tile.radius), x, y);
     const lock = kit.icon('lock', x + tile.width / 2, y + tile.lockY + 22, 44);
     const sel = kit.image('tile-sel', tile.width, tile.height, (g) => g.lineStyle(4, 0x7ee8ff, 1).strokeRoundedRect(2, 2, tile.width - 4, tile.height - 4, tile.radius - 2), x, y);
-    kit.text(t(`theme.${theme.id}`), { x: x + tile.width / 2, y: y + tile.height - tile.footerHeight + 28, fontSize: 30, color: UI_COLOR.text });
-    const status = kit.text('', { x: x + tile.width / 2 + 14, y: y + tile.height - 28, fontSize: 24, color: UI_COLOR.dust });
+    const nameText = kit.text(t(`theme.${theme.id}`), { x: x + tile.width / 2, y: y + tile.height - tile.footerHeight + tile.nameDy, fontSize: tile.nameSize, color: UI_COLOR.text });
+    const status = kit.text('', { x: x + tile.width / 2 + 14, y: y + tile.height - tile.statusDy, fontSize: tile.statusSize, color: UI_COLOR.dust });
     const gem = kit.icon('dust-gem', x, y, 28);
     const check = kit.icon('check', x, y, 28);
-    const rwBox: Box = { x: x + tile.rewarded.margin, y: y + tile.rewarded.y, width: tile.width - 2 * tile.rewarded.margin, height: tile.rewarded.height };
+    const rwBoxOf = (): Box => ({ x: x + tile.rewarded.margin, y: y + tile.rewarded.y, width: tile.width - 2 * tile.rewarded.margin, height: tile.rewarded.height });
+    let rwBox = rwBoxOf();
     const rw = rewardedButton(kit, rwBox, t('ui.rewarded.unlockTheme'));
 
     let view: ItemView = this.themeView(theme.id);
@@ -181,25 +193,46 @@ export class ThemesScene extends Phaser.Scene {
       gem.setVisible(showPrice);
       check.setVisible(view.state === 'current');
       const word = view.state === 'current' ? t('ui.selected') : view.state === 'owned' ? t('ui.select') : t('ui.price', { n: view.price });
+      status.reconfigure({ fontSize: tile.statusSize }, kit.contentView);
       status.setContent(word, kit.contentView);
       status.setColor(view.state === 'current' ? UI_COLOR.success : view.state === 'owned' ? UI_COLOR.textMuted : UI_COLOR.dust, kit.contentView);
       const width = status.width + (showPrice || view.state === 'current' ? 28 + 8 : 0);
       const left = x + tile.width / 2 - width / 2;
       const iconX = left + 14;
-      gem.setPosition(iconX, y + tile.height - 28);
-      check.setPosition(iconX, y + tile.height - 28);
-      status.moveTo(left + (showPrice || view.state === 'current' ? 36 : 0) + status.width / 2, y + tile.height - 28, kit.contentView);
+      const cy = y + tile.height - tile.statusDy;
+      gem.setPosition(iconX, cy);
+      check.setPosition(iconX, cy);
+      status.moveTo(left + (showPrice || view.state === 'current' ? 36 : 0) + status.width / 2, cy, kit.contentView);
       const a = closed && !view.canAfford ? 0.5 : 1;
       status.object.setAlpha(a);
       gem.setAlpha(a);
+    };
+    const place = (): void => {
+      tile = this.sl.themes.tile;
+      const p = themeTilePos(index, tile);
+      x = p.x;
+      y = p.y;
+      const pad = 4;
+      bg.setTexture(tileKey()).setPosition(x, y).setDisplaySize(tile.width, tile.height);
+      body.setPosition(x + tile.width / 2, y + tile.bodyCy).setDisplaySize(tile.bodyPx, tile.bodyPx);
+      kit.textures.resize('tile-dim', tile.width, tile.height - tile.footerHeight, drawDim(tile.width, tile.height, tile.radius));
+      kit.textures.resize('tile-sel', tile.width, tile.height, drawSel(tile.width, tile.height, tile.radius));
+      dim.setPosition(x - pad, y - pad).setDisplaySize(tile.width + pad * 2, tile.height - tile.footerHeight + pad * 2);
+      sel.setPosition(x - pad, y - pad).setDisplaySize(tile.width + pad * 2, tile.height + pad * 2);
+      lock.setPosition(x + tile.width / 2, y + tile.lockY + 22);
+      nameText.reconfigure({ x: x + tile.width / 2, y: y + tile.height - tile.footerHeight + tile.nameDy, fontSize: tile.nameSize }, kit.contentView);
+      rwBox = rwBoxOf();
+      rw.place(rwBox);
+      refresh();
     };
     refresh();
     return {
       id: theme.id,
       refresh,
+      place,
       hits: () => [
         ...(view.showRewarded ? [{ box: rwBox, run: () => void this.rewarded.watchAndGrant({ kind: 'theme', id: theme.id }) }] : []),
-        { box, run: () => this.onThemeTile(theme.id, view) },
+        { box: { x, y, width: tile.width, height: tile.height }, run: () => this.onThemeTile(theme.id, view) },
       ],
     };
   }
@@ -253,6 +286,8 @@ export class ThemesScene extends Phaser.Scene {
     this.appliedView = view;
     this.chrome.layout(view);
     this.kit.layout(view);
-    this.scroll.fit(view);
+    this.scroll.setRect(this.sl.themes.area, view);
+    for (const tile of this.tiles) tile.place();
+    this.scroll.setContentHeight(this.tilesHeight, false);
   }
 }

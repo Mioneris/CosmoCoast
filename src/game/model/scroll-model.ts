@@ -45,8 +45,24 @@ export class ScrollModel {
   constructor(
     private viewportPx: number,
     private contentPx: number,
-    private readonly geometry: ScrollGeometry | null = null,
+    private geometry: ScrollGeometry | null = null,
   ) {}
+
+  /** Область переехала (смена раскладки): верх и полоса захвата. */
+  setGeometry(geometry: ScrollGeometry | null): void {
+    this.geometry = geometry;
+  }
+
+  /** Высота окна. */
+  get viewport(): number {
+    return this.viewportPx;
+  }
+
+  /** Встать на позицию (с отсечением по краям), инерция гаснет. */
+  scrollTo(offset: number): void {
+    this.speed = 0;
+    this.offset = this.clamp(offset);
+  }
 
   /** Ползунок схвачен (указатель нажат в полосе при видимом индикаторе). */
   get isGripping(): boolean {

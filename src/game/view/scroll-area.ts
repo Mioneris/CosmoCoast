@@ -7,14 +7,14 @@
 // кнопкам проверяет экран по своему списку областей.
 import Phaser from 'phaser';
 import type { Box } from '../layout';
-import { DEPTH, ZONE } from '../layout';
+import { DEPTH } from '../layout';
 import { SCROLL, ScrollModel } from '../model/scroll-model';
 import { UI_COLOR } from '../style';
 import { hexToInt } from '../model/color';
 import type { ViewRect } from './viewport';
 
 export interface ScrollAreaDeps {
-  /** Прямоугольник области в координатах зоны 540×960. */
+  /** Прямоугольник области в координатах зоны (портрет 540×960, ландшафт — HUD-зона). Содержимое лежит в тех же координатах x. */
   readonly rect: Box;
   readonly nowMs: () => number;
   /** Тап по области (не перетаскивание): точка в координатах контента. */
@@ -22,6 +22,10 @@ export interface ScrollAreaDeps {
   /** Нажатие в области началось: экран может отменить кнопки вне области. */
   readonly onScroll?: (offset: number) => void;
 }
+
+/** Доля оставшегося пути, проходимая за кадр 60 fps при плавной подъезде (glideTo). */
+const GLIDE_PER_FRAME = 0.18;
+const GLIDE_STOP_PX = 0.5;
 
 export class ScrollArea {
   readonly model: ScrollModel;
@@ -35,6 +39,9 @@ export class ScrollArea {
   private enabled = true;
   /** Мышь над полосой захвата (только мышь: на касании наведения нет). */
   private hover = false;
+  /** Цель плавного подъезда (glideTo); null — не едем. */
+  private glide: number | null = null;
+  private rect: Box;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -44,7 +51,8 @@ export class ScrollArea {
   ) {
     this.view = view;
     const { rect } = deps;
-    this.model = new ScrollModel(rect.height, contentHeight, { top: rect.y, gripLeft: ZONE.width - SCROLL.gripWidthPx });
+    this.rect = rect;
+    this.model = new ScrollModel(rect.height, contentHeight, { top: rect.y, gripLeft: rect.x + rect.width - SCROLL.gripWidthPx });
     this.camera = scene.cameras.add(0, 0, 1, 1).setName(`scroll:${scene.sys.settings.key}`);
     this.camera.transparent = true;
     // Зоны ввода (кнопки, чипы) живут в координатах основной камеры. Камера области пересчитывает точку указателя
@@ -112,7 +120,7 @@ export class ScrollArea {
   /** Новый размер/масштаб холста: вьюпорт камеры в пикселях холста, центрирование по контенту. */
   fit(view: ViewRect): void {
     this.view = view;
-    const { rect } = this.deps;
+    const { rect } = this;
     const s = view.scale;
     const left = Math.round((rect.x - view.x) * s);
     const top = Math.round((rect.y - view.y) * s);
@@ -124,10 +132,48 @@ export class ScrollArea {
     this.applyScroll();
   }
 
+  /** Область переехала или изменила размер (смена раскладки): клип, зона ввода и полоса захвата; позиция остаётся в границах. */
+  setRect(rect: Box, view: ViewRect): void {
+    this.rect = rect;
+    this.hitZone.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
+    if (this.hitZone.input) (this.hitZone.input.hitArea as Phaser.Geom.Rectangle).setTo(0, 0, rect.width, rect.height);
+    this.model.setGeometry({ top: rect.y, gripLeft: rect.x + rect.width - SCROLL.gripWidthPx });
+    this.model.setViewport(rect.height);
+    this.glide = null;
+    this.fit(view);
+  }
+
+  /** Плавно подъехать к позиции (карта: регион встаёт над плашкой). Касание пальцем отменяет подъезд. */
+  glideTo(offset: number): void {
+    this.glide = Math.max(0, Math.min(this.model.maxOffset, offset));
+  }
+
+  /** Встать на позицию сразу. */
+  scrollTo(offset: number): void {
+    this.glide = null;
+    this.model.scrollTo(offset);
+    this.lastOffset = Number.NaN;
+    this.applyScroll();
+  }
+
   /** Кадр: инерция и положение камеры. Возвращает true, если позиция изменилась. */
   update(dtMs: number): boolean {
+    this.stepGlide(dtMs);
     this.model.tick(dtMs);
     return this.applyScroll();
+  }
+
+  private stepGlide(dtMs: number): void {
+    if (this.glide === null) return;
+    const pos = this.model.position;
+    const left = this.glide - pos;
+    if (Math.abs(left) <= GLIDE_STOP_PX) {
+      this.model.scrollTo(this.glide);
+      this.glide = null;
+      return;
+    }
+    const k = 1 - Math.pow(1 - GLIDE_PER_FRAME, dtMs / SCROLL.frameMs);
+    this.model.scrollTo(pos + left * k);
   }
 
   private snapped(offset: number): number {
@@ -141,7 +187,7 @@ export class ScrollArea {
     if (off === this.lastOffset) return false;
     this.lastOffset = off;
     // камера центрируется на середине видимого куска контента
-    this.camera.centerOn(ZONE.centerX, off + this.deps.rect.height / 2);
+    this.camera.centerOn(this.rect.x + this.rect.width / 2, off + this.rect.height / 2);
     this.deps.onScroll?.(off);
     return true;
   }
@@ -151,11 +197,11 @@ export class ScrollArea {
     this.shown = ind !== null;
     this.indicator.setVisible(this.enabled && ind !== null);
     if (!ind) return;
-    const { rect } = this.deps;
+    const { rect } = this;
     const wide = this.hover || this.model.isGripping;
     const width = wide ? SCROLL.indicatorHoverWidthPx : SCROLL.indicatorWidthPx;
     // центр полоски остаётся на месте: 4 px → 8 px растёт в обе стороны
-    const x = ZONE.width - SCROLL.indicatorWidthPx / 2 - SCROLL.indicatorWidthPx;
+    const x = rect.x + rect.width - SCROLL.indicatorWidthPx / 2 - SCROLL.indicatorWidthPx;
     this.indicator
       .setPosition(x, rect.y + ind.top)
       .setSize(width, ind.length)
@@ -171,6 +217,7 @@ export class ScrollArea {
   private onDown(p: Phaser.Input.Pointer): void {
     if (!this.enabled) return;
     this.pointerDown = true;
+    this.glide = null;
     const w = this.world(p);
     this.model.press(w.y, this.deps.nowMs(), w.x);
   }
@@ -188,16 +235,18 @@ export class ScrollArea {
     const outcome = this.model.release(this.deps.nowMs());
     if (outcome !== 'tap') return;
     const world = this.scene.cameras.main.getWorldPoint(p.x, p.y);
-    const { rect } = this.deps;
+    const { rect } = this;
     if (world.x < rect.x || world.x > rect.x + rect.width || world.y < rect.y || world.y > rect.y + rect.height) return;
-    this.deps.onTap(world.x - rect.x, world.y - rect.y + this.snapped(this.model.position));
+    this.deps.onTap(world.x, world.y - rect.y + this.snapped(this.model.position));
   }
 
   private onWheel(p: Phaser.Input.Pointer, deltaY: number): void {
     if (!this.enabled) return;
     const world = this.scene.cameras.main.getWorldPoint(p.x, p.y);
-    const { rect } = this.deps;
-    if (world.y < rect.y || world.y > rect.y + rect.height) return;
+    const { rect } = this;
+    // колесо над рейкой слева (ландшафт) область не листает; за боковыми полями окна — листает, как в портрете
+    if ((rect.x > 0 && world.x < rect.x) || world.y < rect.y || world.y > rect.y + rect.height) return;
+    this.glide = null;
     this.model.wheel(deltaY);
   }
 

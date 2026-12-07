@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { relative, resolve } from 'node:path';
 import { preview } from 'vite';
-import { HUD_BOXES, TAP, WINDOWS, boxInWindow, hudBoxesFor, insideWindow, tapPointsFor, toWindow } from './hud-points.mjs';
+import { HUD_BOXES, TAP, WINDOWS, boxInWindow, closePointInWindow, hudBoxesFor, insideWindow, tapPointsFor, toWindow } from './hud-points.mjs';
 import { decodePng } from './png.mjs';
 import { installProbe } from './probe.js';
 
@@ -528,6 +528,35 @@ async function windowChecks() {
   }
 }
 
+/** Ф27: атлас и «Темы» в ландшафте (1280×720, 844×390): открываются, закрываются, без console.error. */
+async function landscapeScreenChecks() {
+  console.log('\n# Атлас и «Темы» в ландшафте');
+  for (const size of [{ width: 1280, height: 720 }, { width: 844, height: 390 }]) {
+    const label = `${size.width}×${size.height}`;
+    const errorsBefore = consoleErrors.length;
+    const game = await openGame({ viewport: size, dpr: 1 });
+    const ready = await game.load();
+    await sleep(800);
+    const pts = tapPointsFor(size.width, size.height);
+    const close = closePointInWindow(size.width, size.height);
+    await game.tap(pts.atlas);
+    await sleep(900);
+    const atlasFrames = await game.framesIn(500);
+    await game.page.mouse.click(close.x, close.y);
+    await sleep(700);
+    const win = boxInWindow(hudBoxesFor(size.width, size.height).themes, size.width, size.height);
+    await game.page.mouse.click(win.x + win.width / 2, win.y + win.height / 2);
+    await sleep(900);
+    const themesFrames = await game.framesIn(500);
+    await game.page.mouse.click(close.x, close.y);
+    await sleep(700);
+    const after = await game.framesIn(500);
+    check(ready && atlasFrames > 3 && themesFrames > 3 && after > 3, `${label}: атлас и «Темы» открываются и закрываются, игра идёт`, JSON.stringify({ atlasFrames, themesFrames, after }));
+    check(consoleErrors.length === errorsBefore, `${label}: при открытии атласа и «Тем» нет console.error`, consoleErrors.slice(errorsBefore).join(' | '));
+    await game.close();
+  }
+}
+
 try {
   console.log(`# release-audit · Cosmo Coast ${version} · dist/ через vite preview (${ORIGIN})`);
   await sessionChecks();
@@ -535,6 +564,7 @@ try {
   await adChecks();
   await foreignAdChecks();
   await windowChecks();
+  await landscapeScreenChecks();
   console.log('\n# Общее по всем страницам аудита');
   check(foreignRequests.length === 0, 'ноль запросов за пределы origin', [...new Set(foreignRequests)].join(', '));
   check(failedRequests.length === 0, 'ноль неудачных запросов', [...new Set(failedRequests)].join(', '));

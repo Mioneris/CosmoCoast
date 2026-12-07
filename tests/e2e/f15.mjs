@@ -33,7 +33,7 @@ async function open(w, h, lang) {
   const pg = await browser.newPage({ viewport: { width: w, height: h } });
   pg.on('pageerror', (e) => errors.push(e.message));
   pg.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await pg.goto(`http://localhost:${PORT}/?lang=${lang}&sector=5&dust=99999`);
+  await pg.goto(`http://localhost:${PORT}/?lang=${lang}&sector=5&dust=99999&orient=portrait`);
   await pg.waitForFunction(() => window.__cosmoGame?.scene.isActive('hud'));
   await pg.waitForFunction(() => window.__cosmoWarmup.done, null, { timeout: 60000 });
   await pg.waitForTimeout(400);

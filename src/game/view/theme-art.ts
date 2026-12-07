@@ -2,7 +2,6 @@
 // (STYLE, «Меню тем»). Canvas-текстура фиксированного разрешения (×2), создаётся один раз на тему.
 import type Phaser from 'phaser';
 import type { Theme } from '../../data/types';
-import { THEMES_LAYOUT } from '../layout';
 import { UI_COLOR } from '../style';
 
 const SUPERSAMPLE = 2;
@@ -19,14 +18,22 @@ const DOTS: readonly (readonly [number, number, number])[] = [
   [0.5, 0.05, 2],
 ];
 
-export function themeTileKey(themeId: string): string {
-  return `theme-tile:${themeId}`;
+/** Размеры плитки: портретная 240×300 и ландшафтная 240×208 — разные текстуры (по пять на раскладку, создаются лениво). */
+export interface TileSize {
+  readonly width: number;
+  readonly height: number;
+  readonly radius: number;
+  readonly footerHeight: number;
 }
 
-export function ensureThemeTile(textures: Phaser.Textures.TextureManager, theme: Theme): string {
-  const key = themeTileKey(theme.id);
+export function themeTileKey(themeId: string, size: TileSize): string {
+  return `theme-tile:${themeId}:${size.width}x${size.height}`;
+}
+
+export function ensureThemeTile(textures: Phaser.Textures.TextureManager, theme: Theme, size: TileSize): string {
+  const key = themeTileKey(theme.id, size);
   if (textures.exists(key)) return key;
-  const { width, height, radius, footerHeight } = THEMES_LAYOUT.tile;
+  const { width, height, radius, footerHeight } = size;
   const texture = textures.createCanvas(key, width * SUPERSAMPLE, height * SUPERSAMPLE);
   if (!texture) throw new Error(`Не удалось создать текстуру ${key}`);
   const ctx = texture.getContext();

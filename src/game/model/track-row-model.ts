@@ -32,14 +32,15 @@ export interface TrackRowGeometry {
   readonly playing: PlayingLayout | null;
 }
 
-export const trackTextX = (): number => R.marginX + 20 + R.circle + 16;
-export const trackButtonX = (): number => R.marginX + R.width - R.button.right - R.button.width;
+/** Левый край строки по умолчанию — портретный; ширина строки — портретная (в ландшафте её даёт раскладка, Ф27). */
+export const trackTextX = (left: number = R.marginX): number => left + 20 + R.circle + 16;
+export const trackButtonX = (left: number = R.marginX, width: number = R.width): number => left + width - R.button.right - R.button.width;
 const eqWidth = (): number => (R.eq.bars - 1) * R.eq.step + R.eq.barWidth;
 
 /** labelWidth — ширина подписи «Играет» (измеряет вызывающий). */
-export function trackRowGeometry(flags: TrackRowFlags, labelWidth: number): TrackRowGeometry {
-  const bx = trackButtonX();
-  const textX = trackTextX();
+export function trackRowGeometry(flags: TrackRowFlags, labelWidth: number, left: number = R.marginX, width: number = R.width): TrackRowGeometry {
+  const bx = trackButtonX(left, width);
+  const textX = trackTextX(left);
   let rightLimit = bx;
   let playing: PlayingLayout | null = null;
   if (flags.showPlaying) {

@@ -9,13 +9,14 @@ import type { GameEvent } from '../../core/events';
 import type { Config, MusicTrack, Species } from '../../data/types';
 import { t } from '../../i18n';
 import type { AdsPort, AudioPort } from '../../services/ports';
-import { ATLAS_LAYOUT, type Box } from '../layout';
-import { atlasTotals, cardViews, chipViews, FILTER_ROWS, type AtlasData, type CardView, type FilterId } from '../model/atlas-model';
+import type { Box } from '../layout';
+import { atlasTotals, cardViews, chipViews, FILTERS, type AtlasData, type CardView, type FilterId } from '../model/atlas-model';
 import { edgeAlpha } from '../model/scroll-model';
-import { cellPos, gridContentHeight, visibleIndices, type GridSpec } from '../model/grid-model';
+import { cellPos, gridContentHeight, visibleIndices } from '../model/grid-model';
 import { musicDot } from '../model/shop-model';
 import { WarmupQueue } from '../model/warmup-queue';
 import { RewardedGrant } from '../rewarded-grant';
+import { screenLayoutFor, type ScreenLayout } from '../screen-layout';
 import { closeScreen } from '../screen-flow';
 import type { GameSession } from '../session';
 import { CARD_SEEN_DWELL_MS, UI_COLOR } from '../style';
@@ -24,7 +25,7 @@ import { ContentKit } from '../view/content-kit';
 import { addIcon, kindIconName, paintImage } from '../view/icons';
 import type { TextureStore } from '../textures/texture-store';
 import { GalaxyMap, type PlateAction } from '../view/galaxy-map';
-import { MusicList, trackListHeight } from '../view/music-list';
+import { MusicList, trackListHeight, type MusicGeometry } from '../view/music-list';
 import { ScreenChrome } from '../view/screen-chrome';
 import { ScrollArea } from '../view/scroll-area';
 import { attachViewport, type ViewRect } from '../view/viewport';
@@ -49,7 +50,7 @@ export interface AtlasShowData {
 
 interface ChipWidget {
   readonly id: FilterId;
-  readonly box: Box;
+  box: Box;
   readonly baked: ReturnType<ScreenChrome['bake']>;
   /** Иконка типа (type-*), у «Все» нет. */
   readonly icon: Phaser.GameObjects.Image | null;
@@ -61,8 +62,6 @@ interface ChipWidget {
 
 type TabIndex = 0 | 1 | 2;
 
-const A = ATLAS_LAYOUT;
-const gridSpec: GridSpec = A.grid;
 /** Карточек про запас сверх видимых: ряд, въезжающий при прокрутке. */
 const SPARE_CARDS = 3;
 const POOL_CHUNK = 4;
@@ -91,6 +90,10 @@ export class AtlasScene extends Phaser.Scene {
   /** Экран спрятан (спит или ещё не показан): события и кадры не обрабатываются. */
   private hidden = true;
   private view!: ViewRect;
+  /** Раскладка экрана под текущий вид (её держит каркас; меняется в applyLayout). */
+  private get sl(): ScreenLayout {
+    return this.chrome.sl;
+  }
   /** Вид, под который экран нарисован; отличается от `view` — пока экран спал, окно изменилось. */
   private appliedView: ViewRect | null = null;
   private launchData: AtlasShowData | undefined;
@@ -111,7 +114,7 @@ export class AtlasScene extends Phaser.Scene {
     const { session } = this.deps;
     this.speciesById = new Map(session.core.catalog.all.map((s) => [s.id, s]));
     // подписки — один раз на всю жизнь сцены (она не разбирается при закрытии)
-    attachViewport(this, (v) => this.onLayout(v));
+    attachViewport(this, (v) => this.onLayout(v), { follow: true });
     session.subscribe((events) => this.onEvents(events));
     this.events.on(Phaser.Scenes.Events.WAKE, (_sys: unknown, data?: AtlasShowData) => this.show(data));
     this.events.on(Phaser.Scenes.Events.SLEEP, () => this.hide());
@@ -155,38 +158,47 @@ export class AtlasScene extends Phaser.Scene {
   private queueBuild(): void {
     const { session } = this.deps;
     this.warm.add('atlas:chrome', () => {
-      this.chrome = new ScreenChrome(this, {
-        session,
-        title: t('ui.atlas.title'),
-        tabLabels: [t('ui.atlas.tab.cards'), t('ui.atlas.tab.sectors'), t('ui.atlas.tab.music')],
-        onButton: (id) => this.onButton(id),
-      });
+      this.chrome = new ScreenChrome(
+        this,
+        {
+          session,
+          title: t('ui.atlas.title'),
+          tabLabels: [t('ui.atlas.tab.cards'), t('ui.atlas.tab.sectors'), t('ui.atlas.tab.music')],
+          screen: 'atlas',
+          onButton: (id) => this.onButton(id),
+        },
+        this.view,
+      );
       if (this.hidden) this.chrome.detach();
     });
     this.warm.add('atlas:chips', () => this.buildChips());
     this.warm.add('atlas:cards', () => {
-      const cardsHeight = gridContentHeight(session.core.catalog.released.length, gridSpec);
-      this.cardsKit = new ContentKit(this, this.chrome.view, Math.max(cardsHeight, A.cardsArea.height));
-      this.cardsScroll = new ScrollArea(this, { rect: A.cardsArea, nowMs: () => session.nowMs(), onTap: (x, y) => this.onCardTap(x, y) }, cardsHeight, this.chrome.view);
+      const { area, grid } = this.sl.cards;
+      const cardsHeight = gridContentHeight(session.core.catalog.released.length, grid);
+      this.cardsKit = new ContentKit(this, this.chrome.view, Math.max(cardsHeight, area.height));
+      this.cardsScroll = new ScrollArea(this, { rect: area, nowMs: () => session.nowMs(), onTap: (x, y) => this.onCardTap(x, y) }, cardsHeight, this.chrome.view);
       this.chrome.fixed.add(this.cardsScroll.indicatorObject);
     });
-    const wanted = visibleIndices(0, A.cardsArea.height, session.core.catalog.released.length, gridSpec).length + SPARE_CARDS;
+    const first = screenLayoutFor(this.view.orientation, this.view.zoneWidth).cards;
+    const wanted = visibleIndices(0, first.area.height, session.core.catalog.released.length, first.grid).length + SPARE_CARDS;
     for (let n = 0; n < wanted; n += POOL_CHUNK) {
       this.warm.add('atlas:pool', () => {
         for (let i = 0; i < POOL_CHUNK && this.pool.length < wanted; i++) this.pool.push(new AtlasCard(this.cardsKit, this.deps.store));
       });
     }
     this.warm.add('atlas:sectors', () => {
-      this.sectorsKit = new ContentKit(this, this.chrome.view, A.sectorsArea.height);
-      this.sectorsScroll = new ScrollArea(this, { rect: A.sectorsArea, nowMs: () => session.nowMs(), onTap: (x, y) => this.galaxy.tap(x, y) }, 0, this.chrome.view);
+      const { area, mapHeight } = this.sl.sectors;
+      this.sectorsKit = new ContentKit(this, this.chrome.view, mapHeight);
+      this.sectorsScroll = new ScrollArea(this, { rect: area, nowMs: () => session.nowMs(), onTap: (x, y) => this.galaxy.tap(x, y) }, 0, this.chrome.view);
       this.chrome.fixed.add(this.sectorsScroll.indicatorObject);
-      this.sectorsScroll.setContentHeight(A.sectorsArea.height, true);
+      this.sectorsScroll.setContentHeight(mapHeight, true);
     });
     this.warm.add('atlas:galaxy', () => this.buildGalaxy());
     this.warm.add('atlas:wire', () => {
       this.wireCameras();
       this.setTabVisibility(0);
-      this.appliedView = this.view;
+      // всё построено по виду каркаса; ушло ли окно дальше, пока шла сборка, решит show()
+      this.appliedView = this.chrome.view;
     });
   }
 
@@ -195,26 +207,32 @@ export class AtlasScene extends Phaser.Scene {
     this.warm.flush();
   }
 
-  private chipBox(rowIndex: number, col: number): Box {
-    const c = A.chips;
-    let x = c.marginX;
-    const row = FILTER_ROWS[rowIndex] ?? [];
-    for (let i = 0; i < col; i++) x += (row[i] === 'all' ? c.widthAll : c.width) + c.gap;
-    return { x, y: c.rowsY[rowIndex] ?? 0, width: row[col] === 'all' ? c.widthAll : c.width, height: c.height };
+  private buildChips(): void {
+    const c = this.sl.chips;
+    for (const id of FILTERS) {
+      const box = c.boxes[id];
+      const baked = this.chrome.bake(box, () => undefined);
+      const text = this.chrome.text('', { x: box.x + box.width / 2, y: box.y + box.height / 2, fontSize: c.fontSize, color: UI_COLOR.text, originX: id === 'all' ? 0.5 : 0 });
+      const zone = this.chrome.button(`chip:${id}`, box);
+      const icon = id === 'all' ? null : addIcon(this, kindIconName(id), box.x + c.iconX + c.iconPx / 2, box.y + box.height / 2, c.iconPx);
+      if (icon) this.chrome.fixed.add(icon);
+      this.chips.push({ id, box, baked, text, icon, zone, paint: '' });
+    }
   }
 
-  private buildChips(): void {
-    FILTER_ROWS.forEach((row, r) => {
-      row.forEach((id, col) => {
-        const box = this.chipBox(r, col);
-        const baked = this.chrome.bake(box, () => undefined);
-        const text = this.chrome.text('', { x: box.x + box.width / 2, y: box.y + box.height / 2, fontSize: A.chips.fontSize, color: UI_COLOR.text, originX: id === 'all' ? 0.5 : 0 });
-        const zone = this.chrome.button(`chip:${id}`, box);
-        const icon = id === 'all' ? null : addIcon(this, kindIconName(id), box.x + A.chips.iconX + A.chips.iconPx / 2, box.y + box.height / 2, A.chips.iconPx);
-        if (icon) this.chrome.fixed.add(icon);
-        this.chips.push({ id, box, baked, text, icon, zone, paint: '' });
-      });
-    });
+  /** Чипы переезжают на новые места раскладки (рейка слева в ландшафте); перерисовываются в paintChips. */
+  private layoutChips(): void {
+    const c = this.sl.chips;
+    for (const chip of this.chips) {
+      const box = c.boxes[chip.id];
+      chip.box = box;
+      chip.baked.setBox(box);
+      chip.zone.setPosition(box.x, box.y).setSize(box.width, box.height);
+      const hit = chip.zone.input?.hitArea;
+      if (hit && 'setTo' in hit) (hit as Phaser.Geom.Rectangle).setTo(0, 0, box.width, box.height);
+      chip.icon?.setPosition(box.x + c.iconX + c.iconPx / 2, box.y + box.height / 2).setDisplaySize(c.iconPx, c.iconPx);
+      chip.paint = '';
+    }
   }
 
   /** Вкладка «Сектора» — карта галактики (view/galaxy-map.ts); прокрутки нет, область нужна для клипа и тапа. */
@@ -229,6 +247,10 @@ export class AtlasScene extends Phaser.Scene {
       released: session.core.catalog.releasedSectors,
       onAction: (a) => this.onPlateAction(a),
       onTapSound: () => session.uiTap(),
+      sectors: this.sl.sectors,
+      scrollOffset: () => this.sectorsScroll.offset,
+      glideTo: (offset) => this.sectorsScroll.glideTo(offset),
+      onPlateOpen: (open) => this.chrome.setPlateOpen(open),
     });
   }
 
@@ -236,16 +258,23 @@ export class AtlasScene extends Phaser.Scene {
   private ensureMusic(): void {
     if (this.musicKit) return;
     const { session, audio, tracks } = this.deps;
-    const height = trackListHeight(tracks.length);
-    const kit = new ContentKit(this, this.chrome.view, Math.max(height, A.musicArea.height));
-    const list = new MusicList({ scene: this, kit, session, audio, rewarded: this.rewarded, tracks, viewHeight: A.musicArea.height });
-    const scroll = new ScrollArea(this, { rect: A.musicArea, nowMs: () => session.nowMs(), onTap: (x, y) => list.tap(x, y) }, height, this.chrome.view);
+    const { area } = this.sl.music;
+    const geometry = this.musicGeometry();
+    const height = trackListHeight(tracks.length, geometry.columns);
+    const kit = new ContentKit(this, this.chrome.view, Math.max(height, area.height));
+    const list = new MusicList({ scene: this, kit, session, audio, rewarded: this.rewarded, tracks, viewHeight: area.height, geometry });
+    const scroll = new ScrollArea(this, { rect: area, nowMs: () => session.nowMs(), onTap: (x, y) => list.tap(x, y) }, height, this.chrome.view);
     this.chrome.fixed.add(scroll.indicatorObject);
     this.musicKit = kit;
     this.musicScroll = scroll;
     this.music = list;
     this.wireCameras();
     list.ensureRows(0);
+  }
+
+  private musicGeometry(): MusicGeometry {
+    const m = this.sl.music;
+    return { columns: m.columns, rowWidth: m.rowWidth, left: m.left, gap: m.gap };
   }
 
   /** Каждая камера области рисует только свой слой содержимого; неподвижный слой шапки рисует основная камера. */
@@ -308,7 +337,7 @@ export class AtlasScene extends Phaser.Scene {
     this.chrome.setCounter(t('ui.hud.atlasCount', { n: totals.n, m: totals.m }));
     this.paintChips(data);
     this.cards = cardViews(data, this.filter);
-    this.cardsScroll.setContentHeight(gridContentHeight(this.cards.length, gridSpec), resetScroll);
+    this.cardsScroll.setContentHeight(gridContentHeight(this.cards.length, this.sl.cards.grid), resetScroll);
     this.rebindAll();
   }
 
@@ -325,7 +354,7 @@ export class AtlasScene extends Phaser.Scene {
       if (!v) continue;
       const active = chip.id === this.filter;
       const { box } = chip;
-      const c = A.chips;
+      const c = this.sl.chips;
       const paint = `${active}|${v.hasNew}`;
       if (chip.paint !== paint) {
         chip.paint = paint;
@@ -340,9 +369,10 @@ export class AtlasScene extends Phaser.Scene {
         if (chip.icon) paintImage(chip.icon, { tint: active ? UI_COLOR.textOnAccent : UI_COLOR.text });
       }
       const counter = t('ui.sector.progress', { n: v.opened, k: v.total });
-      chip.text.setContent(chip.id === 'all' ? `${t('ui.atlas.filter.all')} ${counter}` : counter, this.chrome.view);
-      chip.text.setColor(active ? UI_COLOR.textOnAccent : UI_COLOR.text, this.chrome.view);
-      if (chip.id !== 'all') chip.text.moveTo(box.x + c.iconX + c.iconPx + c.textGap, box.y + box.height / 2, this.chrome.view);
+      const view = this.chrome.view;
+      chip.text.reconfigure({ fontSize: c.fontSize, x: chip.id === 'all' ? box.x + box.width / 2 : box.x + c.iconX + c.iconPx + c.textGap, y: box.y + box.height / 2 }, view);
+      chip.text.setContent(chip.id === 'all' ? `${t('ui.atlas.filter.all')} ${counter}` : counter, view);
+      chip.text.setColor(active ? UI_COLOR.textOnAccent : UI_COLOR.text, view);
     }
   }
 
@@ -360,7 +390,8 @@ export class AtlasScene extends Phaser.Scene {
 
   private syncCards(force = false): void {
     const offset = this.cardsScroll.offset;
-    const wanted = new Set(visibleIndices(offset, A.cardsArea.height, this.cards.length, gridSpec));
+    const { grid: gridSpec, area } = this.sl.cards;
+    const wanted = new Set(visibleIndices(offset, area.height, this.cards.length, gridSpec));
     for (const [index, card] of this.active) {
       if (!wanted.has(index)) {
         card.hide();
@@ -380,7 +411,7 @@ export class AtlasScene extends Phaser.Scene {
       }
       item.bind(view, species, cellPos(index, gridSpec), this.newIds.has(view.id));
     }
-    const h = A.cardsArea.height;
+    const h = area.height;
     for (const [index, card] of this.active) {
       const top = cellPos(index, gridSpec).y - offset;
       card.setAlpha(edgeAlpha(top, top + gridSpec.cellHeight, h));
@@ -390,11 +421,12 @@ export class AtlasScene extends Phaser.Scene {
   /** NEW гаснет, когда карточка полностью на экране дольше CARD_SEEN_DWELL_MS: тогда ядро получает markCardSeen. */
   private trackSeen(dtMs: number): void {
     const offset = this.cardsScroll.offset;
+    const { grid: gridSpec, area } = this.sl.cards;
     let changed = false;
     for (const [index, card] of this.active) {
       if (!card.isNew || card.id === null) continue;
       const top = cellPos(index, gridSpec).y - offset;
-      const fully = top >= 0 && top + gridSpec.cellHeight <= A.cardsArea.height;
+      const fully = top >= 0 && top + gridSpec.cellHeight <= area.height;
       if (!fully) continue;
       const total = (this.dwell.get(card.id) ?? 0) + dtMs;
       this.dwell.set(card.id, total);
@@ -451,8 +483,11 @@ export class AtlasScene extends Phaser.Scene {
     this.chrome.setTab(tab);
     if (tab === 2) this.ensureMusic();
     this.setTabVisibility(tab);
-    if (tab === 1) this.galaxy.open();
-    else this.galaxy.leave();
+    if (tab === 1) {
+      this.galaxy.open();
+      // карта выше области (ландшафт): открывается на текущем секторе; позиция между открытиями не хранится
+      this.sectorsScroll.scrollTo(this.galaxy.focusOffset());
+    } else this.galaxy.leave();
     if (tab === 2) {
       this.music?.refresh();
       this.music?.ensureRows(this.musicScroll?.offset ?? 0);
@@ -488,6 +523,7 @@ export class AtlasScene extends Phaser.Scene {
   }
 
   private onCardTap(x: number, y: number): void {
+    const gridSpec = this.sl.cards.grid;
     for (const [index, card] of this.active) {
       const pos = cellPos(index, gridSpec);
       if (x >= pos.x && x <= pos.x + gridSpec.cellWidth && y >= pos.y && y <= pos.y + gridSpec.cellHeight && card.id !== null) {
@@ -516,7 +552,10 @@ export class AtlasScene extends Phaser.Scene {
     if (events.some((e) => e.type === 'SectorBought' || e.type === 'DustChanged' || e.type === 'CardSeen')) this.refresh(false);
     const bought = events.find((e) => e.type === 'SectorBought');
     if (bought) this.updateGoal();
-    if (bought?.type === 'SectorBought') this.galaxy.onCoreChanged(bought.sector);
+    if (bought?.type === 'SectorBought') {
+      this.galaxy.onCoreChanged(bought.sector);
+      if (this.tab === 1) this.sectorsScroll.glideTo(this.galaxy.edgeFocusOffset());
+    }
     else if (events.some((e) => e.type === 'DustChanged')) this.galaxy.onCoreChanged(null);
     if (events.some((e) => e.type === 'DustChanged' || e.type === 'TrackUnlocked' || e.type === 'TrackChanged')) {
       this.music?.refresh();
@@ -534,8 +573,21 @@ export class AtlasScene extends Phaser.Scene {
   private applyLayout(view: ViewRect): void {
     this.appliedView = view;
     this.chrome.layout(view);
+    const sl = this.sl;
     for (const kit of [this.cardsKit, this.sectorsKit, this.musicKit]) kit?.layout(view);
-    for (const scroll of [this.cardsScroll, this.sectorsScroll, this.musicScroll]) scroll?.fit(view);
+    this.cardsScroll.setRect(sl.cards.area, view);
+    this.sectorsScroll.setRect(sl.sectors.area, view);
+    this.layoutChips();
+    this.galaxy.relayout(sl.sectors);
+    this.sectorsScroll.setContentHeight(sl.sectors.mapHeight, false);
+    if (this.music && this.musicScroll) {
+      this.musicScroll.setRect(sl.music.area, view);
+      this.music.setGeometry(this.musicGeometry(), sl.music.area.height);
+      this.musicScroll.setContentHeight(this.music.contentHeight, false);
+      this.music.ensureRows(this.musicScroll.offset);
+    }
+    this.paintChips(this.atlasData());
+    this.cardsScroll.setContentHeight(gridContentHeight(this.cards.length, sl.cards.grid), false);
     this.syncCards(true);
   }
 }

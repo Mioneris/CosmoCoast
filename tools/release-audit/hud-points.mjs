@@ -103,11 +103,10 @@ export function tapPointsFor(width, height) {
   };
 }
 
-/** «×» атласа и «Тем» в CSS px окна: в ландшафте экран — портретная колонка высотой в окно, по центру. */
+/** «×» атласа и «Тем» в CSS px окна: в ландшафте (Ф27) — в правом верхнем углу зоны, центр (W − 56; 40). */
 export function closePointInWindow(width, height) {
   if (orientationOf(width, height) === 'portrait') return toWindow(TAP.close, width, height);
-  const k = height / ZONE.height;
-  return { x: width / 2 + (TAP.close.x - ZONE.width / 2) * k, y: TAP.close.y * k };
+  return toWindow({ x: zoneWidthOf(width, height) - 56, y: 40 }, width, height);
 }
 
 /** Точка зоны → CSS px окна. */

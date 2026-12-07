@@ -77,6 +77,14 @@ export class CrispText {
     this.place();
   }
 
+  /** Новая раскладка текста: размер, перенос, привязка (смена ориентации экрана). Одним пересчётом. */
+  reconfigure(patch: Partial<Pick<CrispTextSpec, 'x' | 'y' | 'fontSize' | 'wrapWidth'>>, view: ViewRect): void {
+    const next = { ...this.spec, ...patch };
+    if (next.x === this.spec.x && next.y === this.spec.y && next.fontSize === this.spec.fontSize && next.wrapWidth === this.spec.wrapWidth) return;
+    this.spec = next;
+    this.layout(view);
+  }
+
   /** Размер шрифта в логических px. */
   get fontSize(): number {
     return this.spec.fontSize;

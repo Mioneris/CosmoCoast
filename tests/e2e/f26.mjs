@@ -417,7 +417,7 @@ for (const lang of ['ru', 'en']) {
 }
 
 // ---------- 5. атлас ----------
-console.log('# атлас в ландшафте: колонка по центру, поворот при открытом атласе');
+console.log('# атлас в ландшафте (Ф27: своя раскладка), поворот при открытом атласе');
 {
   const pg = await open('lang=ru&sector=3&dust=99999&seed=26&bridge=0&ads=ok', 1280, 720);
   const st = await hudState(pg);
@@ -427,8 +427,8 @@ console.log('# атлас в ландшафте: колонка по центр�
   await pg.mouse.click(ax, ay);
   await pg.waitForTimeout(900);
   check(await active(pg, 'atlas'), 'тап «Атлас»: атлас открылся');
-  const cam = await scene(pg, 'atlas', (a) => ({ zoom: a.cameras.main.zoom, x: a.cameras.main.scrollX, w: a.cameras.main.width }));
-  check(near(cam.zoom, 720 / 960) || cam.zoom > 0, 'атлас — портретная колонка (зум по высоте 960)', JSON.stringify(cam));
+  const cam = await scene(pg, 'atlas', (a) => ({ zoom: a.cameras.main.zoom, orientation: a.chrome.sl.orientation }));
+  check(cam.orientation === 'landscape' && near(cam.zoom, 720 / 540), 'атлас в ландшафтной раскладке (зум по высоте 540)', JSON.stringify(cam));
   await pg.screenshot({ path: `${SHOTS}/atlas-1280x720.png` });
   await pg.setViewportSize({ width: 412, height: 915 });
   await pg.waitForTimeout(500);

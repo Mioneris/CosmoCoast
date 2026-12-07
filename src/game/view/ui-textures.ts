@@ -10,9 +10,9 @@ export const TEXTURE_PAD = 4;
 
 interface Entry {
   readonly key: string;
-  readonly width: number;
-  readonly height: number;
-  readonly draw: DrawFn;
+  width: number;
+  height: number;
+  draw: DrawFn;
   readonly texture: Phaser.Textures.CanvasTexture;
 }
 
@@ -45,6 +45,19 @@ export class UiTextures {
     this.entries.set(key, entry);
     this.bake(entry);
     return key;
+  }
+
+  /**
+   * Рисунок name стал другого размера (смена раскладки: строка трека шире или уже): та же текстура перепекается,
+   * новых не создаётся. Картинки, которые её показывают, получают новый displaySize от вызывающего.
+   */
+  resize(name: string, width: number, height: number, draw: DrawFn): void {
+    const entry = this.entries.get(this.prefix + name);
+    if (!entry || (entry.width === width && entry.height === height)) return;
+    entry.width = width;
+    entry.height = height;
+    entry.draw = draw;
+    this.bake(entry);
   }
 
   /** Картинка с этой текстурой в точке (x, y) — левый верхний угол рисунка. */

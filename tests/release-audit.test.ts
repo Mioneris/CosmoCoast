@@ -53,7 +53,8 @@ describe('release-audit: геометрия', () => {
       expect(tap.firstBody).toEqual(landscapeField(config.flight, W).firstBody);
     }
     expect(orientationOf(412, 915)).toBe('portrait');
-    expect(closePointInWindow(1280, 720).y).toBeCloseTo(42);
+    expect(closePointInWindow(1280, 720).y).toBeCloseTo(40 * (720 / 540));
+    expect(closePointInWindow(1280, 720).x).toBeCloseTo((960 - 56) * (720 / 540));
   });
 
   it('зона вписана по меньшей стороне и стоит по центру окна; HUD внутри окна во всех окнах проверки', () => {

@@ -7,6 +7,7 @@ import type { SectorRow } from '../../core/game-core';
 import type { Config } from '../../data/types';
 import { t } from '../../i18n';
 import { GALAXY_MAP, type Box } from '../layout';
+import type { ScreenLayout } from '../screen-layout';
 import { hexToInt } from '../model/color';
 import {
   breathAlpha,
@@ -51,6 +52,14 @@ export interface GalaxyMapDeps {
   readonly onAction: (a: PlateAction) => void;
   /** Звук тапа по области (как у кнопки). */
   readonly onTapSound: () => void;
+  /** Раскладка вкладки: левый край карты, плашка, область (screen-layout.ts, Ф27). */
+  readonly sectors: ScreenLayout['sectors'];
+  /** Позиция прокрутки области (ландшафт: карта выше области); плашка и её тап следуют за ней. */
+  readonly scrollOffset: () => number;
+  /** Плавно подъехать к позиции прокрутки (регион над плашкой, центр на секторе). */
+  readonly glideTo: (offset: number) => void;
+  /** Плашка открылась или закрылась (тост экрана уходит выше неё). */
+  readonly onPlateOpen: (open: boolean) => void;
 }
 
 interface RegionObjects {
@@ -82,11 +91,15 @@ function lcg(seed: number): () => number {
 const FOG_EDGE_BLEED = 8;
 const FOG_EDGE_W = 540 + 2 * FOG_EDGE_BLEED;
 const y2c = (y: number): number => y - M.top;
+/** Регион ближе этого к краю области или к плашке считается «под ней» (ландшафт). */
+const REVEAL_MARGIN_PX = 56;
 
 export class GalaxyMap {
   private readonly keys = mapRequests().map((r) => r.key);
   private readonly river: Phaser.GameObjects.Image;
   private readonly fogEdge: Phaser.GameObjects.Image;
+  /** Зеркальные копии края тумана слева и справа от карты (ландшафт: область шире карты; в портрете их клипает область). */
+  private readonly fogEdgeSides: Phaser.GameObjects.Image[];
   private readonly highlight: Phaser.GameObjects.Graphics;
   private readonly fogFill: Phaser.GameObjects.Graphics;
   private readonly depthG: Phaser.GameObjects.Graphics;
@@ -101,15 +114,21 @@ export class GalaxyMap {
   private purchase: { sector: number; from: number; to: number; ms: number } | null = null;
   private requested = false;
   private texturesApplied = false;
+  /** Левый край карты 540 px в координатах зоны (портрет 0). */
+  private ox: number;
+  private geo: ScreenLayout['sectors'];
 
   constructor(private readonly deps: GalaxyMapDeps) {
     const { kit } = deps;
+    this.geo = deps.sectors;
+    this.ox = deps.sectors.mapLeft;
     this.view = galaxyMapView(deps.rows(), deps.released);
-    this.river = kit.sprite('__DEFAULT').setOrigin(0, 0).setPosition(0, 0).setDisplaySize(540, M.height).setVisible(false);
+    this.river = kit.sprite('__DEFAULT').setOrigin(0, 0).setPosition(this.ox, 0).setDisplaySize(540, M.height).setVisible(false);
     this.highlight = kit.add(deps.scene.add.graphics());
     for (const geo of M.regions) this.objects.set(geo.id, this.buildRegionScene(geo.id));
     this.fogFill = kit.add(deps.scene.add.graphics());
     this.fogEdge = kit.sprite('__DEFAULT').setOrigin(0, 0).setDisplaySize(FOG_EDGE_W, M.fog.edgeTextureHeight).setVisible(false);
+    this.fogEdgeSides = [0, 1].map(() => kit.sprite('__DEFAULT').setOrigin(0, 0).setDisplaySize(FOG_EDGE_W, M.fog.edgeTextureHeight).setFlipX(true).setVisible(false));
     this.depthG = kit.add(deps.scene.add.graphics());
     this.buildDecor();
     this.glowG = kit.add(deps.scene.add.graphics());
@@ -149,6 +168,7 @@ export class GalaxyMap {
     this.texturesApplied = false;
     this.river.setTexture('__DEFAULT').setVisible(false);
     this.fogEdge.setTexture('__DEFAULT').setVisible(false);
+    for (const side of this.fogEdgeSides) side.setTexture('__DEFAULT').setVisible(false);
     for (const o of this.objects.values()) o.scene.setTexture('__DEFAULT').setDisplaySize(M.sceneSize, M.sceneSize).setVisible(false);
   }
 
@@ -169,7 +189,7 @@ export class GalaxyMap {
       this.plate.tap(x, y);
       return true;
     }
-    const hit = hitRegion(x, y + M.top);
+    const hit = hitRegion(x - this.ox, y + M.top);
     this.deps.onTapSound();
     this.select(selectOnTap(this.selected, hit, this.view.regions));
     return true;
@@ -206,14 +226,14 @@ export class GalaxyMap {
     this.drawGlows(frame);
     this.drawRing();
     this.applySceneAlpha(frame);
-    this.plate.update(dtMs);
+    this.plate.update(dtMs, this.deps.scrollOffset());
   }
 
   // ---------- построение ----------
 
   private buildRegionScene(id: number): RegionObjects {
     const geo = M.regions.find((r) => r.id === id);
-    const img = this.deps.kit.sprite('__DEFAULT').setPosition(geo?.x ?? 0, y2c(geo?.y ?? 0)).setDisplaySize(M.sceneSize, M.sceneSize).setVisible(false);
+    const img = this.deps.kit.sprite('__DEFAULT').setPosition(this.ox + (geo?.x ?? 0), y2c(geo?.y ?? 0)).setDisplaySize(M.sceneSize, M.sceneSize).setVisible(false);
     // подписи создаются позже, поверх тумана; здесь только спрайт сцены
     return { scene: img } as RegionObjects;
   }
@@ -223,7 +243,7 @@ export class GalaxyMap {
     const { kit } = this.deps;
     if (!geo) return;
     const side = geo.labelSide;
-    const x = side === 'right' ? geo.x + M.label.dx : geo.x - M.label.dx;
+    const x = this.ox + (side === 'right' ? geo.x + M.label.dx : geo.x - M.label.dx);
     const originX = side === 'right' ? 0 : 1;
     const cy = y2c(geo.y);
     const name = kit.text('', { x, y: cy, fontSize: M.label.nameSize, color: '#F4F6FF', originX });
@@ -298,11 +318,11 @@ export class GalaxyMap {
     const cy = y2c(r.y);
     const view = this.deps.kit.contentView;
     if (r.labelSide === 'right') {
-      const gx = r.x + L.dx + L.gemPx / 2;
+      const gx = this.ox + r.x + L.dx + L.gemPx / 2;
       o.gem.setPosition(gx, cy);
       o.price.moveTo(gx + L.gemPx / 2 + L.gemGap, cy, view);
     } else {
-      const tx = r.x - L.dx;
+      const tx = this.ox + r.x - L.dx;
       o.price.moveTo(tx, cy, view);
       o.gem.setPosition(tx - o.price.width - L.gemGap - L.gemPx / 2, cy);
     }
@@ -315,6 +335,7 @@ export class GalaxyMap {
     this.texturesApplied = true;
     this.river.setTexture(mapKey('river')).setDisplaySize(540, M.height).setVisible(true);
     this.fogEdge.setTexture(mapKey('fog-edge')).setDisplaySize(FOG_EDGE_W, M.fog.edgeTextureHeight);
+    for (const side of this.fogEdgeSides) side.setTexture(mapKey('fog-edge')).setDisplaySize(FOG_EDGE_W, M.fog.edgeTextureHeight);
     for (const geo of M.regions) {
       const o = this.objects.get(geo.id);
       o?.scene.setTexture(mapKey(`region-${geo.id}`)).setDisplaySize(M.sceneSize, M.sceneSize);
@@ -340,21 +361,26 @@ export class GalaxyMap {
     const gd = this.depthG.clear();
     const hasFog = edge !== null && edge > M.top - M.edgeGone / 2;
     this.fogEdge.setVisible(hasFog && this.texturesApplied);
+    for (const side of this.fogEdgeSides) side.setVisible(hasFog && this.texturesApplied && this.geo.area.width > 540);
     for (const d of this.decor) d.img.setVisible(hasFog);
     if (!hasFog || edge === null) return;
     const fillBottom = y2c(edge - M.fog.fillAbove);
-    if (fillBottom > 0) g.fillStyle(hexToInt(M.fog.color), 1).fillRect(-400, 0, 540 + 800, fillBottom);
+    if (fillBottom > 0) g.fillStyle(hexToInt(M.fog.color), 1).fillRect(this.ox - 400, 0, 540 + 800, fillBottom);
     const driftEdge = driftX(this.timeMs, M.fog.driftEdge.px, M.fog.driftEdge.periodMs);
-    this.fogEdge.setPosition(driftEdge - FOG_EDGE_BLEED, y2c(edge + M.fog.edgeTextureBelow - M.fog.edgeTextureHeight));
+    const edgeY = y2c(edge + M.fog.edgeTextureBelow - M.fog.edgeTextureHeight);
+    this.fogEdge.setPosition(this.ox + driftEdge - FOG_EDGE_BLEED, edgeY);
+    // копии лежат вплотную к карте с зеркалом: шов совпадает; качание карты держит их стык
+    this.fogEdgeSides[0]?.setPosition(this.ox + driftEdge - FOG_EDGE_BLEED - FOG_EDGE_W + 2 * FOG_EDGE_BLEED, edgeY);
+    this.fogEdgeSides[1]?.setPosition(this.ox + driftEdge - FOG_EDGE_BLEED + FOG_EDGE_W - 2 * FOG_EDGE_BLEED, edgeY);
     gd.fillStyle(hexToInt(M.fog.depthColor), M.fog.depthAlpha);
     for (const s of this.depthShapes) {
       const cy = y2c(edge - s.above);
       if (cy < -s.ry || cy > y2c(edge)) continue;
-      gd.fillEllipse(s.x + driftX(this.timeMs, M.fog.driftDepth.px, M.fog.driftDepth.periodMs, s.phase), cy, s.rx * 2, s.ry * 2);
+      gd.fillEllipse(this.ox + s.x + driftX(this.timeMs, M.fog.driftDepth.px, M.fog.driftDepth.periodMs, s.phase), cy, s.rx * 2, s.ry * 2);
     }
     for (const d of this.decor) {
       const cy = y2c(edge - d.above);
-      d.img.setPosition(d.x + driftX(this.timeMs, M.fog.driftDepth.px, M.fog.driftDepth.periodMs, d.phase), cy);
+      d.img.setPosition(this.ox + d.x + driftX(this.timeMs, M.fog.driftDepth.px, M.fog.driftDepth.periodMs, d.phase), cy);
       d.img.setVisible(cy > 0 && cy < y2c(edge - 20));
     }
   }
@@ -365,7 +391,7 @@ export class GalaxyMap {
     if (!cur) return;
     const breath = breathAlpha(this.timeMs);
     const c = M.current;
-    c.radii.forEach((radius, i) => g.fillStyle(hexToInt(cur.main), (c.alphas[i] ?? 0) * breath).fillCircle(cur.x, y2c(cur.y), radius));
+    c.radii.forEach((radius, i) => g.fillStyle(hexToInt(cur.main), (c.alphas[i] ?? 0) * breath).fillCircle(this.ox + cur.x, y2c(cur.y), radius));
   }
 
   private drawGlows(frame: PurchaseFrame | null): void {
@@ -382,9 +408,10 @@ export class GalaxyMap {
       if (boost === null || fade <= 0) continue;
       const k = boost * flickerAlpha(this.timeMs, r.id) * fade;
       const cy = y2c(r.y);
-      glow.radii.forEach((radius, i) => g.fillStyle(hexToInt(r.main), (glow.alphas[i] ?? 0) * k).fillCircle(r.x, cy, radius));
-      g.fillStyle(hexToInt(r.main), glow.coreAlpha * k).fillCircle(r.x, cy, glow.coreRadius);
-      g.fillStyle(hexToInt(r.second), glow.spotAlpha * k).fillCircle(r.x + glow.spotDx, cy + glow.spotDy, glow.spotRadius);
+      const rx = this.ox + r.x;
+      glow.radii.forEach((radius, i) => g.fillStyle(hexToInt(r.main), (glow.alphas[i] ?? 0) * k).fillCircle(rx, cy, radius));
+      g.fillStyle(hexToInt(r.main), glow.coreAlpha * k).fillCircle(rx, cy, glow.coreRadius);
+      g.fillStyle(hexToInt(r.second), glow.spotAlpha * k).fillCircle(rx + glow.spotDx, cy + glow.spotDy, glow.spotRadius);
     }
   }
 
@@ -397,7 +424,7 @@ export class GalaxyMap {
     const step = (ring.dash + ring.gap) / ring.radius;
     const dashAngle = ring.dash / ring.radius;
     for (let a = 0; a < Math.PI * 2 - 1e-6; a += step) {
-      g.beginPath().arc(region.x, y2c(region.y), ring.radius, a, a + dashAngle).strokePath();
+      g.beginPath().arc(this.ox + region.x, y2c(region.y), ring.radius, a, a + dashAngle).strokePath();
     }
   }
 
@@ -409,6 +436,55 @@ export class GalaxyMap {
     this.selected = id;
     if (id === null) this.plate.hide();
     else this.plate.show(id, wasOpen);
+    this.deps.onPlateOpen(id !== null);
+    if (id !== null) this.revealSelected(id);
+  }
+
+  /** Карта выше области (ландшафт): регион, оказавшийся под плашкой или за краем, подъезжает на середину части над плашкой. */
+  private revealSelected(id: number): void {
+    const { area, plateTopInArea } = this.geo;
+    if (area.height >= this.geo.mapHeight) return;
+    const region = this.view.regions.find((r) => r.id === id);
+    if (!region) return;
+    const inArea = y2c(region.y) - this.deps.scrollOffset();
+    const hiddenByPlate = inArea > plateTopInArea - REVEAL_MARGIN_PX;
+    if (!hiddenByPlate && inArea >= REVEAL_MARGIN_PX) return;
+    this.deps.glideTo(y2c(region.y) - plateTopInArea / 2);
+  }
+
+  /** Центр, на который встаёт область при открытии вкладки: текущий сектор (при всех открытых и туман ушёл — он же). */
+  focusOffset(): number {
+    const current = this.view.regions.find((r) => r.highlighted) ?? this.view.regions[0];
+    const y = current ? y2c(current.y) : 0;
+    return y - this.geo.area.height / 2;
+  }
+
+  /** После покупки область подъезжает к границе тумана (центр края); без края — к текущему сектору. */
+  edgeFocusOffset(): number {
+    const edge = this.view.edge;
+    return edge === null ? this.focusOffset() : y2c(edge) - this.geo.area.height / 2;
+  }
+
+  /** Смена раскладки (поворот, ресайз): карта, подписи и плашка переезжают на месте. */
+  relayout(sectors: ScreenLayout['sectors']): void {
+    this.geo = sectors;
+    this.ox = sectors.mapLeft;
+    this.river.setPosition(this.ox, 0);
+    for (const geo of M.regions) {
+      const o = this.objects.get(geo.id);
+      if (!o) continue;
+      o.scene.setPosition(this.ox + geo.x, y2c(geo.y));
+      const side = geo.labelSide;
+      const x = this.ox + (side === 'right' ? geo.x + M.label.dx : geo.x - M.label.dx);
+      const cy = y2c(geo.y);
+      const view = this.deps.kit.contentView;
+      o.name.moveTo(x, cy, view);
+      o.progress.moveTo(x, cy + M.label.progressDy, view);
+      o.price.moveTo(x, cy, view);
+      o.gem.setPosition(x, cy);
+    }
+    this.plate.place(sectors);
+    this.applyView(false);
   }
 
   private onPlateAction(a: PlateAction): void {
@@ -442,7 +518,13 @@ class Plate {
   private ms = 0;
   private fadeMs: number = M.plate.crossfadeMs;
   private action: SectorAction | null = null;
-  private readonly button: Box;
+  /** Плашка в координатах зоны по x и в координатах содержимого по y при прокрутке 0 (верх = topInArea). */
+  private box: Box;
+  private topInArea: number;
+  /** Кнопка плашки: x в координатах зоны, y — при прокрутке 0. */
+  private button: Box;
+  /** Прокрутка области в последнем кадре: верх плашки в содержимом = offset + topInArea. */
+  private scroll = 0;
 
   constructor(
     private readonly deps: GalaxyMapDeps,
@@ -450,33 +532,69 @@ class Plate {
   ) {
     const { kit } = deps;
     const P = M.plate;
-    const top = y2c(P.y);
-    this.button = { x: P.x + P.button.x, y: top + P.button.y, width: P.button.width, height: P.button.height };
-    const bx = this.button.x;
-    const by = this.button.y;
-    const bcx = bx + P.button.width / 2;
-    const bcy = by + P.button.height / 2;
-    this.bg = kit.image('plate', P.width, P.height, (g) => drawRow(g, P.width, P.height, P.radius, PLATE_FILL, false), P.x, top);
-    this.bgHere = kit.image('plate:here', P.width, P.height, (g) => drawRow(g, P.width, P.height, P.radius, PLATE_FILL, true), P.x, top);
-    this.emblem = kit.emblem(deps.config.sectors[0]?.emblem ?? '', P.x + P.emblem.x + P.emblem.size / 2, top + P.emblem.y + P.emblem.size / 2, P.emblem.size);
-    this.name = kit.text('', { x: P.x + P.name.x, y: top + P.name.y, fontSize: P.name.size, color: UI_COLOR.text, originX: 0 });
-    this.species = kit.text('', { x: P.x + P.species.x, y: top + P.species.y, fontSize: 20, color: UI_COLOR.textMuted, originX: 0 });
-    this.progress = kit.text('', { x: P.x + P.progress.x, y: top + P.progress.y, fontSize: 20, color: UI_COLOR.accent, originX: 0 });
-    this.buyBtn = kit.image('plate:btn:accent', P.button.width, P.button.height, (g) => drawButton(g, P.button.width, P.button.height, true), bx, by);
-    this.gem = kit.icon('dust-gem', bx + 20 + P.gemPx / 2, bcy, P.gemPx);
-    this.price = kit.text('', { x: bx + 28 + P.gemPx + 6 + 36, y: bcy, fontSize: 24, color: UI_COLOR.textOnAccent });
-    this.lock = kit.icon('lock', bcx, bcy, 40, { tint: UI_COLOR.textMuted });
-    this.hereLabel = kit.text(t('ui.sector.here'), { x: bcx, y: bcy, fontSize: 24, color: UI_COLOR.accent });
-    this.flyBg = kit.image('plate:btn:secondary', P.button.width, P.button.height, (g) => drawSecondaryButton(g, P.button.width, P.button.height), bx, by);
-    this.flyLabel = kit.text(t('ui.sector.fly'), { x: bcx, y: bcy, fontSize: 24, color: UI_COLOR.text });
-    this.goBg = kit.image('plate:btn:go', P.button.width, P.button.height, (g) => drawButton(g, P.button.width, P.button.height, true), bx, by);
-    this.goLabel = kit.text(t('ui.jump.go'), { x: bcx, y: bcy, fontSize: 24, color: UI_COLOR.textOnAccent });
+    const g = deps.sectors;
+    this.box = g.plate;
+    this.topInArea = g.plateTopInArea;
+    this.button = { x: 0, y: 0, width: P.button.width, height: P.button.height };
+    this.bg = kit.image('plate', g.plate.width, P.height, (gg) => drawRow(gg, g.plate.width, P.height, P.radius, PLATE_FILL, false));
+    this.bgHere = kit.image('plate:here', g.plate.width, P.height, (gg) => drawRow(gg, g.plate.width, P.height, P.radius, PLATE_FILL, true));
+    this.emblem = kit.emblem(deps.config.sectors[0]?.emblem ?? '', 0, 0, P.emblem.size);
+    this.name = kit.text('', { x: 0, y: 0, fontSize: P.name.size, color: UI_COLOR.text, originX: 0 });
+    this.species = kit.text('', { x: 0, y: 0, fontSize: 20, color: UI_COLOR.textMuted, originX: 0 });
+    this.progress = kit.text('', { x: 0, y: 0, fontSize: 20, color: UI_COLOR.accent, originX: 0 });
+    this.buyBtn = kit.image('plate:btn:accent', P.button.width, P.button.height, (gg) => drawButton(gg, P.button.width, P.button.height, true));
+    this.gem = kit.icon('dust-gem', 0, 0, P.gemPx);
+    this.price = kit.text('', { x: 0, y: 0, fontSize: 24, color: UI_COLOR.textOnAccent });
+    this.lock = kit.icon('lock', 0, 0, 40, { tint: UI_COLOR.textMuted });
+    this.hereLabel = kit.text(t('ui.sector.here'), { x: 0, y: 0, fontSize: 24, color: UI_COLOR.accent });
+    this.flyBg = kit.image('plate:btn:secondary', P.button.width, P.button.height, (gg) => drawSecondaryButton(gg, P.button.width, P.button.height));
+    this.flyLabel = kit.text(t('ui.sector.fly'), { x: 0, y: 0, fontSize: 24, color: UI_COLOR.text });
+    this.goBg = kit.image('plate:btn:go', P.button.width, P.button.height, (gg) => drawButton(gg, P.button.width, P.button.height, true));
+    this.goLabel = kit.text(t('ui.jump.go'), { x: 0, y: 0, fontSize: 24, color: UI_COLOR.textOnAccent });
     const all = [this.bg, this.bgHere, this.emblem, this.name.object, this.species.object, this.progress.object, this.buyBtn, this.gem, this.price.object, this.lock, this.hereLabel.object, this.flyBg, this.flyLabel.object, this.goBg, this.goLabel.object];
-    // плашка сдвигается целиком: объекты переезжают в контейнер, слой содержимого остаётся прежним
+    // плашка сдвигается целиком (выезд, прокрутка области): объекты переезжают в контейнер, слой содержимого остаётся прежним
     this.root = deps.scene.add.container(0, 0);
     kit.layer.add(this.root);
     for (const o of all) this.root.add(o);
     this.root.setVisible(false);
+    this.place(g);
+  }
+
+  /** Плашка встаёт на место раскладки: ширина, положение, кнопка у правого края (в портрете числа прежние). */
+  place(g: ScreenLayout['sectors']): void {
+    const { kit } = this.deps;
+    const P = M.plate;
+    this.box = g.plate;
+    this.topInArea = g.plateTopInArea;
+    const x = g.plate.x;
+    const w = g.plate.width;
+    const top = g.plateTopInArea;
+    const view = kit.contentView;
+    kit.textures.resize('plate', w, P.height, (gg) => drawRow(gg, w, P.height, P.radius, PLATE_FILL, false));
+    kit.textures.resize('plate:here', w, P.height, (gg) => drawRow(gg, w, P.height, P.radius, PLATE_FILL, true));
+    const pad = 4;
+    this.bg.setPosition(x - pad, top - pad).setDisplaySize(w + pad * 2, P.height + pad * 2);
+    this.bgHere.setPosition(x - pad, top - pad).setDisplaySize(w + pad * 2, P.height + pad * 2);
+    this.emblem.setPosition(x + P.emblem.x + P.emblem.size / 2, top + P.emblem.y + P.emblem.size / 2);
+    this.name.moveTo(x + P.name.x, top + P.name.y, view);
+    this.species.moveTo(x + P.species.x, top + P.species.y, view);
+    this.progress.moveTo(x + P.progress.x, top + P.progress.y, view);
+    // кнопка держится правого края плашки: в портрете x + 328, у узкой плашки ландшафта — тот же отступ справа (18)
+    const bx = x + w - (M.plate.width - P.button.x);
+    const by = top + P.button.y;
+    const bcx = bx + P.button.width / 2;
+    const bcy = by + P.button.height / 2;
+    this.button = { x: bx, y: by, width: P.button.width, height: P.button.height };
+    this.buyBtn.setPosition(bx - pad, by - pad);
+    this.flyBg.setPosition(bx - pad, by - pad);
+    this.gem.setPosition(bx + 20 + P.gemPx / 2, bcy);
+    this.price.moveTo(bx + 28 + P.gemPx + 6 + 36, bcy, view);
+    this.lock.setPosition(bcx, bcy);
+    this.hereLabel.moveTo(bcx, bcy, view);
+    this.flyLabel.moveTo(bcx, bcy, view);
+    this.goLabel.moveTo(bcx, bcy, view);
+    this.pulseGo();
+    this.syncY();
   }
 
   get debug(): { readonly visible: boolean; readonly action: SectorAction | null; readonly sector: number | null; readonly goWidth: number } {
@@ -504,37 +622,47 @@ class Plate {
     this.begin('hiding');
   }
 
-  /** Тап в координатах содержимого лежит на плашке. */
+  /** Тап в координатах содержимого лежит на плашке (она стоит на месте области: её верх = прокрутка + topInArea). */
   contains(x: number, y: number): boolean {
     if (this.state === 'hidden' || this.state === 'hiding') return false;
-    const P = M.plate;
-    const top = y2c(P.y);
-    return x >= P.x && x <= P.x + P.width && y >= top && y <= top + P.height;
+    const b = this.box;
+    const top = this.scroll + this.topInArea;
+    return x >= b.x && x <= b.x + b.width && y >= top && y <= top + M.plate.height;
   }
 
   tap(x: number, y: number): void {
     const b = this.button;
-    if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) return;
+    const by = b.y + this.scroll;
+    if (x < b.x || x > b.x + b.width || y < by || y > by + b.height) return;
     if (this.sector === null) return;
     if (this.action === 'buy' || this.action === 'go' || this.action === 'fly') this.onAction({ action: this.action, sector: this.sector });
   }
 
-  update(dtMs: number): void {
+  /** Выезд снизу или уход вниз: смещение от места в области. */
+  private slide(): number {
+    const h = M.plate.height;
+    if (this.state === 'showing') return plateOffset('showing', Math.min(this.ms, M.plate.slideMs), h);
+    if (this.state === 'hiding') return plateOffset('hiding', Math.min(this.ms, M.plate.hideMs), h);
+    return 0;
+  }
+
+  /** Контейнер плашки следует за прокруткой области и выездом. */
+  private syncY(): void {
+    this.root.setY(this.scroll + this.slide());
+  }
+
+  update(dtMs: number, scroll: number): void {
+    this.scroll = scroll;
     if (this.state === 'hidden') return;
     this.clockMs += dtMs;
     this.pulseGo();
     this.ms += dtMs;
-    const h = M.plate.height;
-    if (this.state === 'showing') {
-      this.root.setY(plateOffset('showing', this.ms, h));
-      if (this.ms >= M.plate.slideMs) this.state = 'shown';
-    } else if (this.state === 'hiding') {
-      this.root.setY(plateOffset('hiding', this.ms, h));
-      if (this.ms >= M.plate.hideMs) {
-        this.state = 'hidden';
-        this.root.setVisible(false);
-      }
+    if (this.state === 'showing' && this.ms >= M.plate.slideMs) this.state = 'shown';
+    else if (this.state === 'hiding' && this.ms >= M.plate.hideMs) {
+      this.state = 'hidden';
+      this.root.setVisible(false);
     }
+    this.syncY();
     if (this.fadeMs < M.plate.crossfadeMs) {
       this.fadeMs += dtMs;
       this.root.setAlpha(Math.min(1, 0.35 + 0.65 * (this.fadeMs / M.plate.crossfadeMs)));
@@ -556,7 +684,7 @@ class Plate {
     this.state = state;
     this.ms = 0;
     this.root.setVisible(true);
-    this.root.setY(state === 'showing' ? M.plate.height : 0);
+    this.syncY();
   }
 
   private paint(sector: number): void {
