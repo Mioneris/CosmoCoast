@@ -4,7 +4,7 @@
 import Phaser from 'phaser';
 import type { Species, Theme } from '../../data/types';
 import { t } from '../../i18n';
-import { BOOT_LAYOUT, DEPTH } from '../layout';
+import { DEPTH, layoutFor, type LayoutSet } from '../layout';
 import { CALM, FONT_SIZE, UI_COLOR, fontSpec } from '../style';
 import { barFillWidth, bootProgress } from '../model/boot-progress';
 import { startRequests, type AssetNames } from '../model/texture-plan';
@@ -38,6 +38,8 @@ export class BootScene extends Phaser.Scene {
   private keys: string[] = [];
   private bar!: Phaser.GameObjects.Graphics;
   private shownProgress = -1;
+  /** Раскладка окна (Ф26): загрузка перекладывается на месте при повороте. */
+  private set: LayoutSet = layoutFor('portrait');
   private fontReady = false;
   private started = false;
   private calmLine: CalmLine | null = null;
@@ -59,12 +61,17 @@ export class BootScene extends Phaser.Scene {
     this.deps.store.requestAll(requests, PRIORITY.visible);
     this.bar = this.add.graphics().setDepth(DEPTH.ui);
     const background = new ThemeBackground(this, this.deps.theme);
-    attachViewport(this, (view) => {
-      this.view = view;
-      background.fit(view);
-      for (const text of this.texts) text.layout(view);
-      this.calmLine?.layout(view);
-    });
+    attachViewport(
+      this,
+      (view) => {
+        this.view = view;
+        this.setSet(view);
+        background.fit(view);
+        for (const text of this.texts) text.layout(view);
+        this.calmLine?.layout(view);
+      },
+      { follow: true },
+    );
 
     const tagline = t('ui.boot.tagline');
     const loading = t('ui.boot.loading');
@@ -72,7 +79,7 @@ export class BootScene extends Phaser.Scene {
     void waitForFont(tagline + loading + calm).then(() => {
       if (!this.sys.isActive() || !this.view) return;
       this.showTexts(tagline, loading, this.view);
-      this.calmLine = new CalmLine(this, { x: BOOT_LAYOUT.tagline.x, y: CALM.boot.y, fontSize: CALM.boot.fontSize, alpha: CALM.boot.alpha }, this.view, DEPTH.ui);
+      this.calmLine = new CalmLine(this, { x: this.set.boot.tagline.x, y: this.set.calm.bootY, fontSize: CALM.boot.fontSize, alpha: CALM.boot.alpha }, this.view, DEPTH.ui);
       this.calmLine.show(calm, Number.POSITIVE_INFINITY);
       this.fontReady = true;
     });
@@ -91,9 +98,22 @@ export class BootScene extends Phaser.Scene {
     this.scene.start(SceneKey.Game);
   }
 
+  /** Раскладка по виду; при смене — тексты, фраза и полоса переезжают на новые места. */
+  private setSet(view: ViewRect): void {
+    const next = layoutFor(view.orientation, view.zoneWidth);
+    if (next.orientation === this.set.orientation && next.zoneWidth === this.set.zoneWidth) return;
+    this.set = next;
+    const [tagline, loading] = this.texts;
+    const { tagline: tl, loading: ld } = next.boot;
+    tagline?.moveTo(tl.x, tl.y, view);
+    loading?.moveTo(ld.x, ld.y, view);
+    this.calmLine?.moveTo(tl.x, next.calm.bootY, view);
+    if (this.shownProgress >= 0) this.drawBar(this.shownProgress);
+  }
+
   private drawBar(progress: number): void {
     this.shownProgress = progress;
-    const b = BOOT_LAYOUT.bar;
+    const b = this.set.boot.bar;
     const left = b.cx - b.width / 2;
     const top = b.cy - b.height / 2;
     this.bar.clear();
@@ -103,7 +123,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   private showTexts(tagline: string, loading: string, view: ViewRect): void {
-    const { tagline: tl, loading: ld } = BOOT_LAYOUT;
+    const { tagline: tl, loading: ld } = this.set.boot;
     this.texts = [
       new CrispText(
         this,

@@ -1,6 +1,6 @@
 {
   "device": {
     "useBuiltInOrientationPopup": true,
-    "supportedOrientations": ["portrait"]
+    "supportedOrientations": ["portrait", "landscape"]
   }
 }

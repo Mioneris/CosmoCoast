@@ -17,10 +17,12 @@
 //                  платформа при этом — заглушка, сейв и реклама остаются на Bridge;
 //   ?calm=fast   — спокойные фразы чаще: пауза в тапах 1 с, шёпот 15 с, промежуток 5 с;
 //   ?latency=interactive|balanced|playback — размер буфера Web Audio вместо config.audio.latencyHint (Ф23);
+//   ?orient=portrait|landscape — зафиксировать раскладку (Ф26) вместо выбора по форме окна;
 //   ?lab=1       — аудио-лаборатория (Ф23): игра на связи с панелью /audio-lab/; подразумевает ?bridge=0,
 //                  если не задан ?bridge=1; скрытая вкладка не глушит звук.
 import type { Lang, LatencyHint } from '../data/types';
 import { toLang } from '../i18n';
+import type { Orientation } from '../game/model/orientation';
 
 export interface DevParams {
   readonly lang: Lang | null;
@@ -41,12 +43,18 @@ export interface DevParams {
   readonly latency: LatencyHint | null;
   /** ?lab=1: аудио-лаборатория. */
   readonly lab: boolean;
+  /** ?orient=: раскладка зафиксирована (Ф26). */
+  readonly orient: Orientation | null;
 }
 
 const LATENCY_HINTS: readonly LatencyHint[] = ['interactive', 'balanced', 'playback'];
 
 function latencyHint(raw: string | null): LatencyHint | null {
   return LATENCY_HINTS.find((hint) => hint === raw) ?? null;
+}
+
+function orientParam(raw: string | null): Orientation | null {
+  return raw === 'portrait' || raw === 'landscape' ? raw : null;
 }
 
 const DUST_MAX = 1_000_000;
@@ -91,6 +99,7 @@ export function readDevParams(search: string, sectorCount = 5): DevParams {
     seed: seed !== null && Number.isInteger(seed) ? seed : null,
     latency: latencyHint(params.get('latency')),
     lab,
+    orient: orientParam(params.get('orient')),
   };
 }
 

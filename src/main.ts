@@ -33,6 +33,7 @@ import { SceneKey } from './game/scenes/keys';
 import { GameSession } from './game/session';
 import { ASSET_NAMES } from './game/textures/svg-sources';
 import { TextureStore } from './game/textures/texture-store';
+import { LayoutState } from './game/view/layout-state';
 import { cssZoom, initialCanvasSize, keepCanvasFitted } from './game/view/screen-fit';
 import { getLanguage, setLanguage, t } from './i18n';
 import { AdFlow } from './services/ads/ad-flow';
@@ -189,6 +190,10 @@ async function main(): Promise<void> {
 
   const maxDpr = dev?.maxDpr ?? MAX_DEVICE_PIXEL_RATIO;
   const latencyHint = dev?.latency ?? config.audio.latencyHint;
+  // раскладка окна (Ф26): выбирается по размеру окна до создания сцен; обновляется keepCanvasFitted на каждый resize
+  const layoutState = new LayoutState(config.orientation, dev?.orient ?? null, () => platform.safeArea());
+  const parentRect = parent.getBoundingClientRect();
+  layoutState.init(parentRect.width, parentRect.height);
   game = new Phaser.Game(
     createGameConfig({
       parent: GAME_PARENT_ID,
@@ -197,6 +202,7 @@ async function main(): Promise<void> {
       backgroundColor: theme.top,
       scenes,
       latencyHint,
+      layout: layoutState,
     }),
   );
   const phaser = game;
@@ -232,7 +238,7 @@ async function main(): Promise<void> {
     }
   });
   phaser.events.once(Phaser.Core.Events.READY, () => {
-    keepCanvasFitted(phaser, parent, window, maxDpr);
+    keepCanvasFitted(phaser, parent, window, maxDpr, layoutState);
     // аудио-контекст стартует по первому pointerdown (автоплей браузера); эффекты грузятся фоном
     audio.attach(phaser.sound, window, (mime) => document.createElement('audio').canPlayType(mime));
   });

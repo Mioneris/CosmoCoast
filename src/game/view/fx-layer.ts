@@ -4,7 +4,7 @@
 // поэтому пауза сцены останавливает и FX.
 import Phaser from 'phaser';
 import type { Kind, Point, Tier } from '../../data/types';
-import { DEPTH, dustGemCenter } from '../layout';
+import { DEPTH, HUD_LAYOUT, dustGemCenter, type HudLayout } from '../layout';
 import { easeInQuad, easeOutCubic } from '../model/anim';
 import { hexToInt, mixColor } from '../model/color';
 import { fxRecipe, particleCount, type FxRecipe, type RingColor } from '../model/fx-recipes';
@@ -85,12 +85,13 @@ export class FxLayer {
   private vignetteMs = Number.POSITIVE_INFINITY;
   private vignetteAlpha = 0;
   private shake = { px: 0, ms: 0, ageMs: 0 };
+  private hud: HudLayout = HUD_LAYOUT;
 
   constructor(
     private readonly scene: Phaser.Scene,
     limits: ParticleLimits,
     private readonly random: () => number,
-    private readonly vanish: Point,
+    private vanish: Point,
   ) {
     this.budget = new ParticleBudget(limits);
     ensureVignette(scene.textures);
@@ -108,6 +109,12 @@ export class FxLayer {
 
   get particlesMax(): number {
     return this.budget.max;
+  }
+
+  /** Раскладка сменилась (Ф26): пылинки летят к таблетке пыли новой раскладки, штрихи считаются от новой V. */
+  setLayout(hud: HudLayout, vanish: Point): void {
+    this.hud = hud;
+    this.vanish = vanish;
   }
 
   fit(view: ViewRect): void {
@@ -166,7 +173,7 @@ export class FxLayer {
       const p = this.emit('chunk', TEX.chunk, fx.x, fx.y, Math.cos(a) * v, Math.sin(a) * v, FX.chunk.lifeMs, FX.chunk.sizePx, fx.color);
       p.spin = (this.random() - 0.5) * 8;
     }
-    const target = dustGemCenter();
+    const target = dustGemCenter(this.hud);
     for (let i = 0; i < dust; i++) {
       const p = this.emit('dust', TEX.dust, fx.x, fx.y, 0, 0, FX.dust.flyMs, FX.dust.sizePx, hexToInt(FX.dust.color));
       p.from = { x: fx.x + (this.random() - 0.5) * 40, y: fx.y + (this.random() - 0.5) * 40 };
@@ -204,7 +211,7 @@ export class FxLayer {
   private updateParticles(dtMs: number): void {
     const dt = dtMs / 1000;
     const drag = FX.spark.drag ** (dtMs / 16.67);
-    const target = dustGemCenter();
+    const target = dustGemCenter(this.hud);
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       if (!p) continue;

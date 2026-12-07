@@ -47,6 +47,12 @@ export class CalmLine {
     this.text.object.setVisible(false);
   }
 
+  /** Новая точка привязки (смена раскладки, Ф26): фраза на экране остаётся. */
+  moveTo(x: number, y: number, view: ViewRect): void {
+    this.view = view;
+    this.text.moveTo(x, y, view);
+  }
+
   layout(view: ViewRect): void {
     this.view = view;
     this.text.layout(view);

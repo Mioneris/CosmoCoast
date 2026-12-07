@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { relative, resolve } from 'node:path';
 import { preview } from 'vite';
-import { HUD_BOXES, TAP, WINDOWS, boxInWindow, insideWindow, toWindow } from './hud-points.mjs';
+import { HUD_BOXES, TAP, WINDOWS, boxInWindow, hudBoxesFor, insideWindow, tapPointsFor, toWindow } from './hud-points.mjs';
 import { decodePng } from './png.mjs';
 import { installProbe } from './probe.js';
 
@@ -487,7 +487,7 @@ async function windowChecks() {
     const game = await openGame({ viewport, dpr: win.dpr });
     const ready = await game.load();
     await sleep(500);
-    await game.tap(TAP.firstBody);
+    await game.tap(tapPointsFor(win.width, win.height).firstBody);
     await sleep(700);
     const save = await game.save();
     // тост «Открытие» уходит через 2 с игрового времени (в headless оно идёт медленнее): в кадре остаётся чистый HUD
@@ -505,7 +505,7 @@ async function windowChecks() {
     const k = png.width / win.width;
     const clipped = [];
     const missing = [];
-    for (const [name, box] of Object.entries(HUD_BOXES)) {
+    for (const [name, box] of Object.entries(hudBoxesFor(win.width, win.height))) {
       const css = boxInWindow(box, win.width, win.height);
       if (!insideWindow(css, win.width, win.height)) clipped.push(name);
       else if (brightPixels(png, css, k) < MIN_BRIGHT * k * k) missing.push(name);

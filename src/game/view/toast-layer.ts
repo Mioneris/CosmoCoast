@@ -2,7 +2,7 @@
 // и уход — внутри показа (model/toast-queue.ts). Один вид на HUD и на экраны поверх игры (атлас, «Темы»,
 // оверлей прыжка): там HUD скрыт, и тост рисует сам экран. Не интерактивный.
 import type Phaser from 'phaser';
-import { HUD_LAYOUT, centered } from '../layout';
+import { HUD_LAYOUT, centered, type HudLayout } from '../layout';
 import { ToastQueue } from '../model/toast-queue';
 import { TOAST } from '../style';
 import { Baked } from './baked';
@@ -24,9 +24,13 @@ export class ToastLayer {
   private shown: ToastItem | null = null;
   private shownId = 0;
   private view: ViewRect;
+  private t0: HudLayout['toast'];
+  /** Раскладка сменилась: показанный тост перерисовать под новые числа. */
+  private redraw = false;
 
-  constructor(scene: Phaser.Scene, view: ViewRect, depth: number) {
-    const t0 = HUD_LAYOUT.toast;
+  constructor(scene: Phaser.Scene, view: ViewRect, depth: number, spec: HudLayout['toast'] = HUD_LAYOUT.toast) {
+    const t0 = spec;
+    this.t0 = spec;
     this.view = view;
     this.bg = new Baked(scene, centered(t0.cx, t0.cy, t0.maxWidth, t0.height), () => undefined, view);
     this.bg.image.setDepth(depth).setVisible(false);
@@ -66,6 +70,14 @@ export class ToastLayer {
     this.text.object.setVisible(false);
   }
 
+  /** Смена раскладки (Ф26): другой центр и размеры; показанный тост перерисуется на месте. */
+  setSpec(spec: HudLayout['toast'], view: ViewRect): void {
+    this.t0 = spec;
+    this.bg.setBox(centered(spec.cx, spec.cy, spec.maxWidth, spec.height));
+    this.redraw = true;
+    this.layout(view);
+  }
+
   layout(view: ViewRect): void {
     this.view = view;
     this.bg.bake(view);
@@ -81,11 +93,12 @@ export class ToastLayer {
       this.shown = null;
       return;
     }
-    const t0 = HUD_LAYOUT.toast;
-    if (this.shown !== frame.item) {
-      // новый тост: текст и таблетка по ширине текста перерисовываются один раз
+    const t0 = this.t0;
+    if (this.shown !== frame.item || this.redraw) {
+      // новый тост (или новая раскладка): текст и таблетка по ширине текста перерисовываются один раз
+      if (this.shown !== frame.item) this.shownId += 1;
+      this.redraw = false;
       this.shown = frame.item;
-      this.shownId += 1;
       this.text.setColor(frame.item.color, view);
       this.text.setContent(frame.item.text, view);
       this.text.moveTo(t0.cx, t0.cy, view);

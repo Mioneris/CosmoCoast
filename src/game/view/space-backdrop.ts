@@ -12,11 +12,12 @@ import { TEX } from '../model/texture-plan';
 import { ensureVignette } from '../textures/vignette-texture';
 import type { ViewRect } from './viewport';
 
-/** Туманность: пятно внизу слева и вверху справа зоны (STYLE), размер пятна — допущение (Ф4). */
-const NEBULA_SPOTS: readonly Point[] = [
-  { x: ZONE.width * 0.22, y: ZONE.height * 0.78 },
-  { x: ZONE.width * 0.78, y: ZONE.height * 0.24 },
+/** Туманность: пятно внизу слева и вверху справа зоны (STYLE), размер пятна — допущение (Ф4). Доли ширины и высоты зоны. */
+const NEBULA_SHARES: readonly Point[] = [
+  { x: 0.22, y: 0.78 },
+  { x: 0.78, y: 0.24 },
 ];
+const nebulaSpots = (width: number, height: number): readonly Point[] => NEBULA_SHARES.map((p) => ({ x: width * p.x, y: height * p.y }));
 const NEBULA_SIZE_PX = 560;
 /** Радиус круга дрейфа: скорость driftPxPerSec по окружности этого радиуса. */
 const NEBULA_DRIFT_RADIUS_PX = 30;
@@ -55,6 +56,9 @@ export class SpaceBackdrop {
   private currentSector: number | null = null;
   /** Текущая V: пятно glow и звёзды идут за ней, туманность смещается на nebulaShare её сдвига. */
   private vanish: Point;
+  /** Базовая V и пятна туманности текущей раскладки (Ф26). */
+  private vanishBase: Point;
+  private spots: readonly Point[] = nebulaSpots(ZONE.width, ZONE.height);
   private readonly glowSpot: Phaser.GameObjects.Image;
   /** Свечение гиперпрыжка у V: GLOW_LAYERS спрайтов ADD. */
   private readonly hyperGlow: Phaser.GameObjects.Image[];
@@ -76,6 +80,7 @@ export class SpaceBackdrop {
     ensureVignette(scene.textures);
     const { vanishPoint } = config.flight;
     this.vanish = vanishPoint;
+    this.vanishBase = vanishPoint;
     this.tintFrom = this.tintTo = { glow: hexToInt(theme.glow), particles: hexToInt(theme.particles) };
     this.glowSpot = scene.add
       .image(vanishPoint.x, vanishPoint.y, TEX.glow)
@@ -132,6 +137,12 @@ export class SpaceBackdrop {
     this.field.setVanish(v);
     this.glowSpot.setPosition(v.x, v.y);
     for (const glow of this.hyperGlow) glow.setPosition(v.x, v.y);
+  }
+
+  /** Раскладка сменилась (Ф26): пятна туманности по размеру зоны, сдвиг туманности — от новой базовой V. */
+  setZone(width: number, height: number, vanishBase: Point): void {
+    this.spots = nebulaSpots(width, height);
+    this.vanishBase = vanishBase;
   }
 
   fit(view: ViewRect): void {
@@ -209,7 +220,7 @@ export class SpaceBackdrop {
     if (sector?.nebula) {
       const blend = this.deps.config.nebula.blendMode === 'ADD' ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL;
       this.nebula = sector.nebula.colors.slice(0, this.deps.config.nebula.blobs).map((color, i) => {
-        const spot = NEBULA_SPOTS[i % NEBULA_SPOTS.length] ?? NEBULA_SPOTS[0] ?? { x: 0, y: 0 };
+        const spot = this.spots[i % this.spots.length] ?? this.spots[0] ?? { x: 0, y: 0 };
         this.nebulaTargets.push(sector.nebula?.alphaMax ?? 0);
         return this.scene.add
           .image(spot.x, spot.y, TEX.nebula)
@@ -230,12 +241,12 @@ export class SpaceBackdrop {
     this.syncStars();
     this.nebulaMs += dtMs;
     this.updateFades(dtMs);
-    const { vanishPoint, drift } = this.deps.config.flight;
-    const shiftX = (this.vanish.x - vanishPoint.x) * drift.nebulaShare;
-    const shiftY = (this.vanish.y - vanishPoint.y) * drift.nebulaShare;
+    const { drift } = this.deps.config.flight;
+    const shiftX = (this.vanish.x - this.vanishBase.x) * drift.nebulaShare;
+    const shiftY = (this.vanish.y - this.vanishBase.y) * drift.nebulaShare;
     const omega = this.deps.config.nebula.driftPxPerSec / NEBULA_DRIFT_RADIUS_PX;
     this.nebula.forEach((img, i) => {
-      const spot = NEBULA_SPOTS[i % NEBULA_SPOTS.length] ?? { x: 0, y: 0 };
+      const spot = this.spots[i % this.spots.length] ?? { x: 0, y: 0 };
       const a = (this.nebulaMs / 1000) * omega + i * Math.PI;
       img.setPosition(spot.x + Math.cos(a) * NEBULA_DRIFT_RADIUS_PX + shiftX, spot.y + Math.sin(a) * NEBULA_DRIFT_RADIUS_PX + shiftY);
     });

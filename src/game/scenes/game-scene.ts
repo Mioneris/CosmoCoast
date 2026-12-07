@@ -4,7 +4,8 @@
 import Phaser from 'phaser';
 import type { GameEvent } from '../../core/events';
 import type { Config, Species, Theme, ThemesFile } from '../../data/types';
-import { ZONE } from '../layout';
+import { fieldFor } from '../../core/flight/field';
+import { layoutFor } from '../layout';
 import { hyperjumpFrame, nebulaStartMs, type HyperjumpFrame } from '../model/hyperjump-timeline';
 import type { PerfStats } from '../perf-stats';
 import type { GameSession } from '../session';
@@ -18,7 +19,7 @@ import { FxLayer } from '../view/fx-layer';
 import { TrailLayer } from '../view/trail-layer';
 import type { ParticleBudget } from '../model/particle-budget';
 import { SpaceBackdrop } from '../view/space-backdrop';
-import { attachViewport, type ViewRect } from '../view/viewport';
+import { attachViewport, zoneCenter, type ViewRect } from '../view/viewport';
 import { NEBULA_FADE_MS } from '../style';
 import { SceneKey } from './keys';
 
@@ -56,6 +57,8 @@ export class GameScene extends Phaser.Scene {
   }
   private backdrop!: SpaceBackdrop;
   private view: ViewRect | null = null;
+  /** Раскладка, под которую ядру сообщено поле: смена ориентации или ширины зоны переносит тела в новое поле. */
+  private fieldKey = '';
   private readySent = false;
   /** Гиперпрыжок идёт: время считает эта сцена по dt кадра (как ядро), пока игра не на паузе. */
   private hyper: { elapsedMs: number; to: number; nebulaStarted: boolean; announced: boolean } | null = null;
@@ -83,13 +86,18 @@ export class GameScene extends Phaser.Scene {
       webgl: this.game.renderer.type === Phaser.WEBGL,
     });
     this.hyper = null;
-    attachViewport(this, (view) => {
-      this.view = view;
-      session.core.setVisibleArea({ left: view.x, right: view.x + view.width, top: view.y, bottom: view.y + view.height });
-      background.fit(view);
-      this.backdrop.fit(view);
-      this.fx.fit(view);
-    });
+    this.fieldKey = '';
+    attachViewport(
+      this,
+      (view) => {
+        this.view = view;
+        this.applyField(view);
+        background.fit(view);
+        this.backdrop.fit(view);
+        this.fx.fit(view);
+      },
+      { follow: true },
+    );
 
     const unsubscribe = session.subscribe((events) => this.onEvents(events));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
@@ -117,10 +125,32 @@ export class GameScene extends Phaser.Scene {
     const shake = this.fx.update(dt);
     this.trail.update(dt);
     if (this.view) this.cameras.main.setZoom(this.view.scale * (frame?.zoom ?? 1));
-    this.cameras.main.centerOn(ZONE.centerX - shake.x, ZONE.centerY - shake.y);
+    if (this.view) {
+      const center = zoneCenter(this.view);
+      this.cameras.main.centerOn(center.x - shake.x, center.y - shake.y);
+    }
     stats.bodies = frames.length;
     stats.particles = this.fx.particlesInUse;
     stats.particlesMax = this.fx.particlesMax;
+  }
+
+  /**
+   * Видимая область и поле полёта ядру (Ф26). Смена ориентации или ширины зоны переносит летящие тела в новое
+   * поле (core.setField), обычный ресайз в той же раскладке — только видимая область.
+   */
+  private applyField(view: ViewRect): void {
+    const { session, config } = this.deps;
+    const area = { left: view.x, right: view.x + view.width, top: view.y, bottom: view.y + view.height };
+    const key = `${view.orientation}:${view.zoneWidth}`;
+    if (key === this.fieldKey) {
+      session.core.setVisibleArea(area);
+      return;
+    }
+    this.fieldKey = key;
+    const field = fieldFor(view.orientation, config.flight, config.onboarding.firstBody, view.zoneWidth);
+    session.core.setField(field, area);
+    this.backdrop.setZone(view.zoneWidth, view.zoneHeight, field.vanishPoint);
+    this.fx.setLayout(layoutFor(view.orientation, view.zoneWidth).hud, field.vanishPoint);
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {

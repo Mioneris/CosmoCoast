@@ -1,7 +1,7 @@
 // Фасад ядра (docs/architecture.md, «Ядро: GameCore»): одно состояние, меняется только командами;
 // каждая команда возвращает GameEvent[] и не делает побочных эффектов (ни Phaser, ни рекламы, ни записи).
 // Время — только tick(dtMs) из сцены игры: пока она стоит, стоят полёт, спавн, ×2 и окно «Редкой находки».
-import type { Point, Species } from '../data/types';
+import type { Config, Point, Species } from '../data/types';
 import { shouldCallInterstitial } from './ads/interstitial-gate';
 import { createCatalog, type Catalog } from './catalog/catalog';
 import { addCharge, bodyCharge, bodyDust } from './economy/dust';
@@ -10,6 +10,8 @@ import type { GameEvent, JumpVia, RewardKind } from './events';
 import { bodyFrame, type BodyFrame, type FlyingBody } from './flight/body-frame';
 import { pickHit } from './flight/hit-test';
 import { vanishAt } from './flight/vanishing';
+import { applyField, portraitField, type FlightField } from './flight/field';
+import { pinnedPoint, remapPath, type FieldFrame } from './flight/remap';
 import { zoneArea, type VisibleArea } from './flight/visible';
 import type { GameData } from './game-data';
 import { atlasGoal, isComplete, sectorGoal, type Counter } from './goals/goals';
@@ -119,6 +121,9 @@ export class GameCore {
   private spawner!: Spawner;
   /** Видимая область окна (сцена сообщает при старте и resize); по умолчанию зона. */
   private visible: VisibleArea;
+  /** Поле полёта текущей раскладки и числа полёта с его числами (портрет по умолчанию, Ф26). */
+  private field: FlightField;
+  private flight: Config['flight'];
   private bodies: FlyingBody[] = [];
   /** Игровое время для V(t), мс: идёт только в tick вне гиперпрыжка. */
   private flightMs = 0;
@@ -146,6 +151,8 @@ export class GameCore {
     this.catalog = createCatalog(this.data.species, config.release.sectors, config.sectors.length);
     this.offers = trackOffers(this.data.tracks, config.music);
     this.visible = zoneArea(config.canvas);
+    this.field = portraitField(config.flight, config.onboarding.firstBody);
+    this.flight = config.flight;
     this.progress = parseSaveJson(options.save ?? null, this.data, this.catalog);
     this.resetSession();
   }
@@ -251,7 +258,7 @@ export class GameCore {
     this.progress.discoveryPending = true;
     this.dirty = true;
     const ev: GameEvent[] = [{ type: 'ChargeChanged', charge: 0 }, { type: 'DiscoveryArmed' }];
-    const canSpawnNow = this.bodies.length < this.data.config.flight.maxBodies && !this.bodies.some((b) => b.spec.pinned);
+    const canSpawnNow = this.bodies.length < this.flight.maxBodies && !this.bodies.some((b) => b.spec.pinned);
     if (canSpawnNow) this.addBody(this.spawner.spawn(this.spawnContext()), ev);
     ev.push({ type: 'SaveRequested', reason: 'discovery' });
     return ev;
@@ -440,8 +447,8 @@ export class GameCore {
   }
 
   frames(): BodyFrame[] {
-    const { flight, hit } = this.data.config;
-    return this.bodies.map((b) => bodyFrame(b, this.speciesOf(b.spec.speciesId), flight, hit.minRadiusPx));
+    const { hit } = this.data.config;
+    return this.bodies.map((b) => bodyFrame(b, this.speciesOf(b.spec.speciesId), this.flight, hit.minRadiusPx));
   }
 
   /** Видимая область окна в логических px: от неё считаются края боковых тел (уже летящие не пересчитываются). */
@@ -449,10 +456,33 @@ export class GameCore {
     this.visible = area;
   }
 
+  /**
+   * Смена раскладки (Ф26): новое поле полёта и новая видимая область. Летящие тела переносятся из старого поля
+   * в новое линейно по осям (core/flight/remap.ts): не пропадают, остаются на своей доле жизни, тело награды
+   * «Новый вид» и закреплённое первое тело — тоже. Время, спавн, баланс не трогаются.
+   */
+  setField(field: FlightField, view: VisibleArea): void {
+    const margin = this.data.config.flight.patterns.edgeMarginPx;
+    const from: FieldFrame = { field: this.field, view: this.visible, edgeMarginPx: margin };
+    const to: FieldFrame = { field, view, edgeMarginPx: margin };
+    this.bodies = this.bodies.map((b) => {
+      if (b.spec.pinned) {
+        const at = pinnedPoint(to);
+        return { spec: { ...b.spec, path: { pattern: 'depth', start: at, end: at }, end: at }, ageMs: b.ageMs };
+      }
+      const path = remapPath(b.spec.path, from, to);
+      const end = path.pattern === 'depth' ? path.end : path.to;
+      return { spec: { ...b.spec, path, end }, ageMs: b.ageMs };
+    });
+    this.field = field;
+    this.flight = applyField(this.data.config.flight, field);
+    this.visible = view;
+    this.spawner.setFlight(this.flight);
+  }
+
   /** Текущая точка схода V (дешёвый запрос для сцены; то же значение в status().vanish). */
   vanish(): Point {
-    const { flight } = this.data.config;
-    return vanishAt(this.flightMs / 1000, flight.vanishPoint, flight.drift);
+    return vanishAt(this.flightMs / 1000, this.flight.vanishPoint, this.flight.drift);
   }
 
   status(): CoreStatus {
@@ -537,6 +567,7 @@ export class GameCore {
   private resetSession(): void {
     const { config } = this.data;
     this.spawner = new Spawner(config, this.catalog, this.rng);
+    this.spawner.setFlight(this.flight);
     this.doubleDust = new DoubleDust(config.doubleDust);
     this.bodies = [];
     this.flightMs = 0;
@@ -589,7 +620,7 @@ export class GameCore {
 
   private spawnFirstBody(ev: GameEvent[]): void {
     this.firstBodyDue = false;
-    const body = this.spawner.spawnFirstBody(this.maxSector(), this.vanish());
+    const body = this.spawner.spawnFirstBody(this.maxSector(), this.vanish(), this.field.firstBody, this.visible);
     this.bodies.push({ spec: body, ageMs: 0 });
     ev.push({ type: 'BodySpawned', body });
     // Флаг tapHint ставится при первом лопании, а не при показе (spec, «Обучение»):

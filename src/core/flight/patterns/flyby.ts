@@ -20,7 +20,7 @@ const arcPoint = (from: Point, to: Point, sag: number, k: number): Point => {
 };
 
 /** Длина дуги и таблица долей длины по узлам k: жизнь = длина / скорость, скорость по дуге ровная. */
-function measureArc(from: Point, to: Point, sag: number): { length: number; arc: number[] } {
+export function measureArc(from: Point, to: Point, sag: number): { length: number; arc: number[] } {
   const cum = [0];
   let prev = from;
   for (let i = 1; i < ARC_NODES; i++) {

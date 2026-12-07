@@ -176,6 +176,27 @@ export interface Config {
       readonly phaseY: number;
       readonly nebulaShare: number;
     };
+    /** Поле полёта ландшафта (Ф26, STYLE «Ландшафт (Ф26)»): x — от центра HUD-зоны или от её края, y — от верха зоны высотой 540. */
+    readonly landscape: {
+      readonly vanishPoint: { readonly dx: number; readonly y: number };
+      readonly drift: { readonly amplitude: { readonly x: number; readonly y: number } };
+      readonly endZone: {
+        readonly dxMax: number;
+        readonly edgeInset: number;
+        readonly yMin: number;
+        readonly yMax: number;
+        readonly excluded: { readonly fromRightPx: number; readonly yMax: number };
+      };
+      readonly flyby: { readonly y: Range; readonly sag: Range };
+      readonly driftBody: { readonly y: Range; readonly rise: { readonly max: number } };
+      readonly fall: { readonly startY: number; readonly endY: number; readonly xInset: number };
+    };
+  };
+  /** Раскладка по форме окна (Ф26, spec «Ориентация»). */
+  readonly orientation: {
+    readonly landscapeFromAspect: number;
+    readonly portraitBelowAspect: number;
+    readonly landscape: { readonly height: number; readonly minWidth: number; readonly maxWidth: number; readonly margin: number };
   };
   readonly hit: { readonly minRadiusPx: number };
   readonly spawn: {

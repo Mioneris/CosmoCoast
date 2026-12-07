@@ -2,7 +2,8 @@
 // а не баланс, поэтому живёт здесь, а не в config.json). Размер зоны — из config.json → canvas.
 // Позиции и размеры HUD — docs/STYLE.md, «UI».
 import { config } from '../data';
-import { FONT_SIZE } from './style';
+import { CALM, FONT_SIZE, HYPERJUMP } from './style';
+import type { Orientation } from './model/orientation';
 
 const { width, height } = config.canvas;
 
@@ -87,8 +88,7 @@ export const PAUSE_LAYOUT = {
 } as const;
 
 /** Коробки интерактивных кнопок HUD (без чипа сектора: он не интерактивный). */
-export function hudButtonBoxes(): Readonly<Record<'pause' | 'sound' | 'atlas' | 'discovery' | 'themes' | 'jumpBar' | 'double', Box>> {
-  const h = HUD_LAYOUT;
+export function hudButtonBoxes(h: HudLayout = HUD_LAYOUT): Readonly<Record<'pause' | 'sound' | 'atlas' | 'discovery' | 'themes' | 'jumpBar' | 'double', Box>> {
   return {
     pause: centered(h.pause.cx, h.pause.cy, h.pause.size, h.pause.size),
     sound: centered(h.sound.cx, h.sound.cy, h.sound.size, h.sound.size),
@@ -101,8 +101,8 @@ export function hudButtonBoxes(): Readonly<Record<'pause' | 'sound' | 'atlas' | 
 }
 
 /** Центр иконки dust-gem в таблетке пыли: сюда летят пылинки лопания (STYLE, «Лопание (FX)»). */
-export function dustGemCenter(): { readonly x: number; readonly y: number } {
-  const d = HUD_LAYOUT.dust;
+export function dustGemCenter(hud: HudLayout = HUD_LAYOUT): { readonly x: number; readonly y: number } {
+  const d = hud.dust;
   return { x: d.cx - d.width / 2 + d.height / 2, y: d.cy };
 }
 
@@ -265,3 +265,125 @@ export const GALAXY_MAP = {
   /** Сколько ниже верха области лежит край, когда купили всё: туман ушёл за верх. */
   edgeGone: 160,
 } as const;
+
+// ---------- раскладки по ориентации (Ф26, docs/STYLE.md «Ландшафт (Ф26)») ----------
+
+type Widen<T> = T extends number ? number : T extends string ? string : T extends readonly (infer U)[] ? readonly Widen<U>[] : T extends object ? { readonly [K in keyof T]: Widen<T[K]> } : T;
+
+/** Подпись «Нового вида» сбоку от круга (ландшафт): левый край, ширина переноса; в портрете её нет — подпись под кругом. */
+interface DiscoverySide {
+  readonly labelDx?: number;
+  readonly labelWrap?: number;
+}
+export type HudLayout = Widen<typeof HUD_LAYOUT> & { readonly discovery: DiscoverySide };
+type JumpPart = { readonly cx?: number };
+export type JumpLayout = Omit<Widen<typeof JUMP_LAYOUT>, 'emblem' | 'title' | 'need'> & {
+  readonly emblem: Widen<typeof JUMP_LAYOUT.emblem> & JumpPart;
+  readonly title: Widen<typeof JUMP_LAYOUT.title> & JumpPart;
+  readonly need: Widen<typeof JUMP_LAYOUT.need> & JumpPart;
+};
+export type PauseLayout = Widen<typeof PAUSE_LAYOUT>;
+export type BootLayout = Widen<typeof BOOT_LAYOUT>;
+
+/** Всё, что зависит от раскладки: геометрия экранов этой фазы и вертикальные позиции фраз. */
+export interface LayoutSet {
+  readonly orientation: Orientation;
+  /** Ширина и высота HUD-зоны, логические px (x от её левого края, y от верха). */
+  readonly zoneWidth: number;
+  readonly zoneHeight: number;
+  readonly hud: HudLayout;
+  readonly jump: JumpLayout;
+  readonly pause: PauseLayout;
+  readonly boot: BootLayout;
+  /** Спокойные фразы (STYLE «Спокойная фраза»): центр по x — центр зоны; y — по экранам. */
+  readonly calm: { readonly flightY: number; readonly pauseY: number; readonly bootY: number };
+  /** Надпись прибытия гиперпрыжка: y центра. */
+  readonly arrivalY: number;
+}
+
+const PORTRAIT_SET: LayoutSet = {
+  orientation: 'portrait',
+  zoneWidth: ZONE.width,
+  zoneHeight: ZONE.height,
+  hud: HUD_LAYOUT,
+  jump: JUMP_LAYOUT,
+  pause: PAUSE_LAYOUT,
+  boot: BOOT_LAYOUT,
+  calm: { flightY: CALM.flightY, pauseY: CALM.pauseY, bootY: CALM.boot.y },
+  arrivalY: HYPERJUMP.labelY,
+};
+
+/** Подпись «Нового вида» не уже этого (две строки не короче), px. */
+const LABEL_GAP_PX = 10;
+
+function landscapeSet(zoneWidth: number): LayoutSet {
+  const { margin, height } = config.orientation.landscape;
+  const W = zoneWidth;
+  const cx = W / 2;
+  const right = W - margin;
+  const h = HUD_LAYOUT;
+  // Допущение (Ф26): в ландшафте кнопка «Новый вид» меньше портретной 150 (по просмотру скриншотов)
+  const discoverySize = 104;
+  const labelDx = discoverySize / 2 + LABEL_GAP_PX;
+  const themesLeft = W - 80 - h.themes.size / 2;
+  const hud: HudLayout = {
+    ...h,
+    dust: { ...h.dust, cx },
+    pause: { ...h.pause, cx: 62, cy: 56 },
+    sound: { ...h.sound, cx: W - 62, cy: 56 },
+    jumpBar: { ...h.jumpBar, cx, cy: 124 },
+    sectorChip: { ...h.sectorChip, x: margin, y: 106 },
+    double: { ...h.double, cx: right - h.double.width / 2, cy: 190 },
+    atlas: { ...h.atlas, cx: 80, cy: 460 },
+    discovery: { ...h.discovery, size: discoverySize, ringPx: 9, discPx: 82, iconPx: 40, cx, cy: 450, labelDy: 0, labelDx, labelWrap: Math.min(150, themesLeft - (cx + labelDx) - LABEL_GAP_PX) },
+    themes: { ...h.themes, cx: W - 80, cy: 460 },
+    toast: { ...h.toast, cx, cy: 258 },
+    tapHint: { ...h.tapHint, wordDy: -92 },
+    devFps: { ...h.devFps, x: 148, y: height - 10 },
+  };
+  const cardWidth = Math.min(720, W - 48);
+  const cardLeft = cx - cardWidth / 2;
+  const cardRight = cx + cardWidth / 2;
+  const colWidth = Math.min(300, (cardWidth - 80 - 24) / 2);
+  const leftCx = cardLeft + 40 + colWidth / 2;
+  const rightCx = cardRight - 40 - colWidth / 2;
+  const j = JUMP_LAYOUT;
+  const cardCy = 270;
+  const cardHeight = 380;
+  const jump: JumpLayout = {
+    ...j,
+    card: { cx, cy: cardCy, width: cardWidth, height: cardHeight, radius: 36 },
+    textMaxWidth: colWidth,
+    emblem: { cx: leftCx, cy: 170, size: 96 },
+    title: { ...j.title, cx: leftCx, cy: 270, cyTwoLines: 258, maxWidth: colWidth },
+    need: { ...j.need, cx: leftCx, cy: 345 },
+    go: { ...j.go, cx: rightCx, cy: 250, width: colWidth },
+    rare: { ...j.rare, cx: rightCx, cy: 350, width: colWidth },
+    close: { ...j.close, cx: cardRight - j.close.zone / 2, cy: cardCy - cardHeight / 2 + j.close.zone / 2 },
+  };
+  const p = PAUSE_LAYOUT;
+  const pause: PauseLayout = {
+    title: { ...p.title, cx, cy: 150 },
+    resume: { ...p.resume, cx, cy: 270 },
+    sound: { ...p.sound, cx, cy: 370 },
+  };
+  const b = BOOT_LAYOUT;
+  const boot: BootLayout = {
+    tagline: { ...b.tagline, x: cx, y: 230 },
+    loading: { ...b.loading, x: cx, y: 340 },
+    bar: { ...b.bar, cx, cy: 386 },
+  };
+  return { orientation: 'landscape', zoneWidth: W, zoneHeight: height, hud, jump, pause, boot, calm: { flightY: 330, pauseY: 470, bootY: 450 }, arrivalY: 230 };
+}
+
+/** Раскладка по ориентации; zoneWidth нужна только ландшафту (ширина HUD-зоны). Портретный набор — константы выше. */
+export function layoutFor(orientation: Orientation, zoneWidth: number = ZONE.width): LayoutSet {
+  return orientation === 'portrait' ? PORTRAIT_SET : landscapeSet(zoneWidth);
+}
+
+/** Коробка подписи «Нового вида» (для проверки пересечений): под кругом в портрете, сбоку в ландшафте. */
+export function discoveryLabelBox(hud: HudLayout, labelWidth: number, labelHeight: number): Box {
+  const d = hud.discovery;
+  if (d.labelDx === undefined) return centered(d.cx, d.cy + d.labelDy, labelWidth, labelHeight);
+  return { x: d.cx + d.labelDx, y: d.cy - labelHeight / 2, width: labelWidth, height: labelHeight };
+}

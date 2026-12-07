@@ -3,7 +3,6 @@
 // обходят броски и темпом не меняются: их размер и жизнь — по темпу сектора 1 (spec, «Темп секторов»).
 import type { Config, Point, Species, Tier } from '../../data/types';
 import type { VisibleArea } from '../flight/visible';
-import { zoneArea } from '../flight/visible';
 import type { Catalog } from '../catalog/catalog';
 import type { Rng } from '../ports';
 import { uniform } from '../random';
@@ -34,6 +33,8 @@ export class Spawner {
   private untilNextMs = 0;
   private nextId = 1;
   private readonly referenceTempo: Tempo;
+  /** Числа полёта текущей раскладки (config.flight с числами поля, core/flight/field.ts). */
+  private flight: Config['flight'];
 
   constructor(
     private readonly config: Config,
@@ -41,6 +42,12 @@ export class Spawner {
     private readonly rng: Rng,
   ) {
     this.referenceTempo = tempoFor(1, config.sectorTempo);
+    this.flight = config.flight;
+  }
+
+  /** Новое поле полёта (смена раскладки): следующие тела бросаются по нему. */
+  setFlight(flight: Config['flight']): void {
+    this.flight = flight;
   }
 
   tempo(maxSector: number): Tempo {
@@ -49,7 +56,7 @@ export class Spawner {
 
   /** Интервал до следующего спавна с множителем темпа, мс. */
   intervalMs(maxSector: number): number {
-    const { min, max } = this.config.flight.spawnIntervalSec;
+    const { min, max } = this.flight.spawnIntervalSec;
     return uniform(this.rng, min, max) * this.tempo(maxSector).spawnIntervalFactor * 1000;
   }
 
@@ -67,26 +74,25 @@ export class Spawner {
     if (this.untilNextMs > 0) return null;
     this.untilNextMs += this.intervalMs(ctx.maxSector);
     if (this.untilNextMs <= 0) this.untilNextMs = this.intervalMs(ctx.maxSector);
-    if (bodiesOnScreen >= this.config.flight.maxBodies) return null;
+    if (bodiesOnScreen >= this.flight.maxBodies) return null;
     return this.spawn(ctx);
   }
 
-  /** Первое тело сессии: onboarding.firstBodySpeciesId в точке и размере onboarding.firstBody. */
-  spawnFirstBody(maxSector: number, vanish: Point): BodySpec {
+  /** Первое тело сессии: onboarding.firstBodySpeciesId в точке `at` (поле раскладки) и размере onboarding.firstBody. */
+  spawnFirstBody(maxSector: number, vanish: Point, at: Point, view: VisibleArea): BodySpec {
     const { firstBodySpeciesId, firstBody } = this.config.onboarding;
     const species = this.catalog.byId(firstBodySpeciesId);
     if (!species) throw new Error('onboarding.firstBodySpeciesId нет в species.json');
     const size = firstBody.size;
-    const at = { x: firstBody.x, y: firstBody.y };
     this.countSpawn(species, maxSector);
     return makeBodySpec(this.rng, {
       id: this.nextId++,
       species,
       tempo: this.referenceTempo,
-      flight: this.config.flight,
+      flight: this.flight,
       forced: 'firstBody',
       vanish,
-      view: zoneArea(this.config.canvas),
+      view,
       pinned: { at, size },
     });
   }
@@ -99,7 +105,7 @@ export class Spawner {
     // «Новый вид»: траектория своего типа (patternByKind), но дольше на экране: жизнь × discovery.lifeFactor
     // (у depth — дольше lifeSec, у боковых скорость px/с ÷ lifeFactor: жизнь = путь / скорость)
     const discovery = forced === 'discovery' ? { lifeFactor: this.config.discovery.lifeFactor } : {};
-    return makeBodySpec(this.rng, { id: this.nextId++, species, tempo, flight: this.config.flight, forced, vanish: ctx.vanish, view: ctx.view, ...discovery });
+    return makeBodySpec(this.rng, { id: this.nextId++, species, tempo, flight: this.flight, forced, vanish: ctx.vanish, view: ctx.view, ...discovery });
   }
 
   private availability(maxSector: number): TierAvailability {

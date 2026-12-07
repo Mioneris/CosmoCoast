@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import type { LatencyHint } from '../data/types';
 import { createAudioContext } from '../services/audio/audio-context';
+import type { LayoutState } from './view/layout-state';
 
 export interface GameConfigInput {
   readonly parent: string;
@@ -14,9 +15,11 @@ export interface GameConfigInput {
   readonly scenes: Phaser.Scene[];
   /** Размер буфера Web Audio (config.audio.latencyHint, dev ?latency=). */
   readonly latencyHint: LatencyHint;
+  /** Раскладка окна (Ф26): кладётся в реестр игры до создания сцен. */
+  readonly layout: LayoutState;
 }
 
-export function createGameConfig({ parent, canvasSize, cssZoom, backgroundColor, scenes, latencyHint }: GameConfigInput): Phaser.Types.Core.GameConfig {
+export function createGameConfig({ parent, canvasSize, cssZoom, backgroundColor, scenes, latencyHint, layout }: GameConfigInput): Phaser.Types.Core.GameConfig {
   const context = createAudioContext(latencyHint);
   return {
     type: Phaser.AUTO,
@@ -38,5 +41,6 @@ export function createGameConfig({ parent, canvasSize, cssZoom, backgroundColor,
       zoom: cssZoom,
     },
     scene: scenes,
+    callbacks: { preBoot: (game) => layout.attach(game) },
   };
 }

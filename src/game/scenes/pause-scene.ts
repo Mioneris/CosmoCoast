@@ -3,7 +3,7 @@
 // чтобы палец, закрывший паузу, не лопнул тело и не нажал кнопку HUD под собой.
 import Phaser from 'phaser';
 import { t } from '../../i18n';
-import { PAUSE_LAYOUT, ZONE } from '../layout';
+import { layoutFor, type LayoutSet } from '../layout';
 import type { ButtonPress } from '../model/button-press';
 import { hexToInt } from '../model/color';
 import type { GameSession } from '../session';
@@ -14,7 +14,7 @@ import { CalmLine } from '../view/calm-line';
 import { CrispText } from '../view/crisp-text';
 import { surfaceRoundRect } from '../view/hud-widgets';
 import { addIcon, paintImage, setIcon } from '../view/icons';
-import { attachViewport, visibleWorld, type ViewRect } from '../view/viewport';
+import { attachViewport, viewOf, type ViewRect } from '../view/viewport';
 import { SceneKey } from './keys';
 
 type PauseButton = 'resume' | 'sound';
@@ -34,21 +34,63 @@ export class PauseScene extends Phaser.Scene {
     super(SceneKey.Pause);
   }
 
+  private set!: LayoutSet;
+  private view!: ViewRect;
+  private texts: CrispText[] = [];
+  private keep = new Set<Phaser.GameObjects.GameObject>();
+
   create(): void {
     const { session } = this.deps;
     this.press = session.buttonPress<PauseButton>();
     // экран паузы — причина тишины (spec «Звук»): звук возвращается, когда пауза закрыта и других причин нет
     this.deps.audio.pauseAll('pause');
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.deps.audio.resumeAll('pause'));
-    const texts: CrispText[] = [];
     const dim = this.add.rectangle(0, 0, 1, 1, hexToInt(PAUSE_DIM.color), PAUSE_DIM.alpha).setOrigin(0, 0);
     // затемнение ловит все тапы: сквозь паузу ни тело, ни HUD не нажимаются
     dim.setInteractive();
-    const view = visibleWorld(this.scale.gameSize.width, this.scale.gameSize.height);
-    const L = PAUSE_LAYOUT;
+    this.view = viewOf(this, this.scale.gameSize.width, this.scale.gameSize.height, { follow: true });
+    this.set = layoutFor(this.view.orientation, this.view.zoneWidth);
+    this.build();
+
+    // момент остановки: спокойная фраза под кнопками, пока пауза открыта
+    this.calmLine = new CalmLine(this, { x: this.set.zoneWidth / 2, y: this.set.calm.pauseY, fontSize: CALM.fontSize, alpha: CALM.alpha }, this.view, 0);
+    this.calmLine.show(t(`calm.${session.calm.moment()}`), Number.POSITIVE_INFINITY);
+    this.keep = new Set<Phaser.GameObjects.GameObject>([dim, this.calmLine.text.object]);
+
+    this.input.on(Phaser.Input.Events.POINTER_UP, (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (!over.some((o) => o.name === 'resume' || o.name === 'sound')) this.press.cancel();
+    });
+
+    attachViewport(
+      this,
+      (v: ViewRect) => {
+        this.view = v;
+        const next = layoutFor(v.orientation, v.zoneWidth);
+        if (next.orientation !== this.set.orientation || next.zoneWidth !== this.set.zoneWidth) {
+          // смена раскладки (Ф26): кнопки и тексты пересобираются на месте, фраза переезжает
+          for (const child of [...this.children.list]) if (!this.keep.has(child)) child.destroy();
+          this.press.cancel();
+          this.set = next;
+          this.build();
+          this.calmLine.moveTo(next.zoneWidth / 2, next.calm.pauseY, v);
+        }
+        dim.setPosition(v.x, v.y).setSize(v.width, v.height);
+        dim.input?.hitArea.setTo(0, 0, v.width, v.height);
+        for (const c of this.texts) c.layout(v);
+        this.calmLine.layout(v);
+      },
+      { follow: true },
+    );
+  }
+
+  /** Заголовок, кнопки и их зоны нажатия текущей раскладки. */
+  private build(): void {
+    const L = this.set.pause;
+    const view = this.view;
+    this.texts = [];
     const text = (content: string, x: number, y: number, fontSize: number): CrispText => {
       const c = new CrispText(this, content, { x, y, fontSize, color: UI_COLOR.text }, view);
-      texts.push(c);
+      this.texts.push(c);
       return c;
     };
     text(t('ui.pause.title'), L.title.cx, L.title.cy, L.title.fontSize);
@@ -61,23 +103,8 @@ export class PauseScene extends Phaser.Scene {
     text(t('ui.pause.resume'), L.resume.cx + 16, L.resume.cy, L.resume.fontSize);
     text(t('ui.pause.sound'), L.sound.cx + 16, L.sound.cy, L.sound.fontSize);
     this.drawSound();
-
-    // момент остановки: спокойная фраза под кнопками, пока пауза открыта
-    this.calmLine = new CalmLine(this, { x: ZONE.centerX, y: CALM.pauseY, fontSize: CALM.fontSize, alpha: CALM.alpha }, view, 0);
-    this.calmLine.show(t(`calm.${session.calm.moment()}`), Number.POSITIVE_INFINITY);
-
     this.button('resume', L.resume);
     this.button('sound', L.sound);
-    this.input.on(Phaser.Input.Events.POINTER_UP, (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (!over.some((o) => o.name === 'resume' || o.name === 'sound')) this.press.cancel();
-    });
-
-    attachViewport(this, (v: ViewRect) => {
-      dim.setPosition(v.x, v.y).setSize(v.width, v.height);
-      dim.input?.hitArea.setTo(0, 0, v.width, v.height);
-      for (const c of texts) c.layout(v);
-      this.calmLine.layout(v);
-    });
   }
 
   override update(_time: number, delta: number): void {

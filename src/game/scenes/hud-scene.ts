@@ -9,7 +9,8 @@ import type { GameEvent } from '../../core/events';
 import type { Config } from '../../data/types';
 import { t } from '../../i18n';
 import type { AdsPort, Insets } from '../../services/ports';
-import { DEPTH, HUD_LAYOUT, ZONE, centered, dustGemCenter, hudButtonBoxes, type Box } from '../layout';
+import { fieldFor } from '../../core/flight/field';
+import { DEPTH, centered, dustGemCenter, hudButtonBoxes, layoutFor, type Box, type HudLayout, type LayoutSet } from '../layout';
 import { handOffsetY, pulseScale, rippleProgress } from '../model/anim';
 import type { ButtonPress } from '../model/button-press';
 import { doubleOfferLayout, splitDoubleLabel } from '../model/double-layout';
@@ -32,7 +33,7 @@ import { CalmLine } from '../view/calm-line';
 import { ToastLayer } from '../view/toast-layer';
 import { CrispText } from '../view/crisp-text';
 import { dot, surfaceCircle, surfaceRoundRect } from '../view/hud-widgets';
-import { attachViewport, canvasInsets, safeWorld, visibleWorld, type ViewRect } from '../view/viewport';
+import { attachViewport, viewOf, type ViewRect, type ViewportOptions } from '../view/viewport';
 import { watchRewarded } from '../rewarded-flow';
 import { canOpenScreen, openScreen, type Coverable } from '../screen-flow';
 import { SceneKey } from './keys';
@@ -55,6 +56,8 @@ export interface HudSceneDeps {
   /** Хвост журнала [bridge-ads] для dev-панели ?fps=1. */
   readonly journal: () => readonly string[];
 }
+
+const layoutKeyOf = (v: ViewRect): string => `${v.orientation}:${v.zoneWidth}`;
 
 /** Группа, которая пульсирует вокруг своего центра: дети рисуются в мировых координатах зоны. */
 class PulseGroup {
@@ -158,40 +161,53 @@ export class HudScene extends Phaser.Scene implements Coverable {
     return this.sys.isActive() && this.input.hitTestPointer(pointer).length > 0;
   }
 
+  /** Раскладка, под которую HUD построен (Ф26): смена ориентации или ширины зоны перекладывает его на месте. */
+  private layout!: LayoutSet;
+  private layoutKey = '';
+  private hintAt = { x: 0, y: 0 };
+  /** Тексты надписи прибытия: переживают перекладку посреди гиперпрыжка. */
+  private arrivalContent = '';
+  private arrivalCalmContent = '';
+  /** Сцена-хозяин долгоживущих объектов (тосты, вспышка, спокойная фраза): перекладка их не пересоздаёт. */
+  private keep = new Set<Phaser.GameObjects.GameObject>();
+
+  private get hudL(): HudLayout {
+    return this.layout.hud;
+  }
+
+  private get viewportOptions(): ViewportOptions {
+    return { follow: true, portraitInsets: this.deps.safeArea };
+  }
+
   create(): void {
-    const { session, config } = this.deps;
-    this.texts.length = 0;
-    this.baked.length = 0;
-    this.zones.clear();
+    const { session } = this.deps;
     this.adBusy = false;
     this.doubleTimerMs = 0;
+    this.layoutKey = '';
     this.press = session.buttonPress<HudButtonId>();
     this.hud = this.readView();
-    this.view = safeWorld(this.scale.gameSize.width, this.scale.gameSize.height, canvasInsets(this.deps.safeArea(), this.scale.zoom));
+    this.view = viewOf(this, this.scale.gameSize.width, this.scale.gameSize.height, this.viewportOptions);
+    this.setLayout(this.view);
+    this.build();
+    this.toasts = new ToastLayer(this, this.view, DEPTH.toast, this.hudL.toast);
+    this.calmLine = new CalmLine(this, { x: this.layout.zoneWidth / 2, y: this.layout.calm.flightY, fontSize: CALM.fontSize, alpha: CALM.alpha }, this.view, DEPTH.ui);
+    this.flash = this.add.rectangle(0, 0, 1, 1, 0xffffff, 0).setOrigin(0, 0).setDepth(DEPTH.toast + 10).setVisible(false);
+    this.keep = new Set<Phaser.GameObjects.GameObject>([...this.toasts.objects, this.calmLine.text.object, this.flash]);
 
-    this.buildTop();
-    this.buildBar();
-    this.buildChip();
-    this.buildBottom();
-    this.buildDouble();
-    this.toasts = new ToastLayer(this, this.view, DEPTH.toast);
-    this.calmLine = new CalmLine(this, { x: ZONE.centerX, y: CALM.flightY, fontSize: CALM.fontSize, alpha: CALM.alpha }, this.view, DEPTH.ui);
-    this.buildHyperjump();
-    this.buildTapHint(config.onboarding.firstBody);
-    const d = HUD_LAYOUT.devFps;
-    if (this.deps.showFps) this.devText = this.text('', { x: d.x, y: d.y, fontSize: d.fontSize, color: UI_COLOR.textMuted, originX: 0, originY: 1 });
-    this.buildZones();
-    this.render();
-
-    attachViewport(this, (v) => {
-      this.view = v;
-      this.flash.setPosition(v.x, v.y).setSize(v.width, v.height);
-      for (const b of this.baked) b.bake(v);
-      for (const text of this.texts) text.layout(v);
-      this.toasts.layout(v);
-      this.calmLine.layout(v);
-      this.alignHint(v);
-    }, this.deps.safeArea);
+    attachViewport(
+      this,
+      (v) => {
+        this.view = v;
+        if (this.layoutKey !== layoutKeyOf(v)) this.relayout(v);
+        this.flash.setPosition(v.x, v.y).setSize(v.width, v.height);
+        for (const b of this.baked) b.bake(v);
+        for (const text of this.texts) text.layout(v);
+        this.toasts.layout(v);
+        this.calmLine.layout(v);
+        this.alignHint(v);
+      },
+      this.viewportOptions,
+    );
     const unsubscribe = session.subscribe((events) => this.onEvents(events));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
     const offToast = session.onToast((key, params) => this.toasts.push({ text: t(key, params), color: UI_COLOR.text }));
@@ -201,6 +217,54 @@ export class HudScene extends Phaser.Scene implements Coverable {
     });
     this.game.events.on(Phaser.Core.Events.HIDDEN, this.openPause, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, this.openPause, this));
+  }
+
+  private setLayout(v: ViewRect): void {
+    this.layoutKey = layoutKeyOf(v);
+    this.layout = layoutFor(v.orientation, v.zoneWidth);
+    const { config } = this.deps;
+    this.hintAt = fieldFor(v.orientation, config.flight, config.onboarding.firstBody, v.zoneWidth).firstBody;
+  }
+
+  /** Все объекты, зависящие от раскладки, создаются здесь (при старте и при перекладке). */
+  private build(): void {
+    this.texts.length = 0;
+    this.baked.length = 0;
+    this.zones.clear();
+    this.buildTop();
+    this.buildBar();
+    this.buildChip();
+    this.buildBottom();
+    this.buildDouble();
+    this.buildHyperjump();
+    this.buildTapHint(this.hintAt);
+    const d = this.hudL.devFps;
+    this.devText = this.deps.showFps ? this.text('', { x: d.x, y: d.y, fontSize: d.fontSize, color: UI_COLOR.textMuted, originX: 0, originY: 1 }) : null;
+    this.buildZones();
+    this.render();
+  }
+
+  /**
+   * Перекладка на месте при смене ориентации или ширины зоны: объекты раскладки пересоздаются, объекты, которые
+   * живут дольше (тосты, спокойная фраза, вспышка), и всё состояние (ядро, нажатие, показанные тосты, подсказка,
+   * надпись прибытия) остаются. Число объектов сцены не растёт: старые уничтожаются.
+   */
+  private relayout(v: ViewRect): void {
+    const hintShown = this.hint.group.visible;
+    const hintStart = this.hint.startMs;
+    this.barFx.reset();
+    for (const b of this.baked) b.destroy();
+    for (const child of [...this.children.list]) if (!this.keep.has(child)) child.destroy();
+    this.press.cancel();
+    this.setLayout(v);
+    this.build();
+    this.hint.group.setVisible(hintShown);
+    this.hint.startMs = hintStart;
+    this.toasts.setSpec(this.hudL.toast, v);
+    this.calmLine.moveTo(this.layout.zoneWidth / 2, this.layout.calm.flightY, v);
+    this.arrival.setContent(this.arrivalContent, v);
+    this.arrivalCalm.setContent(this.arrivalCalmContent, v);
+    this.setZoneEnabled('atlas', this.hud.atlas.visible);
   }
 
   override update(_time: number, delta: number): void {
@@ -251,9 +315,9 @@ export class HudScene extends Phaser.Scene implements Coverable {
   }
 
   private buildTop(): void {
-    const { dust, pause, sound } = HUD_LAYOUT;
-    const gem = dustGemCenter();
-    this.bake({ x: 0, y: dust.cy - dust.height / 2, width: ZONE.width, height: dust.height }, (g) => {
+    const { dust, pause, sound } = this.hudL;
+    const gem = dustGemCenter(this.hudL);
+    this.bake({ x: 0, y: dust.cy - dust.height / 2, width: this.layout.zoneWidth, height: dust.height }, (g) => {
       surfaceRoundRect(g, dust.cx - dust.width / 2, dust.cy - dust.height / 2, dust.width, dust.height, dust.height / 2);
       surfaceCircle(g, pause.cx, pause.cy, pause.size / 2);
       surfaceCircle(g, sound.cx, sound.cy, sound.size / 2);
@@ -267,7 +331,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
   }
 
   private buildBar(): void {
-    const b = HUD_LAYOUT.jumpBar;
+    const b = this.hudL.jumpBar;
     const group = new PulseGroup(this, b.cx, b.cy, this.deps.config.onboarding.hints.pulseCount);
     this.bar = this.bake(centered(b.cx, b.cy, b.width, b.height), () => undefined);
     group.container.add(this.bar.image);
@@ -281,7 +345,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   /** Режим soon: плашка вместо полоски; заливка, мигание, ореол и звёзды гасятся и освобождают пул. */
   private renderSoon(soon: boolean): void {
-    const b = HUD_LAYOUT.jumpBar;
+    const b = this.hudL.jumpBar;
     const wasSoon = this.soon.image.visible;
     this.soon.image.setVisible(soon);
     this.soonText.object.setVisible(soon);
@@ -305,7 +369,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
   }
 
   private buildChip(): void {
-    const c = HUD_LAYOUT.sectorChip;
+    const c = this.hudL.sectorChip;
     const group = new PulseGroup(this, c.x + c.width / 2, c.y + c.height / 2, this.deps.config.onboarding.hints.pulseCount);
     this.chip = this.bake({ x: c.x, y: c.y, width: c.width, height: c.height }, () => undefined);
     const textX = c.x + c.padding + c.emblemPx + c.padding / 2;
@@ -317,7 +381,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
   }
 
   private buildBottom(): void {
-    const { atlas, discovery, themes, dot: d } = HUD_LAYOUT;
+    const { atlas, discovery, themes, dot: d } = this.hudL;
     // «Атлас» пульсирует до первого открытия атласа (STYLE «UI»), а не pulseCount раз
     this.atlasGroup = new PulseGroup(this, atlas.cx, atlas.cy, Number.POSITIVE_INFINITY);
     this.pulses.atlas = this.atlasGroup;
@@ -332,7 +396,15 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.discoveryIcon = addIcon(this, 'question', discovery.cx, discovery.cy, discovery.iconPx);
     this.discoveryBadge = addIcon(this, 'rewarded-badge', discovery.cx + discovery.size / 2 - 17, discovery.cy + discovery.size / 2 - 17, 28);
     this.discoveryGroup.container.add([this.discovery.image, this.discoveryIcon, this.discoveryBadge]);
-    this.discoveryLabel = this.text(t('ui.rewarded.discovery'), { x: discovery.cx, y: discovery.cy + discovery.labelDy, fontSize: discovery.labelFontSize, color: UI_COLOR.dust });
+    // портрет: подпись по центру под кругом; ландшафт (Ф26): справа от круга, слева направо, перенос по ширине до «Тем»
+    const side = discovery.labelDx !== undefined;
+    this.discoveryLabel = this.text(t('ui.rewarded.discovery'), {
+      x: discovery.cx + (discovery.labelDx ?? 0),
+      y: discovery.cy + discovery.labelDy,
+      fontSize: discovery.labelFontSize,
+      color: UI_COLOR.dust,
+      ...(side ? { originX: 0, align: 'left' as const, wrapWidth: discovery.labelWrap ?? 150, lineSpacing: 2 } : {}),
+    });
     this.discoveryLabel.object.setVisible(false);
 
     this.bake(centered(themes.cx, themes.cy, themes.size, themes.size), (g) => {
@@ -343,7 +415,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   /** «×2»: таблетка 176×56 под звуком; значок rewarded и «Реклама ×2», при активном эффекте — «×2 m:ss». */
   private buildDouble(): void {
-    const d = HUD_LAYOUT.double;
+    const d = this.hudL.double;
     this.double = this.bake(centered(d.cx, d.cy, d.width, d.height), () => undefined);
     this.doubleBadge = addIcon(this, 'rewarded-badge', d.cx, d.cy, d.badgePx).setDepth(DEPTH.ui);
     this.doubleGem = addIcon(this, 'dust-gem', d.cx, d.cy, d.gemPx).setDepth(DEPTH.ui).setVisible(false);
@@ -353,15 +425,15 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   /** Вспышка и надпись гиперпрыжка: кадр приходит от сцены игры через session.hyperjumpFrame. */
   private buildHyperjump(): void {
-    this.flash = this.add.rectangle(0, 0, 1, 1, 0xffffff, 0).setOrigin(0, 0).setDepth(DEPTH.toast + 10).setVisible(false);
-    this.arrival = this.text('', { x: ZONE.centerX, y: HYPERJUMP.labelY, fontSize: HYPERJUMP.labelFontSize, color: UI_COLOR.text, wrapWidth: 480, lineSpacing: 6 });
+    const cx = this.layout.zoneWidth / 2;
+    this.arrival = this.text(this.arrivalContent, { x: cx, y: this.layout.arrivalY, fontSize: HYPERJUMP.labelFontSize, color: UI_COLOR.text, wrapWidth: 480, lineSpacing: 6 });
     this.arrival.object.setDepth(DEPTH.toast + 5).setVisible(false);
-    this.arrivalCalm = this.text('', { x: ZONE.centerX, y: HYPERJUMP.labelY + CALM.arrivalDy, fontSize: CALM.fontSize, color: CALM.color, wrapWidth: CALM.wrapWidth, lineSpacing: CALM.lineSpacing });
+    this.arrivalCalm = this.text(this.arrivalCalmContent, { x: cx, y: this.layout.arrivalY + CALM.arrivalDy, fontSize: CALM.fontSize, color: CALM.color, wrapWidth: CALM.wrapWidth, lineSpacing: CALM.lineSpacing });
     this.arrivalCalm.object.setDepth(DEPTH.toast + 5).setVisible(false);
   }
 
   private buildTapHint(at: { x: number; y: number }): void {
-    const h = HUD_LAYOUT.tapHint;
+    const h = this.hudL.tapHint;
     const group = this.add.container(0, 0).setDepth(DEPTH.hint).setVisible(false);
     const ripple = this.add.graphics();
     const tipX = at.x + h.handDx;
@@ -386,14 +458,14 @@ export class HudScene extends Phaser.Scene implements Coverable {
    * группа подсказки переводится из координат игры в координаты HUD (без отступов — тождественно).
    */
   private alignHint(hudView: ViewRect): void {
-    const gameView = visibleWorld(this.scale.gameSize.width, this.scale.gameSize.height);
+    const gameView = viewOf(this, this.scale.gameSize.width, this.scale.gameSize.height, { follow: true });
     const k = gameView.scale / hudView.scale;
     this.hint.group.setScale(k).setPosition(hudView.x - gameView.x * k, hudView.y - gameView.y * k);
   }
 
   /** Зоны нажатия поверх кнопок HUD (чип сектора и тост — без зон: не интерактивны). */
   private buildZones(): void {
-    const boxes = hudButtonBoxes();
+    const boxes = hudButtonBoxes(this.hudL);
     const circles: ReadonlySet<HudButtonId> = new Set<HudButtonId>(['pause', 'sound', 'discovery']);
     for (const [id, box] of Object.entries(boxes) as [HudButtonId, Box][]) {
       const zone = this.add.zone(box.x, box.y, box.width, box.height).setOrigin(0, 0).setName(id);
@@ -496,9 +568,11 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private onEvents(events: readonly GameEvent[]): void {
     for (const e of events) {
       if (e.type === 'JumpStarted') {
-        this.arrival.setContent(t('ui.jump.arrival', { n: e.to, name: t(`sector.${e.to}`) }), this.view);
+        this.arrivalContent = t('ui.jump.arrival', { n: e.to, name: t(`sector.${e.to}`) });
+        this.arrival.setContent(this.arrivalContent, this.view);
         // момент остановки: фраза под надписью прибытия; фраза полёта уступает место
-        this.arrivalCalm.setContent(t(`calm.${this.deps.session.calm.moment()}`), this.view);
+        this.arrivalCalmContent = t(`calm.${this.deps.session.calm.moment()}`);
+        this.arrivalCalm.setContent(this.arrivalCalmContent, this.view);
         this.calmLine.hide();
       }
     }
@@ -544,7 +618,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
   private render(): void {
     const view = this.view;
     const h = this.hud;
-    const L = HUD_LAYOUT;
+    const L = this.hudL;
     this.dustText.setContent(t('ui.price', { n: h.dust }), view);
     setIcon(this.soundIcon, h.sound ? 'sound-on' : 'sound-off');
 
@@ -603,7 +677,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   private renderDouble(): void {
     const h = this.hud.rewarded;
-    const d = HUD_LAYOUT.double;
+    const d = this.hudL.double;
     const visible = h.doubleOffer || h.doubleActive;
     this.double.image.setVisible(visible);
     this.doubleBadge.setVisible(h.doubleOffer);
@@ -627,7 +701,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   /** Неактивное «×2»: значок + «Реклама» + иконка пыли + «×2» одной группой по центру (STYLE «UI», строка «×2»). */
   private layoutDoubleOffer(): void {
-    const d = HUD_LAYOUT.double;
+    const d = this.hudL.double;
     const { head, tail } = splitDoubleLabel(t('ui.rewarded.doubleShort'));
     this.doubleHead.setContent(head, this.view);
     this.doubleText.setContent(tail, this.view);
@@ -643,7 +717,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   /** Активное «×2»: иконка пыли + «×2 m:ss» одной группой по центру таблетки (STYLE «UI», строка «×2»). */
   private layoutDoubleActive(): void {
-    const d = HUD_LAYOUT.double;
+    const d = this.hudL.double;
     const group = centeredGroup(d.cx, [d.gemPx, this.doubleText.width], d.gemGap);
     const [gem, text] = group.slots;
     if (!gem || !text) return;
@@ -703,8 +777,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   private updateHint(nowMs: number): void {
     if (!this.hint.group.visible) return;
-    const at = this.deps.config.onboarding.firstBody;
-    const h = HUD_LAYOUT.tapHint;
+    const at = this.hintAt;
+    const h = this.hudL.tapHint;
     const elapsed = nowMs - this.hint.startMs;
     const dy = handOffsetY(elapsed);
     this.hint.hand.setY(this.hint.handY + dy);

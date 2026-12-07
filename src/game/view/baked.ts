@@ -24,7 +24,7 @@ export class Baked {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly box: Box,
+    private box: Box,
     private draw: DrawFn,
     view: ViewRect,
   ) {
@@ -37,7 +37,17 @@ export class Baked {
     this.image = scene.add.image(0, 0, this.key).setOrigin(0, 0);
     this.view = view;
     this.bake(view);
-    scene.events.once('shutdown', () => this.destroy());
+    this.onShutdown = () => this.destroy();
+    scene.events.once('shutdown', this.onShutdown);
+  }
+
+  private readonly onShutdown: () => void;
+  private destroyed = false;
+
+  /** Новая коробка (смена раскладки, Ф26): текстура перерисовывается под неё. */
+  setBox(box: Box): void {
+    this.box = box;
+    this.bake(this.view);
   }
 
   /** Новый масштаб холста: перерисовать в его пикселях. */
@@ -65,7 +75,11 @@ export class Baked {
     this.bake(this.view);
   }
 
-  private destroy(): void {
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.scene.events.off('shutdown', this.onShutdown);
+    this.image.destroy();
     this.g.destroy();
     if (this.scene.textures.exists(this.key)) this.scene.textures.remove(this.key);
   }

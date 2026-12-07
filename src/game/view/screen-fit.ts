@@ -5,6 +5,7 @@
 // maxRatio — потолок DPR (config.render.maxDevicePixelRatio или dev-подмена ?maxdpr).
 import type Phaser from 'phaser';
 import { canvasPixelSize, clampDevicePixelRatio, type PixelSize } from '../render-scale';
+import type { LayoutState } from './layout-state';
 
 function measure(parent: HTMLElement, win: Window, maxRatio: number): PixelSize {
   const rect = parent.getBoundingClientRect();
@@ -25,15 +26,21 @@ export function cssZoom(win: Window, maxRatio: number): number {
  * Пересчитывает холст на изменение окна, поворот и масштаб браузера (resize), а также на смену
  * devicePixelRatio без resize — перенос окна на монитор с другим DPR. Для DPR — сверка раз в кадр:
  * событие matchMedia('(resolution: …)') приходит не во всех браузерах, а чтение свойства ничего не стоит.
+ * Раскладка (портрет / ландшафт, Ф26) выбирается по размеру окна в CSS px и обновляется до смены размера холста:
+ * сцены на событии resize уже читают новую раскладку.
  */
-export function keepCanvasFitted(game: Phaser.Game, parent: HTMLElement, win: Window, maxRatio: number): void {
+export function keepCanvasFitted(game: Phaser.Game, parent: HTMLElement, win: Window, maxRatio: number, layout?: LayoutState): void {
   const scale = game.scale;
   let lastRatio = win.devicePixelRatio;
 
   const fit = (): void => {
     lastRatio = win.devicePixelRatio;
+    const rect = parent.getBoundingClientRect();
     const { width, height } = measure(parent, win, maxRatio);
+    // зум меняется первым: его resize приходит с прежним размером холста и прежней раскладкой (согласованная пара);
+    // раскладка обновляется прямо перед сменой размера — сцены на её resize видят и новый размер, и новую раскладку
     scale.setZoom(cssZoom(win, maxRatio));
+    layout?.update(rect.width, rect.height);
     if (scale.width !== width || scale.height !== height) scale.setGameSize(width, height);
   };
 

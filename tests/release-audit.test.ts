@@ -1,9 +1,10 @@
 // Геометрия и разбор PNG для release-audit (tools/release-audit): числа аудита совпадают с раскладкой игры.
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { HUD_LAYOUT, PAUSE_LAYOUT, SCREEN_LAYOUT, ZONE as GAME_ZONE, hudButtonBoxes } from '../src/game/layout';
+import { HUD_LAYOUT, PAUSE_LAYOUT, SCREEN_LAYOUT, ZONE as GAME_ZONE, hudButtonBoxes, layoutFor } from '../src/game/layout';
 import { config } from '../src/data';
-import { HUD_BOXES, TAP, WINDOWS, ZONE, boxInWindow, insideWindow, toWindow, zoneInWindow } from '../tools/release-audit/hud-points.mjs';
+import { landscapeField } from '../src/core/flight/field';
+import { HUD_BOXES, TAP, WINDOWS, ZONE, boxInWindow, closePointInWindow, hudBoxesFor, insideWindow, orientationOf, tapPointsFor, toWindow, zoneInWindow, zoneWidthOf } from '../tools/release-audit/hud-points.mjs';
 import { decodePng } from '../tools/release-audit/png.mjs';
 
 describe('release-audit: геометрия', () => {
@@ -29,13 +30,41 @@ describe('release-audit: геометрия', () => {
     expect(TAP.resume).toEqual({ x: PAUSE_LAYOUT.resume.cx, y: PAUSE_LAYOUT.resume.cy });
   });
 
+  it('ландшафтные коробки и точки аудита совпадают с layoutFor', () => {
+    const wins: readonly (readonly [number, number])[] = [[1280, 720], [1920, 1080], [2560, 1080], [844, 390]];
+    for (const [w, h] of wins) {
+      expect(orientationOf(w, h)).toBe('landscape');
+      const W = zoneWidthOf(w, h);
+      const set = layoutFor('landscape', W);
+      const boxes = hudButtonBoxes(set.hud);
+      const hb = hudBoxesFor(w, h);
+      expect(hb.pause).toEqual(boxes.pause);
+      expect(hb.sound).toEqual(boxes.sound);
+      expect(hb.atlas).toEqual(boxes.atlas);
+      expect(hb.themes).toEqual(boxes.themes);
+      expect(hb.dust).toEqual({ x: set.hud.dust.cx - set.hud.dust.width / 2, y: set.hud.dust.cy - set.hud.dust.height / 2, width: set.hud.dust.width, height: set.hud.dust.height });
+      expect(hb.sectorChip).toEqual({ x: set.hud.sectorChip.x, y: set.hud.sectorChip.y, width: set.hud.sectorChip.width, height: set.hud.sectorChip.height });
+      const tap = tapPointsFor(w, h);
+      expect(tap.pause).toEqual({ x: set.hud.pause.cx, y: set.hud.pause.cy });
+      expect(tap.sound).toEqual({ x: set.hud.sound.cx, y: set.hud.sound.cy });
+      expect(tap.atlas).toEqual({ x: set.hud.atlas.cx, y: set.hud.atlas.cy });
+      expect(tap.discovery).toEqual({ x: set.hud.discovery.cx, y: set.hud.discovery.cy });
+      expect(tap.resume).toEqual({ x: set.pause.resume.cx, y: set.pause.resume.cy });
+      expect(tap.firstBody).toEqual(landscapeField(config.flight, W).firstBody);
+    }
+    expect(orientationOf(412, 915)).toBe('portrait');
+    expect(closePointInWindow(1280, 720).y).toBeCloseTo(42);
+  });
+
   it('зона вписана по меньшей стороне и стоит по центру окна; HUD внутри окна во всех окнах проверки', () => {
     expect(zoneInWindow(540, 960)).toEqual({ scale: 1, left: 0, top: 0 });
-    expect(zoneInWindow(1920, 1080)).toEqual({ scale: 1.125, left: (1920 - 540 * 1.125) / 2, top: 0 });
-    expect(toWindow({ x: 270, y: 480 }, 2560, 1080)).toEqual({ x: 1280, y: 540 });
+    // ландшафт (Ф26): высота зоны 540, ширина по окну в [702, 1260]
+    expect(zoneInWindow(1920, 1080)).toMatchObject({ scale: 2, zoneWidth: 960, left: 0, top: 0 });
+    expect(zoneInWindow(1280, 720)).toMatchObject({ scale: 720 / 540, zoneWidth: 960, left: 0 });
+    expect(toWindow({ x: 630, y: 270 }, 2560, 1080)).toEqual({ x: 1280, y: 540 });
     expect(WINDOWS.map((w) => `${w.width}x${w.height}`)).toEqual(['360x640', '412x915', '640x640', '1280x720', '1920x1080', '2560x1080']);
     for (const win of WINDOWS) {
-      for (const box of Object.values(HUD_BOXES)) expect(insideWindow(boxInWindow(box, win.width, win.height), win.width, win.height)).toBe(true);
+      for (const box of Object.values(hudBoxesFor(win.width, win.height))) expect(insideWindow(boxInWindow(box, win.width, win.height), win.width, win.height)).toBe(true);
     }
     expect(insideWindow({ x: -5, y: 0, width: 10, height: 10 }, 100, 100)).toBe(false);
     expect(insideWindow({ x: 95, y: 0, width: 10, height: 10 }, 100, 100)).toBe(false);

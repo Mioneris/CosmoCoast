@@ -1,9 +1,13 @@
-// Камера и видимая область: зона 540×960 всегда по центру холста, холст — на всё окно.
+// Камера и видимая область: игровая зона всегда по центру холста, холст — на всё окно.
+// Портрет — зона 540×960; ландшафт (Ф26) — зона высотой 540 и шириной по окну в [702, 1260], ось x от её левого края.
 // Всё, что видно за пределами зоны, должно закрывать фон.
 import type Phaser from 'phaser';
+import { config } from '../../data';
 import type { Insets } from '../../services/ports';
 import { ZONE } from '../layout';
+import type { Orientation } from '../model/orientation';
 import { scaleFromGameSize } from '../render-scale';
+import { layoutStateOf } from './layout-state';
 
 export interface ViewRect {
   /** Левый верхний угол видимой части мира, логические px. */
@@ -13,14 +17,44 @@ export interface ViewRect {
   readonly height: number;
   /** Пикселей холста на 1 логический px (зум камеры). */
   readonly scale: number;
+  readonly orientation: Orientation;
+  /** Ширина игровой зоны (HUD-зоны), логические px: 540 в портрете, 702..1260 в ландшафте. */
+  readonly zoneWidth: number;
+  readonly zoneHeight: number;
+}
+
+const NO_INSETS: Insets = { top: 0, bottom: 0, left: 0, right: 0 };
+const clampTo = (center: number, min: number, max: number): number => (min > max ? (min + max) / 2 : Math.max(min, Math.min(max, center)));
+
+/** Ландшафт: зона высотой 540, ширина — окно в [minWidth, maxWidth] за вычетом вырезов; камера по центру зоны. */
+function landscapeWorld(gameWidth: number, gameHeight: number, insets: Insets): ViewRect {
+  const L = config.orientation.landscape;
+  const safeWidth = Math.max(1, gameWidth - insets.left - insets.right);
+  const safeHeight = Math.max(1, gameHeight - insets.top - insets.bottom);
+  // узкое окно у порога гистерезиса (1,25) уменьшает масштаб так, чтобы зона minWidth влезла по ширине
+  const scale = Math.min(gameHeight / L.height, safeHeight / L.height, safeWidth / L.minWidth);
+  const zoneWidth = Math.max(L.minWidth, Math.min(L.maxWidth, safeWidth / scale));
+  const centerX = clampTo(gameWidth / 2, insets.left + (zoneWidth * scale) / 2, gameWidth - insets.right - (zoneWidth * scale) / 2);
+  const centerY = clampTo(gameHeight / 2, insets.top + (L.height * scale) / 2, gameHeight - insets.bottom - (L.height * scale) / 2);
+  return {
+    x: zoneWidth / 2 - centerX / scale,
+    y: L.height / 2 - centerY / scale,
+    width: gameWidth / scale,
+    height: gameHeight / scale,
+    scale,
+    orientation: 'landscape',
+    zoneWidth,
+    zoneHeight: L.height,
+  };
 }
 
 /** Видимая часть мира (в логических px) при холсте gameWidth×gameHeight пикселей. */
-export function visibleWorld(gameWidth: number, gameHeight: number): ViewRect {
+export function visibleWorld(gameWidth: number, gameHeight: number, orientation: Orientation = 'portrait'): ViewRect {
+  if (orientation === 'landscape') return landscapeWorld(gameWidth, gameHeight, NO_INSETS);
   const scale = scaleFromGameSize(gameWidth, gameHeight);
   const width = gameWidth / scale;
   const height = gameHeight / scale;
-  return { x: ZONE.centerX - width / 2, y: ZONE.centerY - height / 2, width, height, scale };
+  return { x: ZONE.centerX - width / 2, y: ZONE.centerY - height / 2, width, height, scale, orientation: 'portrait', zoneWidth: ZONE.width, zoneHeight: ZONE.height };
 }
 
 /**
@@ -29,16 +63,17 @@ export function visibleWorld(gameWidth: number, gameHeight: number): ViewRect {
  * не заходят в отступ: тогда она сдвигается внутрь, а если не помещается — уменьшается. Нулевые отступы
  * дают ровно visibleWorld.
  */
-export function safeWorld(gameWidth: number, gameHeight: number, insets: Insets): ViewRect {
+export function safeWorld(gameWidth: number, gameHeight: number, insets: Insets, orientation: Orientation = 'portrait'): ViewRect {
+  if (orientation === 'landscape') return landscapeWorld(gameWidth, gameHeight, insets);
   const safeWidth = Math.max(1, gameWidth - insets.left - insets.right);
   const safeHeight = Math.max(1, gameHeight - insets.top - insets.bottom);
   const scale = Math.min(scaleFromGameSize(gameWidth, gameHeight), scaleFromGameSize(safeWidth, safeHeight));
-  const clamp = (center: number, min: number, max: number): number => (min > max ? (min + max) / 2 : Math.max(min, Math.min(max, center)));
+  const clamp = clampTo;
   const halfW = (ZONE.width * scale) / 2;
   const halfH = (ZONE.height * scale) / 2;
   const centerX = clamp(gameWidth / 2, insets.left + halfW, gameWidth - insets.right - halfW);
   const centerY = clamp(gameHeight / 2, insets.top + halfH, gameHeight - insets.bottom - halfH);
-  return { x: ZONE.centerX - centerX / scale, y: ZONE.centerY - centerY / scale, width: gameWidth / scale, height: gameHeight / scale, scale };
+  return { x: ZONE.centerX - centerX / scale, y: ZONE.centerY - centerY / scale, width: gameWidth / scale, height: gameHeight / scale, scale, orientation: 'portrait', zoneWidth: ZONE.width, zoneHeight: ZONE.height };
 }
 
 /** Отступы безопасной области из CSS px в пиксели холста (cssZoom — CSS px на пиксель холста). */
@@ -55,18 +90,37 @@ export function snapToPixel(world: number, viewOrigin: number, scale: number): n
   return viewOrigin + Math.round((world - viewOrigin) * scale) / scale;
 }
 
+export interface ViewportOptions {
+  /** Сцена следует раскладке окна (портрет / ландшафт); без этого — всегда портретная колонка (атлас, «Темы»). */
+  readonly follow?: boolean;
+  /** Безопасная область платформы в портрете, CSS px (HUD): зона сдвигается внутрь неё. В ландшафте отступы берёт состояние раскладки. */
+  readonly portraitInsets?: () => Insets;
+}
+
+/** Видимая область сцены по размеру холста, раскладке окна и безопасной области. */
+export function viewOf(scene: Phaser.Scene, gameWidth: number, gameHeight: number, opts: ViewportOptions = {}): ViewRect {
+  const state = opts.follow ? layoutStateOf(scene.game) : null;
+  const zoom = scene.scale.zoom;
+  if (state?.orientation === 'landscape') return safeWorld(gameWidth, gameHeight, canvasInsets(state.insets(), zoom), 'landscape');
+  return opts.portraitInsets ? safeWorld(gameWidth, gameHeight, canvasInsets(opts.portraitInsets(), zoom)) : visibleWorld(gameWidth, gameHeight);
+}
+
+/** Центр зоны в мировых координатах: сюда смотрит камера. */
+export const zoneCenter = (view: ViewRect): { readonly x: number; readonly y: number } => ({ x: view.x + view.width / 2, y: view.y + view.height / 2 });
+
 /**
- * Держит главную камеру сцены на центре зоны и сообщает видимую область при старте и на каждый resize.
- * Подписка снимается при остановке сцены. safeInsets (CSS px, только HUD) — безопасная область платформы:
- * зона сцены сдвигается внутрь неё; отступы читаются заново на каждый resize (поворот, смена окна).
+ * Держит главную камеру сцены на центре зоны и сообщает видимую область при старте и на каждый resize
+ * (смена окна, поворот, смена раскладки: раскладка в состоянии уже новая, когда приходит resize).
+ * Подписка снимается при остановке сцены. Отступы безопасной области читаются заново на каждый resize.
  */
-export function attachViewport(scene: Phaser.Scene, onLayout: (view: ViewRect) => void, safeInsets?: () => Insets): void {
+export function attachViewport(scene: Phaser.Scene, onLayout: (view: ViewRect) => void, opts: ViewportOptions = {}): void {
   const layout = (gameSize: Phaser.Structs.Size): void => {
-    const view = safeInsets ? safeWorld(gameSize.width, gameSize.height, canvasInsets(safeInsets(), scene.scale.zoom)) : visibleWorld(gameSize.width, gameSize.height);
+    const view = viewOf(scene, gameSize.width, gameSize.height, opts);
     const camera = scene.cameras.main;
     camera.setSize(gameSize.width, gameSize.height);
     camera.setZoom(view.scale);
-    camera.centerOn(view.x + view.width / 2, view.y + view.height / 2);
+    const c = zoneCenter(view);
+    camera.centerOn(c.x, c.y);
     onLayout(view);
   };
   layout(scene.scale.gameSize);
