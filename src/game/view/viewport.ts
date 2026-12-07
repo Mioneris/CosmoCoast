@@ -4,7 +4,7 @@
 import type Phaser from 'phaser';
 import { config } from '../../data';
 import type { Insets } from '../../services/ports';
-import { ZONE } from '../layout';
+import { ZONE, hudFitFor } from '../layout';
 import type { Orientation } from '../model/orientation';
 import { scaleFromGameSize } from '../render-scale';
 import { layoutStateOf } from './layout-state';
@@ -21,6 +21,8 @@ export interface ViewRect {
   /** Ширина игровой зоны (HUD-зоны), логические px: 540 в портрете, 702..1260 в ландшафте. */
   readonly zoneWidth: number;
   readonly zoneHeight: number;
+  /** Сжатие HUD ландшафта на больших окнах (layout.hudFitFor); 1 в портрете и на телефоне. Ставит viewOf: нужен зум CSS. */
+  readonly hudFit: number;
 }
 
 const NO_INSETS: Insets = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -45,6 +47,7 @@ function landscapeWorld(gameWidth: number, gameHeight: number, insets: Insets): 
     orientation: 'landscape',
     zoneWidth,
     zoneHeight: L.height,
+    hudFit: 1,
   };
 }
 
@@ -54,7 +57,7 @@ export function visibleWorld(gameWidth: number, gameHeight: number, orientation:
   const scale = scaleFromGameSize(gameWidth, gameHeight);
   const width = gameWidth / scale;
   const height = gameHeight / scale;
-  return { x: ZONE.centerX - width / 2, y: ZONE.centerY - height / 2, width, height, scale, orientation: 'portrait', zoneWidth: ZONE.width, zoneHeight: ZONE.height };
+  return { x: ZONE.centerX - width / 2, y: ZONE.centerY - height / 2, width, height, scale, orientation: 'portrait', zoneWidth: ZONE.width, zoneHeight: ZONE.height, hudFit: 1 };
 }
 
 /**
@@ -73,7 +76,7 @@ export function safeWorld(gameWidth: number, gameHeight: number, insets: Insets,
   const halfH = (ZONE.height * scale) / 2;
   const centerX = clamp(gameWidth / 2, insets.left + halfW, gameWidth - insets.right - halfW);
   const centerY = clamp(gameHeight / 2, insets.top + halfH, gameHeight - insets.bottom - halfH);
-  return { x: ZONE.centerX - centerX / scale, y: ZONE.centerY - centerY / scale, width: gameWidth / scale, height: gameHeight / scale, scale, orientation: 'portrait', zoneWidth: ZONE.width, zoneHeight: ZONE.height };
+  return { x: ZONE.centerX - centerX / scale, y: ZONE.centerY - centerY / scale, width: gameWidth / scale, height: gameHeight / scale, scale, orientation: 'portrait', zoneWidth: ZONE.width, zoneHeight: ZONE.height, hudFit: 1 };
 }
 
 /** Отступы безопасной области из CSS px в пиксели холста (cssZoom — CSS px на пиксель холста). */
@@ -101,7 +104,11 @@ export interface ViewportOptions {
 export function viewOf(scene: Phaser.Scene, gameWidth: number, gameHeight: number, opts: ViewportOptions = {}): ViewRect {
   const state = opts.follow ? layoutStateOf(scene.game) : null;
   const zoom = scene.scale.zoom;
-  if (state?.orientation === 'landscape') return safeWorld(gameWidth, gameHeight, canvasInsets(state.insets(), zoom), 'landscape');
+  if (state?.orientation === 'landscape') {
+    const world = safeWorld(gameWidth, gameHeight, canvasInsets(state.insets(), zoom), 'landscape');
+    // экранный масштаб: пикселей холста на логический px × CSS px на пиксель холста
+    return { ...world, hudFit: hudFitFor(world.scale * zoom) };
+  }
   return opts.portraitInsets ? safeWorld(gameWidth, gameHeight, canvasInsets(opts.portraitInsets(), zoom)) : visibleWorld(gameWidth, gameHeight);
 }
 

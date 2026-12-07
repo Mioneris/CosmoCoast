@@ -59,6 +59,7 @@ export class GameScene extends Phaser.Scene {
   private view: ViewRect | null = null;
   /** Раскладка, под которую ядру сообщено поле: смена ориентации или ширины зоны переносит тела в новое поле. */
   private fieldKey = '';
+  private vanish: { x: number; y: number } = { x: 0, y: 0 };
   private readySent = false;
   /** Гиперпрыжок идёт: время считает эта сцена по dt кадра (как ядро), пока игра не на паузе. */
   private hyper: { elapsedMs: number; to: number; nebulaStarted: boolean; announced: boolean } | null = null;
@@ -142,7 +143,10 @@ export class GameScene extends Phaser.Scene {
     const { session, config } = this.deps;
     const area = { left: view.x, right: view.x + view.width, top: view.y, bottom: view.y + view.height };
     const key = `${view.orientation}:${view.zoneWidth}`;
+    // HUD-раскладка (цель пылинок) зависит от сжатия на больших окнах: обновляется на каждый resize
+    const syncFx = (): void => this.fx.setLayout(layoutFor(view.orientation, view.zoneWidth, view.hudFit).hud, this.vanish);
     if (key === this.fieldKey) {
+      syncFx();
       session.core.setVisibleArea(area);
       return;
     }
@@ -150,7 +154,8 @@ export class GameScene extends Phaser.Scene {
     const field = fieldFor(view.orientation, config.flight, config.onboarding.firstBody, view.zoneWidth);
     session.core.setField(field, area);
     this.backdrop.setZone(view.zoneWidth, view.zoneHeight, field.vanishPoint);
-    this.fx.setLayout(layoutFor(view.orientation, view.zoneWidth).hud, field.vanishPoint);
+    this.vanish = field.vanishPoint;
+    syncFx();
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {

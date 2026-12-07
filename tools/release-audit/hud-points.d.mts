@@ -14,6 +14,7 @@ export const HUD_BOXES: Readonly<Record<'pause' | 'dust' | 'sound' | 'sectorChip
 export const TAP: Readonly<Record<'firstBody' | 'pause' | 'sound' | 'close' | 'atlas' | 'discovery' | 'resume', AuditPoint>>;
 export const LANDSCAPE: { readonly height: number; readonly minWidth: number; readonly maxWidth: number; readonly landscapeFromAspect: number };
 export function orientationOf(width: number, height: number): 'portrait' | 'landscape';
+export function hudFitOf(width: number, height: number): number;
 export function zoneInWindow(width: number, height: number): { scale: number; left: number; top: number; zoneWidth?: number };
 export function zoneWidthOf(width: number, height: number): number;
 export function hudBoxesFor(width: number, height: number): Readonly<Record<'pause' | 'dust' | 'sound' | 'sectorChip' | 'atlas' | 'themes', AuditBox>>;

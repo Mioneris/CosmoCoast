@@ -90,9 +90,10 @@ export const PAUSE_LAYOUT = {
   sound: { cx: ZONE.centerX, cy: 580, width: 360, height: 80, fontSize: FONT_SIZE.M },
 } as const;
 
-/** Значок rewarded на кнопке «Новый вид»: в портрете (круг 150) 28 px, отступ 17, подложка 19; в ландшафте мельче, но не меньше 22. */
+/** Значок rewarded на кнопке «Новый вид»: в портрете (круг 150) 28 px, отступ 17, подложка 19; в ландшафте ≈ четверть круга, не меньше 14. */
 export function discoveryBadgeSpec(size: number): { readonly px: number; readonly inset: number; readonly under: number } {
-  const px = Math.max(22, (28 * size) / 150);
+  // портрет (круг 150): 28; ландшафт: ≈ четверть круга, не меньше 14 (значок сжимается вместе с кнопкой)
+  const px = size >= 120 ? 28 : Math.max(14, 0.26 * size);
   return { px, inset: (px * 17) / 28, under: (px * 19) / 28 };
 }
 
@@ -345,44 +346,112 @@ export const LANDSCAPE_RAIL = {
   dot: { size: 18, strokePx: 3 },
 } as const;
 
-function landscapeSet(zoneWidth: number): LayoutSet {
+/**
+ * Потолок экранного масштаба HUD ландшафта (Ф26в, допущение): CSS px на 1 логический px, больше которого HUD не растёт.
+ * На телефоне (390 px высоты) масштаб 0,72 — HUD как есть; на ноутбуке и мониторе (1,33…2,0) он сжимается в логических px,
+ * чтобы на экране иконки оставались размером ≈ с телефонными, а поле полёта — свободным. Тап-зоны (MIN_BUTTON_PX) не сжимаются.
+ */
+export const HUD_SCREEN_CAP = 1;
+/** Нижняя граница коэффициента сжатия и шаг его округления (шаг нужен, чтобы HUD не перекладывался на каждый пиксель ресайза). */
+const HUD_FIT_MIN = 0.4;
+const HUD_FIT_STEP = 0.05;
+
+/** Коэффициент сжатия HUD ландшафта по экранному масштабу (CSS px на логический px): 1 на телефоне, меньше на больших окнах. */
+export function hudFitFor(cssScale: number): number {
+  if (!Number.isFinite(cssScale) || cssScale <= HUD_SCREEN_CAP) return 1;
+  const fit = Math.round((HUD_SCREEN_CAP / cssScale) / HUD_FIT_STEP) * HUD_FIT_STEP;
+  return Math.max(HUD_FIT_MIN, Math.min(1, Number(fit.toFixed(2))));
+}
+
+function landscapeSet(zoneWidth: number, fit: number): LayoutSet {
   const { margin, height } = config.orientation.landscape;
   const W = zoneWidth;
   const cx = W / 2;
   const right = W - margin;
   const h = HUD_LAYOUT;
   const R = LANDSCAPE_RAIL;
-  // центры круглых кнопок верхнего ряда: тап-зона MIN_BUTTON_PX целиком внутри отступа
-  const railCx = margin + MIN_BUTTON_PX / 2;
-  const cornerCy = height - margin - R.corner.size / 2;
-  const discoveryCy = height - margin - R.discovery.size / 2;
-  const labelDx = R.discovery.size / 2 + LABEL_GAP_PX;
-  const themesLeft = right - R.corner.size;
+  /** Размер в логических px с учётом сжатия (целые px: чёткие края). */
+  const s = (n: number): number => Math.max(1, Math.round(n * fit));
+  // центр кнопки: отступ margin до её видимого края, но тап-зона MIN_BUTTON_PX целиком в окне
+  const edgeCenter = (size: number): number => Math.max(MIN_BUTTON_PX / 2, margin + size / 2);
+  const gap = s(22);
+  const roundSize = s(R.round.size);
+  const topCy = edgeCenter(roundSize);
+  const railCx = edgeCenter(roundSize);
+  const dustH = s(R.dust.height);
+  const barCy = topCy + dustH / 2 + gap;
+  const chipH = s(R.sectorChip.height);
+  const doubleH = s(R.double.height);
+  const doubleW = s(R.double.width);
+  // ряд чипа и «×2» под кнопками паузы и звука; тап-зона «×2» не заходит на тап-зону звука
+  const rowCy = Math.max(topCy + roundSize / 2 + gap + Math.max(chipH, doubleH) / 2, topCy + MIN_BUTTON_PX / 2 + DOUBLE_MIN_HIT_PX / 2);
+  const chipCy = rowCy;
+  const doubleCy = rowCy;
+  const cornerSize = s(R.corner.size);
+  const cornerCx = edgeCenter(cornerSize);
+  const cornerCy = height - edgeCenter(cornerSize);
+  const discoverySize = s(R.discovery.size);
+  const discoveryCy = height - edgeCenter(discoverySize);
+  const labelGap = s(LABEL_GAP_PX);
+  const labelDx = discoverySize / 2 + labelGap;
+  const themesLeft = W - cornerCx - cornerSize / 2;
   const hud: HudLayout = {
     ...h,
-    dust: { ...h.dust, ...R.dust, cx },
-    pause: { ...h.pause, size: R.round.size, iconPx: R.round.iconPx, cx: railCx, cy: R.round.cy },
-    sound: { ...h.sound, size: R.round.size, iconPx: R.round.iconPx, cx: W - railCx, cy: R.round.cy },
-    jumpBar: { ...h.jumpBar, ...R.jumpBar, cx },
-    sectorChip: { ...h.sectorChip, ...R.sectorChip, x: margin, y: R.sectorChip.cy - R.sectorChip.height / 2 },
-    double: { ...h.double, ...R.double, cx: right - R.double.width / 2 },
-    atlas: { ...h.atlas, size: R.corner.size, radius: R.corner.radius, iconPx: R.corner.atlasIconPx, fontSize: R.corner.fontSize, cx: margin + R.corner.size / 2, cy: cornerCy },
+    dust: { ...h.dust, cx, cy: topCy, width: s(R.dust.width), height: dustH, gemPx: s(R.dust.gemPx), gap: s(R.dust.gap), fontSize: s(R.dust.fontSize) },
+    pause: { ...h.pause, size: roundSize, iconPx: s(R.round.iconPx), cx: railCx, cy: topCy },
+    sound: { ...h.sound, size: roundSize, iconPx: s(R.round.iconPx), cx: W - railCx, cy: topCy },
+    jumpBar: {
+      ...h.jumpBar,
+      cx,
+      cy: barCy,
+      width: s(R.jumpBar.width),
+      height: Math.max(6, s(R.jumpBar.height)),
+      radius: Math.max(3, s(R.jumpBar.radius)),
+      soonMaxWidth: s(R.jumpBar.soonMaxWidth),
+      soonHeight: s(R.jumpBar.soonHeight),
+      soonPadding: s(R.jumpBar.soonPadding),
+      soonFontSize: s(R.jumpBar.soonFontSize),
+    },
+    sectorChip: {
+      ...h.sectorChip,
+      x: margin,
+      y: chipCy - chipH / 2,
+      width: s(R.sectorChip.width),
+      height: chipH,
+      emblemPx: s(R.sectorChip.emblemPx),
+      checkPx: s(R.sectorChip.checkPx),
+      padding: s(R.sectorChip.padding),
+      fontSize: s(R.sectorChip.fontSize),
+    },
+    double: {
+      ...h.double,
+      cx: right - doubleW / 2,
+      cy: doubleCy,
+      width: doubleW,
+      height: doubleH,
+      badgePx: s(R.double.badgePx),
+      padding: s(R.double.padding),
+      fontSize: s(R.double.fontSize),
+      gemPx: s(R.double.gemPx),
+      gemGap: s(R.double.gemGap),
+    },
+    atlas: { ...h.atlas, size: cornerSize, radius: s(R.corner.radius), iconPx: s(R.corner.atlasIconPx), fontSize: s(R.corner.fontSize), cx: cornerCx, cy: cornerCy },
     discovery: {
       ...h.discovery,
-      size: R.discovery.size,
-      ringPx: R.discovery.ringPx,
-      discPx: R.discovery.discPx,
-      iconPx: R.discovery.iconPx,
-      labelFontSize: R.discovery.labelFontSize,
+      size: discoverySize,
+      ringPx: Math.max(3, s(R.discovery.ringPx)),
+      discPx: s(R.discovery.discPx),
+      iconPx: s(R.discovery.iconPx),
+      labelFontSize: s(R.discovery.labelFontSize),
       cx,
       cy: discoveryCy,
       labelDy: 0,
       labelDx,
-      labelWrap: Math.min(150, themesLeft - (cx + labelDx) - LABEL_GAP_PX),
+      labelWrap: Math.min(s(150), themesLeft - (cx + labelDx) - labelGap),
     },
-    themes: { ...h.themes, size: R.corner.size, radius: R.corner.radius, iconPx: R.corner.themesIconPx, cx: right - R.corner.size / 2, cy: cornerCy },
-    dot: { ...R.dot },
-    toast: { ...h.toast, cx, cy: 258 },
+    themes: { ...h.themes, size: cornerSize, radius: s(R.corner.radius), iconPx: s(R.corner.themesIconPx), cx: W - cornerCx, cy: cornerCy },
+    dot: { size: Math.max(10, s(R.dot.size)), strokePx: Math.max(2, s(R.dot.strokePx)) },
+    toast: { ...h.toast, cx, cy: 258, height: s(h.toast.height), paddingX: s(h.toast.paddingX), fontSize: s(h.toast.fontSize) },
     tapHint: { ...h.tapHint, wordDy: -92 },
     devFps: { ...h.devFps, x: 148, y: height - 10 },
   };
@@ -421,9 +490,9 @@ function landscapeSet(zoneWidth: number): LayoutSet {
   return { orientation: 'landscape', zoneWidth: W, zoneHeight: height, hud, jump, pause, boot, calm: { flightY: 330, pauseY: 470, bootY: 450 }, arrivalY: 230 };
 }
 
-/** Раскладка по ориентации; zoneWidth нужна только ландшафту (ширина HUD-зоны). Портретный набор — константы выше. */
-export function layoutFor(orientation: Orientation, zoneWidth: number = ZONE.width): LayoutSet {
-  return orientation === 'portrait' ? PORTRAIT_SET : landscapeSet(zoneWidth);
+/** Раскладка по ориентации; zoneWidth и hudFit (сжатие HUD на больших окнах, hudFitFor) нужны только ландшафту. Портретный набор — константы выше. */
+export function layoutFor(orientation: Orientation, zoneWidth: number = ZONE.width, hudFit = 1): LayoutSet {
+  return orientation === 'portrait' ? PORTRAIT_SET : landscapeSet(zoneWidth, hudFit);
 }
 
 /** Коробка подписи «Нового вида» (для проверки пересечений): под кругом в портрете, сбоку в ландшафте. */

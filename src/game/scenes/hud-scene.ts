@@ -57,7 +57,7 @@ export interface HudSceneDeps {
   readonly journal: () => readonly string[];
 }
 
-const layoutKeyOf = (v: ViewRect): string => `${v.orientation}:${v.zoneWidth}`;
+const layoutKeyOf = (v: ViewRect): string => `${v.orientation}:${v.zoneWidth}:${v.hudFit}`;
 
 /** Группа, которая пульсирует вокруг своего центра: дети рисуются в мировых координатах зоны. */
 class PulseGroup {
@@ -221,7 +221,7 @@ export class HudScene extends Phaser.Scene implements Coverable {
 
   private setLayout(v: ViewRect): void {
     this.layoutKey = layoutKeyOf(v);
-    this.layout = layoutFor(v.orientation, v.zoneWidth);
+    this.layout = layoutFor(v.orientation, v.zoneWidth, v.hudFit);
     const { config } = this.deps;
     this.hintAt = fieldFor(v.orientation, config.flight, config.onboarding.firstBody, v.zoneWidth).firstBody;
   }

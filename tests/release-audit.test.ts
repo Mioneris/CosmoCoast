@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { HUD_LAYOUT, PAUSE_LAYOUT, SCREEN_LAYOUT, ZONE as GAME_ZONE, hudButtonBoxes, layoutFor } from '../src/game/layout';
 import { config } from '../src/data';
 import { landscapeField } from '../src/core/flight/field';
-import { HUD_BOXES, TAP, WINDOWS, ZONE, boxInWindow, closePointInWindow, hudBoxesFor, insideWindow, orientationOf, tapPointsFor, toWindow, zoneInWindow, zoneWidthOf } from '../tools/release-audit/hud-points.mjs';
+import { HUD_BOXES, TAP, WINDOWS, ZONE, boxInWindow, closePointInWindow, hudBoxesFor, hudFitOf, insideWindow, orientationOf, tapPointsFor, toWindow, zoneInWindow, zoneWidthOf } from '../tools/release-audit/hud-points.mjs';
 import { decodePng } from '../tools/release-audit/png.mjs';
 
 describe('release-audit: геометрия', () => {
@@ -35,7 +35,7 @@ describe('release-audit: геометрия', () => {
     for (const [w, h] of wins) {
       expect(orientationOf(w, h)).toBe('landscape');
       const W = zoneWidthOf(w, h);
-      const set = layoutFor('landscape', W);
+      const set = layoutFor('landscape', W, hudFitOf(w, h));
       const boxes = hudButtonBoxes(set.hud);
       const hb = hudBoxesFor(w, h);
       expect(hb.pause).toEqual(boxes.pause);

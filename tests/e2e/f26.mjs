@@ -60,6 +60,7 @@ const hudState = (pg) =>
     orientation: h.layout.orientation,
     zoneWidth: h.layout.zoneWidth,
     zoneHeight: h.layout.zoneHeight,
+    hudFit: h.view.hudFit,
     view: { x: h.view.x, y: h.view.y, width: h.view.width, height: h.view.height, scale: h.view.scale },
     zones: Object.fromEntries([...h.zones].map(([id, z]) => [id, { x: z.x, y: z.y, width: z.width, height: z.height }])),
   }));
@@ -72,7 +73,7 @@ const boxMatches = (z, b) => near(z.x, b.x) && near(z.y, b.y) && near(z.width, b
 
 /** Зоны HUD совпадают с коробками layoutFor для текущей раскладки. */
 function zonesMatch(state) {
-  const set = layoutFor(state.orientation, state.zoneWidth);
+  const set = layoutFor(state.orientation, state.zoneWidth, state.hudFit);
   const boxes = hudButtonBoxes(set.hud);
   const bad = Object.entries(boxes).filter(([id, b]) => !state.zones[id] || !boxMatches(state.zones[id], b)).map(([id]) => id);
   return bad;

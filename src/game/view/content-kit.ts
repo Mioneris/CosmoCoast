@@ -8,7 +8,7 @@ import { UiTextures, type DrawFn } from './ui-textures';
 import type { ViewRect } from './viewport';
 
 /** Вид для текстов контента: начало в (0, 0), масштаб холста — пиксельная сетка контента совпадает с экранной. */
-export const contentView = (screen: ViewRect, height: number): ViewRect => ({ x: 0, y: 0, width: screen.width, height, scale: screen.scale, orientation: screen.orientation, zoneWidth: screen.zoneWidth, zoneHeight: screen.zoneHeight });
+export const contentView = (screen: ViewRect, height: number): ViewRect => ({ x: 0, y: 0, width: screen.width, height, scale: screen.scale, orientation: screen.orientation, zoneWidth: screen.zoneWidth, zoneHeight: screen.zoneHeight, hudFit: screen.hudFit });
 
 export class ContentKit {
   readonly layer: Phaser.GameObjects.Layer;

@@ -1,7 +1,7 @@
 // Раскладки по ориентации (Ф26): портрет — прежние числа (снимок Ф25), ландшафт — без пересечений и в пределах HUD-зоны.
 import { describe, expect, it } from 'vitest';
 import snapshot from '../fixtures/portrait-layout-f25.json';
-import { MIN_BUTTON_PX, boxesOverlap, centered, discoveryLabelBox, hudButtonBoxes, layoutFor, type Box } from '../../src/game/layout';
+import { MIN_BUTTON_PX, boxesOverlap, hudFitFor, centered, discoveryLabelBox, hudButtonBoxes, layoutFor, type Box } from '../../src/game/layout';
 import { config } from '../../src/data';
 
 const WIDTHS = [702, 800, 960, 1170, 1260];
@@ -22,63 +22,80 @@ describe('layoutFor(portrait)', () => {
   });
 });
 
-/** Все коробки HUD ландшафта, которые не должны пересекаться: кнопки, таблетки, чип, подпись, тост. */
-function hudBoxes(width: number): Record<string, Box> {
-  const set = layoutFor('landscape', width);
-  const h = set.hud;
-  const boxes = hudButtonBoxes(h);
+const FITS = [1, 0.75, 0.5, 0.4];
+
+/** Видимые коробки HUD ландшафта (как нарисованы): кнопки по их размеру, таблетки, чип, подпись, тост. */
+function visualBoxes(width: number, fit = 1): Record<string, Box> {
+  const h = layoutFor('landscape', width, fit).hud;
   const chip = h.sectorChip;
-  const label = discoveryLabelBox(h, h.discovery.labelWrap ?? 150, 52);
+  const round = (b: { cx: number; cy: number; size: number }): Box => centered(b.cx, b.cy, b.size, b.size);
   return {
-    ...boxes,
+    pause: round(h.pause),
+    sound: round(h.sound),
+    atlas: round(h.atlas),
+    themes: round(h.themes),
+    discovery: round(h.discovery),
+    jumpBar: centered(h.jumpBar.cx, h.jumpBar.cy, h.jumpBar.width, h.jumpBar.height),
+    double: centered(h.double.cx, h.double.cy, h.double.width, h.double.height),
     dust: centered(h.dust.cx, h.dust.cy, h.dust.width, h.dust.height),
     chip: { x: chip.x, y: chip.y, width: chip.width, height: chip.height },
-    label,
+    label: discoveryLabelBox(h, h.discovery.labelWrap ?? 150, Math.round(h.discovery.labelFontSize * 2.4)),
     toast: centered(h.toast.cx, h.toast.cy, h.toast.maxWidth, h.toast.height),
   };
 }
 
 describe('layoutFor(landscape): HUD', () => {
-  for (const w of WIDTHS) {
-    it(`ширина зоны ${w}: ни одной пары перекрывающихся коробок`, () => {
-      const boxes = hudBoxes(w);
-      const entries = Object.entries(boxes);
-      for (let i = 0; i < entries.length; i++) {
-        for (let j = i + 1; j < entries.length; j++) {
+  for (const fit of FITS) {
+    for (const w of WIDTHS) {
+      it(`сжатие ${fit}, ширина зоны ${w}: видимые коробки не пересекаются и лежат внутри зоны с отступом ${margin}`, () => {
+        const set = layoutFor('landscape', w, fit);
+        const entries = Object.entries(visualBoxes(w, fit));
+        for (let i = 0; i < entries.length; i++) {
           const [na, a] = entries[i] as [string, Box];
-          const [nb, b] = entries[j] as [string, Box];
-          // тост показывается поверх свободной полосы поля и не делит место с кнопками
-          expect(boxesOverlap(a, b), `${na} × ${nb}`).toBe(false);
+          if (na !== 'toast') {
+            expect(a.x, na).toBeGreaterThanOrEqual(margin);
+            expect(a.x + a.width, na).toBeLessThanOrEqual(w - margin);
+            expect(a.y, na).toBeGreaterThanOrEqual(0);
+            expect(a.y + a.height, na).toBeLessThanOrEqual(set.zoneHeight);
+          }
+          for (let j = i + 1; j < entries.length; j++) {
+            const [nb, b] = entries[j] as [string, Box];
+            // тост показывается поверх свободной полосы поля и не делит место с кнопками
+            expect(boxesOverlap(a, b), `${na} × ${nb}`).toBe(false);
+          }
         }
-      }
-    });
+      });
 
-    it(`ширина зоны ${w}: коробки внутри HUD-зоны с отступом ${margin} (кроме кнопок паузы и звука с отступом ≥ 30)`, () => {
-      const set = layoutFor('landscape', w);
-      for (const [name, b] of Object.entries(hudBoxes(w))) {
-        if (name === 'toast') continue;
-        expect(b.x, name).toBeGreaterThanOrEqual(margin);
-        expect(b.x + b.width, name).toBeLessThanOrEqual(w - margin);
-        expect(b.y, name).toBeGreaterThanOrEqual(0);
-        expect(b.y + b.height, name).toBeLessThanOrEqual(set.zoneHeight);
-      }
-    });
-
-    it(`ширина зоны ${w}: кнопки не меньше ${MIN_BUTTON_PX}, привязаны к краям и центру`, () => {
-      const set = layoutFor('landscape', w);
-      const b = hudButtonBoxes(set.hud);
-      for (const [name, box] of Object.entries(b)) {
-        if (name === 'jumpBar' || name === 'double') continue; // полоска и таблетка «×2» (56) — не круглые кнопки
-        expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
-      }
-      expect(b.pause.x + b.pause.width / 2).toBe(56);
-      expect(b.sound.x + b.sound.width / 2).toBe(w - 56);
-      expect(b.discovery.x + b.discovery.width / 2).toBe(w / 2);
-      expect(b.atlas.x + b.atlas.width / 2).toBe(60);
-      expect(b.themes.x + b.themes.width / 2).toBe(w - 60);
-      expect(b.double.x + b.double.width).toBe(w - margin);
-    });
+      it(`сжатие ${fit}, ширина зоны ${w}: тап-зоны кнопок не меньше ${MIN_BUTTON_PX}, не пересекаются, внутри окна`, () => {
+        const set = layoutFor('landscape', w, fit);
+        const b = hudButtonBoxes(set.hud);
+        const buttons = ['pause', 'sound', 'atlas', 'themes', 'discovery'] as const;
+        for (const name of buttons) {
+          const box = b[name];
+          expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
+          expect(box.x, name).toBeGreaterThanOrEqual(0);
+          expect(box.y, name).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width, name).toBeLessThanOrEqual(w);
+          expect(box.y + box.height, name).toBeLessThanOrEqual(set.zoneHeight);
+        }
+        for (let i = 0; i < buttons.length; i++) {
+          for (let j = i + 1; j < buttons.length; j++) expect(boxesOverlap(b[buttons[i] as (typeof buttons)[number]], b[buttons[j] as (typeof buttons)[number]]), `${buttons[i]} × ${buttons[j]}`).toBe(false);
+        }
+        expect(b.discovery.x + b.discovery.width / 2).toBe(w / 2);
+        expect(b.double.x + b.double.width).toBe(w - margin);
+        expect(Math.min(b.double.height, b.double.width)).toBeGreaterThanOrEqual(48);
+      });
+    }
   }
+
+  it('сжатие HUD: на телефоне 1, на больших окнах меньше, пол 0,4, шаг 0,05', () => {
+    expect(hudFitFor(0.72)).toBe(1);
+    expect(hudFitFor(1)).toBe(1);
+    expect(hudFitFor(1.33)).toBe(0.75);
+    expect(hudFitFor(1.65)).toBe(0.6);
+    expect(hudFitFor(2)).toBe(0.5);
+    expect(hudFitFor(10)).toBe(0.4);
+  });
 
   it('рейки: слева пауза → чип → «Атлас», справа звук → «×2» → «Темы», по центру пыль сверху и «Новый вид» снизу', () => {
     for (const w of WIDTHS) {
@@ -91,6 +108,8 @@ describe('layoutFor(landscape): HUD', () => {
       expect(h.discovery.cx).toBe(w / 2);
       // место под центральную кнопку «Новое тело»: нижняя полоса между «Атласом» и «Темами» свободна, кроме «Нового вида» и его подписи
       expect(h.discovery.cy - h.discovery.size / 2).toBeGreaterThan(h.jumpBar.cy + 100);
+      // сжатие: иконки на 1920×1080 (fit 0,5) вдвое меньше логически
+      expect(layoutFor('landscape', w, 0.5).hud.pause.size).toBeLessThan(h.pause.size);
     }
   });
 

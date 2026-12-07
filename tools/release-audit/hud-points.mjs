@@ -49,31 +49,56 @@ export function zoneWidthOf(width, height) {
   return zoneInWindow(width, height).zoneWidth ?? ZONE.width;
 }
 
+/**
+ * Сжатие HUD ландшафта на больших окнах (повторяет hudFitFor в src/game/layout.ts): экранный масштаб = высота окна / 540
+ * (CSS px на логический px), потолок 1, шаг 0,05, не ниже 0,4. Совпадение проверяет tests/release-audit.test.ts.
+ */
+export function hudFitOf(width, height) {
+  const css = zoneInWindow(width, height).scale;
+  if (css <= 1) return 1;
+  return Math.max(0.4, Math.min(1, Number((Math.round(1 / css / 0.05) * 0.05).toFixed(2))));
+}
+
+/** Числа ландшафта (LANDSCAPE_RAIL, Ф26в) в логических px при сжатии fit; тап-зона кнопки не меньше 64. */
+function railOf(width, height) {
+  const fit = hudFitOf(width, height);
+  const s = (n) => Math.max(1, Math.round(n * fit));
+  const edge = (size) => Math.max(32, 24 + size / 2);
+  const round = s(48);
+  const corner = s(72);
+  const disc = s(84);
+  return { s, round, corner, disc, topCy: edge(round), railCx: edge(round), cornerCx: edge(corner), cornerCy: LANDSCAPE.height - edge(corner), discCy: LANDSCAPE.height - edge(disc) };
+}
+
 /** Коробки HUD в координатах зоны для окна проверки. */
 export function hudBoxesFor(width, height) {
   if (orientationOf(width, height) === 'portrait') return HUD_BOXES;
   const W = zoneWidthOf(width, height);
-  // Ф26в, «две боковые рейки»: тап-зоны кнопок 64; числа повторяют LANDSCAPE_RAIL в src/game/layout.ts
+  const r = railOf(width, height);
+  const zone = (cx, cy, size) => ({ x: cx - Math.max(size, 64) / 2, y: cy - Math.max(size, 64) / 2, width: Math.max(size, 64), height: Math.max(size, 64) });
+  const chipH = r.s(32);
+  const rowCy = Math.max(r.topCy + r.round / 2 + r.s(22) + Math.max(chipH, r.s(40)) / 2, r.topCy + 32 + 24);
   return {
-    pause: { x: 24, y: 24, width: 64, height: 64 },
-    dust: { x: W / 2 - 75, y: 34, width: 150, height: 44 },
-    sound: { x: W - 88, y: 24, width: 64, height: 64 },
-    sectorChip: { x: 24, y: 102, width: 120, height: 32 },
-    atlas: { x: 24, y: 444, width: 72, height: 72 },
-    themes: { x: W - 96, y: 444, width: 72, height: 72 },
+    pause: zone(r.railCx, r.topCy, r.round),
+    dust: { x: W / 2 - r.s(150) / 2, y: r.topCy - r.s(44) / 2, width: r.s(150), height: r.s(44) },
+    sound: zone(W - r.railCx, r.topCy, r.round),
+    sectorChip: { x: 24, y: rowCy - chipH / 2, width: r.s(120), height: chipH },
+    atlas: zone(r.cornerCx, r.cornerCy, r.corner),
+    themes: zone(W - r.cornerCx, r.cornerCy, r.corner),
   };
 }
 
-/** Точки нажатия в координатах зоны для окна проверки. «×» атласа в ландшафте — в портретной колонке, см. closePointInWindow. */
+/** Точки нажатия в координатах зоны для окна проверки. */
 export function tapPointsFor(width, height) {
   if (orientationOf(width, height) === 'portrait') return TAP;
   const W = zoneWidthOf(width, height);
+  const r = railOf(width, height);
   return {
     firstBody: { x: W / 2, y: 255 },
-    pause: { x: 56, y: 56 },
-    sound: { x: W - 56, y: 56 },
-    atlas: { x: 60, y: 480 },
-    discovery: { x: W / 2, y: 474 },
+    pause: { x: r.railCx, y: r.topCy },
+    sound: { x: W - r.railCx, y: r.topCy },
+    atlas: { x: r.cornerCx, y: r.cornerCy },
+    discovery: { x: W / 2, y: r.discCy },
     resume: { x: W / 2, y: 270 },
   };
 }
