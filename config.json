@@ -2,6 +2,12 @@
   "_comment": "Все числа из docs/spec.md (v3) и docs/STYLE.md. Оценки темпа — допущения, крутить здесь, не в коде.",
   "version": 1,
   "canvas": { "width": 540, "height": 960 },
+  "orientation": {
+    "_comment": "Ф26 (допущение штаба, docs/STYLE.md «Ландшафт (Ф26)»). Ландшафт при ширина/высота ≥ landscapeFromAspect, назад в портрет при < portraitBelowAspect. Ландшафт: логическая высота height, ширина HUD-зоны = окно, зажатая в [minWidth, maxWidth]; margin — отступ HUD от края зоны.",
+    "landscapeFromAspect": 1.3,
+    "portraitBelowAspect": 1.25,
+    "landscape": { "height": 540, "minWidth": 702, "maxWidth": 1260, "margin": 24 }
+  },
 
   "flight": {
     "vanishPoint": { "x": 270, "y": 400 },
@@ -28,7 +34,16 @@
       "drift": { "speedPxPerSec": { "min": 45, "max": 65 }, "z": { "min": 0.45, "max": 0.8 }, "edgeX": { "left": -80, "right": 620 }, "y": { "min": 300, "max": 690 }, "rise": { "max": 120 }, "tumbleDegPerSec": { "min": 8, "max": 20 } },
       "edgeFadeMs": 300, "edgeFrom": "visible", "edgeMarginPx": 80
     },
-    "drift": { "amplitude": { "x": 70, "y": 50 }, "periodSec": { "x": 37, "y": 29 }, "phaseY": 1.3, "nebulaShare": 0.2 }
+    "drift": { "amplitude": { "x": 70, "y": 50 }, "periodSec": { "x": 37, "y": 29 }, "phaseY": 1.3, "nebulaShare": 0.2 },
+    "landscape": {
+      "_comment": "Ф26, допущение до телефона. x — смещение от центра HUD-зоны (dx) или расстояние от её края; y — от верха зоны высотой 540. Остальные числа траекторий (скорости, z, sag, tumble, edgeFadeMs, edgeMarginPx) — как в портрете.",
+      "vanishPoint": { "dx": 0, "y": 255 },
+      "drift": { "amplitude": { "x": 90, "y": 30 } },
+      "endZone": { "dxMax": 330, "edgeInset": 130, "yMin": 190, "yMax": 315, "excluded": { "fromRightPx": 250, "yMax": 280 } },
+      "flyby": { "y": { "min": 190, "max": 390 }, "sag": { "min": 30, "max": 60 } },
+      "driftBody": { "y": { "min": 190, "max": 390 }, "rise": { "max": 60 } },
+      "fall": { "startY": -80, "endY": 620, "xInset": 60 }
+    }
   },
 
   "hit": { "minRadiusPx": 36 },
