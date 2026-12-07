@@ -26,6 +26,9 @@ export const BOOT_LAYOUT = {
 /** Минимальный размер кнопки (STYLE, «UI»: кнопка не меньше 64). */
 export const MIN_BUTTON_PX = 64;
 
+/** Минимальная высота тап-зоны таблетки «×2» (в портрете она 56, в ландшафте таблетка тоньше). */
+const DOUBLE_MIN_HIT_PX = 48;
+
 export interface Box {
   readonly x: number;
   readonly y: number;
@@ -87,16 +90,24 @@ export const PAUSE_LAYOUT = {
   sound: { cx: ZONE.centerX, cy: 580, width: 360, height: 80, fontSize: FONT_SIZE.M },
 } as const;
 
+/** Значок rewarded на кнопке «Новый вид»: в портрете (круг 150) 28 px, отступ 17, подложка 19; в ландшафте мельче, но не меньше 22. */
+export function discoveryBadgeSpec(size: number): { readonly px: number; readonly inset: number; readonly under: number } {
+  const px = Math.max(22, (28 * size) / 150);
+  return { px, inset: (px * 17) / 28, under: (px * 19) / 28 };
+}
+
 /** Коробки интерактивных кнопок HUD (без чипа сектора: он не интерактивный). */
 export function hudButtonBoxes(h: HudLayout = HUD_LAYOUT): Readonly<Record<'pause' | 'sound' | 'atlas' | 'discovery' | 'themes' | 'jumpBar' | 'double', Box>> {
+  // тап-зона не меньше MIN_BUTTON_PX, даже если кнопка нарисована мельче (ландшафт, Ф26в); в портрете размеры и так ≥ 64
+  const zone = (b: { readonly cx: number; readonly cy: number; readonly size: number }): Box => centered(b.cx, b.cy, Math.max(b.size, MIN_BUTTON_PX), Math.max(b.size, MIN_BUTTON_PX));
   return {
-    pause: centered(h.pause.cx, h.pause.cy, h.pause.size, h.pause.size),
-    sound: centered(h.sound.cx, h.sound.cy, h.sound.size, h.sound.size),
-    atlas: centered(h.atlas.cx, h.atlas.cy, h.atlas.size, h.atlas.size),
-    discovery: centered(h.discovery.cx, h.discovery.cy, h.discovery.size, h.discovery.size),
-    themes: centered(h.themes.cx, h.themes.cy, h.themes.size, h.themes.size),
+    pause: zone(h.pause),
+    sound: zone(h.sound),
+    atlas: zone(h.atlas),
+    discovery: zone(h.discovery),
+    themes: zone(h.themes),
     jumpBar: centered(h.jumpBar.cx, h.jumpBar.cy, h.jumpBar.width, h.jumpBar.hitHeight),
-    double: centered(h.double.cx, h.double.cy, h.double.width, h.double.height),
+    double: centered(h.double.cx, h.double.cy, h.double.width, Math.max(h.double.height, DOUBLE_MIN_HIT_PX)),
   };
 }
 
@@ -316,27 +327,61 @@ const PORTRAIT_SET: LayoutSet = {
 /** Подпись «Нового вида» не уже этого (две строки не короче), px. */
 const LABEL_GAP_PX = 10;
 
+/**
+ * HUD ландшафта — «две боковые рейки» (Ф26в, решено Ильясом 07.12; числа — допущение до телефона, штаб перенесёт в STYLE).
+ * Слева сверху вниз: пауза, чип сектора, «Атлас»; справа: звук, «×2», «Темы». Сверху по центру пыль и тонкая полоска,
+ * снизу по центру «Новый вид» — это же место отведено под будущую кнопку «Новое тело» (размер того же порядка).
+ * Иконки заметно мельче портретных; тап-зоны не меньше MIN_BUTTON_PX (см. hudButtonBoxes).
+ */
+export const LANDSCAPE_RAIL = {
+  /** Нижний край нижних кнопок отстоит от низа зоны на margin; верх верхних — на margin. */
+  round: { size: 48, iconPx: 32, cy: 56 },
+  dust: { width: 150, height: 44, gemPx: 30, gap: 8, fontSize: 26, cy: 56 },
+  jumpBar: { cy: 100, width: 240, height: 10, radius: 5, soonMaxWidth: 240, soonHeight: 30, soonPadding: 16, soonFontSize: 18 },
+  sectorChip: { cy: 118, width: 120, height: 32, emblemPx: 22, checkPx: 18, padding: 8, fontSize: 18 },
+  double: { cy: 118, width: 180, height: 40, badgePx: 22, padding: 10, fontSize: 18, gemPx: 22, gemGap: 5 },
+  corner: { size: 72, radius: 20, atlasIconPx: 34, themesIconPx: 36, fontSize: 18 },
+  discovery: { size: 84, ringPx: 7, discPx: 66, iconPx: 32, labelFontSize: 18 },
+  dot: { size: 18, strokePx: 3 },
+} as const;
+
 function landscapeSet(zoneWidth: number): LayoutSet {
   const { margin, height } = config.orientation.landscape;
   const W = zoneWidth;
   const cx = W / 2;
   const right = W - margin;
   const h = HUD_LAYOUT;
-  // Допущение (Ф26): в ландшафте кнопка «Новый вид» меньше портретной 150 (по просмотру скриншотов)
-  const discoverySize = 104;
-  const labelDx = discoverySize / 2 + LABEL_GAP_PX;
-  const themesLeft = W - 80 - h.themes.size / 2;
+  const R = LANDSCAPE_RAIL;
+  // центры круглых кнопок верхнего ряда: тап-зона MIN_BUTTON_PX целиком внутри отступа
+  const railCx = margin + MIN_BUTTON_PX / 2;
+  const cornerCy = height - margin - R.corner.size / 2;
+  const discoveryCy = height - margin - R.discovery.size / 2;
+  const labelDx = R.discovery.size / 2 + LABEL_GAP_PX;
+  const themesLeft = right - R.corner.size;
   const hud: HudLayout = {
     ...h,
-    dust: { ...h.dust, cx },
-    pause: { ...h.pause, cx: 62, cy: 56 },
-    sound: { ...h.sound, cx: W - 62, cy: 56 },
-    jumpBar: { ...h.jumpBar, cx, cy: 124 },
-    sectorChip: { ...h.sectorChip, x: margin, y: 106 },
-    double: { ...h.double, cx: right - h.double.width / 2, cy: 190 },
-    atlas: { ...h.atlas, cx: 80, cy: 460 },
-    discovery: { ...h.discovery, size: discoverySize, ringPx: 9, discPx: 82, iconPx: 40, cx, cy: 450, labelDy: 0, labelDx, labelWrap: Math.min(150, themesLeft - (cx + labelDx) - LABEL_GAP_PX) },
-    themes: { ...h.themes, cx: W - 80, cy: 460 },
+    dust: { ...h.dust, ...R.dust, cx },
+    pause: { ...h.pause, size: R.round.size, iconPx: R.round.iconPx, cx: railCx, cy: R.round.cy },
+    sound: { ...h.sound, size: R.round.size, iconPx: R.round.iconPx, cx: W - railCx, cy: R.round.cy },
+    jumpBar: { ...h.jumpBar, ...R.jumpBar, cx },
+    sectorChip: { ...h.sectorChip, ...R.sectorChip, x: margin, y: R.sectorChip.cy - R.sectorChip.height / 2 },
+    double: { ...h.double, ...R.double, cx: right - R.double.width / 2 },
+    atlas: { ...h.atlas, size: R.corner.size, radius: R.corner.radius, iconPx: R.corner.atlasIconPx, fontSize: R.corner.fontSize, cx: margin + R.corner.size / 2, cy: cornerCy },
+    discovery: {
+      ...h.discovery,
+      size: R.discovery.size,
+      ringPx: R.discovery.ringPx,
+      discPx: R.discovery.discPx,
+      iconPx: R.discovery.iconPx,
+      labelFontSize: R.discovery.labelFontSize,
+      cx,
+      cy: discoveryCy,
+      labelDy: 0,
+      labelDx,
+      labelWrap: Math.min(150, themesLeft - (cx + labelDx) - LABEL_GAP_PX),
+    },
+    themes: { ...h.themes, size: R.corner.size, radius: R.corner.radius, iconPx: R.corner.themesIconPx, cx: right - R.corner.size / 2, cy: cornerCy },
+    dot: { ...R.dot },
     toast: { ...h.toast, cx, cy: 258 },
     tapHint: { ...h.tapHint, wordDy: -92 },
     devFps: { ...h.devFps, x: 148, y: height - 10 },

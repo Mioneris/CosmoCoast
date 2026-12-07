@@ -53,13 +53,14 @@ export function zoneWidthOf(width, height) {
 export function hudBoxesFor(width, height) {
   if (orientationOf(width, height) === 'portrait') return HUD_BOXES;
   const W = zoneWidthOf(width, height);
+  // Ф26в, «две боковые рейки»: тап-зоны кнопок 64; числа повторяют LANDSCAPE_RAIL в src/game/layout.ts
   return {
-    pause: { x: 30, y: 24, width: 64, height: 64 },
-    dust: { x: W / 2 - 95, y: 28, width: 190, height: 56 },
-    sound: { x: W - 94, y: 24, width: 64, height: 64 },
-    sectorChip: { x: 24, y: 106, width: 152, height: 36 },
-    atlas: { x: 24, y: 404, width: 112, height: 112 },
-    themes: { x: W - 136, y: 404, width: 112, height: 112 },
+    pause: { x: 24, y: 24, width: 64, height: 64 },
+    dust: { x: W / 2 - 75, y: 34, width: 150, height: 44 },
+    sound: { x: W - 88, y: 24, width: 64, height: 64 },
+    sectorChip: { x: 24, y: 102, width: 120, height: 32 },
+    atlas: { x: 24, y: 444, width: 72, height: 72 },
+    themes: { x: W - 96, y: 444, width: 72, height: 72 },
   };
 }
 
@@ -69,10 +70,10 @@ export function tapPointsFor(width, height) {
   const W = zoneWidthOf(width, height);
   return {
     firstBody: { x: W / 2, y: 255 },
-    pause: { x: 62, y: 56 },
-    sound: { x: W - 62, y: 56 },
-    atlas: { x: 80, y: 460 },
-    discovery: { x: W / 2, y: 450 },
+    pause: { x: 56, y: 56 },
+    sound: { x: W - 56, y: 56 },
+    atlas: { x: 60, y: 480 },
+    discovery: { x: W / 2, y: 474 },
     resume: { x: W / 2, y: 270 },
   };
 }

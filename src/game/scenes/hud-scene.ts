@@ -10,7 +10,7 @@ import type { Config } from '../../data/types';
 import { t } from '../../i18n';
 import type { AdsPort, Insets } from '../../services/ports';
 import { fieldFor } from '../../core/flight/field';
-import { DEPTH, centered, dustGemCenter, hudButtonBoxes, layoutFor, type Box, type HudLayout, type LayoutSet } from '../layout';
+import { DEPTH, centered, discoveryBadgeSpec, dustGemCenter, hudButtonBoxes, layoutFor, type Box, type HudLayout, type LayoutSet } from '../layout';
 import { handOffsetY, pulseScale, rippleProgress } from '../model/anim';
 import type { ButtonPress } from '../model/button-press';
 import { doubleOfferLayout, splitDoubleLabel } from '../model/double-layout';
@@ -386,15 +386,16 @@ export class HudScene extends Phaser.Scene implements Coverable {
     this.atlasGroup = new PulseGroup(this, atlas.cx, atlas.cy, Number.POSITIVE_INFINITY);
     this.pulses.atlas = this.atlasGroup;
     this.atlas = this.bake(centered(atlas.cx, atlas.cy, atlas.size + d.size, atlas.size + d.size), () => undefined);
-    this.atlasText = this.text('', { x: atlas.cx, y: atlas.cy + 34, fontSize: atlas.fontSize, color: UI_COLOR.text });
-    const atlasIcon = addIcon(this, 'atlas', atlas.cx, atlas.cy - 14, atlas.iconPx);
+    this.atlasText = this.text('', { x: atlas.cx, y: atlas.cy + (atlas.size * 34) / 112, fontSize: atlas.fontSize, color: UI_COLOR.text });
+    const atlasIcon = addIcon(this, 'atlas', atlas.cx, atlas.cy - (atlas.size * 14) / 112, atlas.iconPx);
     this.atlasGroup.container.add([this.atlas.image, atlasIcon, this.atlasText.object]);
 
     // «Новый вид»: кольцо заряда, внутри «?» (неизвестный вид); подпись rewarded — под кругом, вне пульса
     this.discoveryGroup = new PulseGroup(this, discovery.cx, discovery.cy, 0);
     this.discovery = this.bake(centered(discovery.cx, discovery.cy, discovery.size, discovery.size), () => undefined);
     this.discoveryIcon = addIcon(this, 'question', discovery.cx, discovery.cy, discovery.iconPx);
-    this.discoveryBadge = addIcon(this, 'rewarded-badge', discovery.cx + discovery.size / 2 - 17, discovery.cy + discovery.size / 2 - 17, 28);
+    const badge = discoveryBadgeSpec(discovery.size);
+    this.discoveryBadge = addIcon(this, 'rewarded-badge', discovery.cx + discovery.size / 2 - badge.inset, discovery.cy + discovery.size / 2 - badge.inset, badge.px);
     this.discoveryGroup.container.add([this.discovery.image, this.discoveryIcon, this.discoveryBadge]);
     // портрет: подпись по центру под кругом; ландшафт (Ф26): справа от круга, слева направо, перенос по ширине до «Тем»
     const side = discovery.labelDx !== undefined;
@@ -665,7 +666,8 @@ export class HudScene extends Phaser.Scene implements Coverable {
       }
       if (h.rewarded.discoveryReady) {
         // значок rewarded в правом нижнем углу, за кольцом заряда: подложка, чтобы золото не слилось с кольцом
-        g.fillStyle(hexToInt(UI_COLOR.shade), 1).fillCircle(s.cx + s.size / 2 - 17, s.cy + s.size / 2 - 17, 19);
+        const badge = discoveryBadgeSpec(s.size);
+        g.fillStyle(hexToInt(UI_COLOR.shade), 1).fillCircle(s.cx + s.size / 2 - badge.inset, s.cy + s.size / 2 - badge.inset, badge.under);
       }
     });
     // «?» золотой при готовой награде; в покое — цвета акцента, как кольцо заряда

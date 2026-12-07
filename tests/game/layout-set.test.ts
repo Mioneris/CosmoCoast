@@ -71,18 +71,37 @@ describe('layoutFor(landscape): HUD', () => {
         if (name === 'jumpBar' || name === 'double') continue; // полоска и таблетка «×2» (56) — не круглые кнопки
         expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
       }
-      expect(b.pause.x + b.pause.width / 2).toBe(62);
-      expect(b.sound.x + b.sound.width / 2).toBe(w - 62);
+      expect(b.pause.x + b.pause.width / 2).toBe(56);
+      expect(b.sound.x + b.sound.width / 2).toBe(w - 56);
       expect(b.discovery.x + b.discovery.width / 2).toBe(w / 2);
-      expect(b.atlas.x + b.atlas.width / 2).toBe(80);
-      expect(b.themes.x + b.themes.width / 2).toBe(w - 80);
+      expect(b.atlas.x + b.atlas.width / 2).toBe(60);
+      expect(b.themes.x + b.themes.width / 2).toBe(w - 60);
       expect(b.double.x + b.double.width).toBe(w - margin);
     });
   }
 
-  it('полоска «до прыжка» не заходит на чип: её левый край ≥ 181', () => {
-    const h = layoutFor('landscape', 702).hud;
-    expect(h.jumpBar.cx - h.jumpBar.width / 2).toBeGreaterThanOrEqual(181);
+  it('рейки: слева пауза → чип → «Атлас», справа звук → «×2» → «Темы», по центру пыль сверху и «Новый вид» снизу', () => {
+    for (const w of WIDTHS) {
+      const h = layoutFor('landscape', w).hud;
+      expect(h.pause.cy).toBeLessThan(h.sectorChip.y);
+      expect(h.sectorChip.y + h.sectorChip.height).toBeLessThan(h.atlas.cy - h.atlas.size / 2);
+      expect(h.sound.cy).toBeLessThan(h.double.cy);
+      expect(h.double.cy + h.double.height / 2).toBeLessThan(h.themes.cy - h.themes.size / 2);
+      expect(h.dust.cy).toBeLessThan(h.jumpBar.cy);
+      expect(h.discovery.cx).toBe(w / 2);
+      // место под центральную кнопку «Новое тело»: нижняя полоса между «Атласом» и «Темами» свободна, кроме «Нового вида» и его подписи
+      expect(h.discovery.cy - h.discovery.size / 2).toBeGreaterThan(h.jumpBar.cy + 100);
+    }
+  });
+
+  it('иконки мельче портретных, тап-зоны не меньше 64', () => {
+    const h = layoutFor('landscape', 960).hud;
+    expect(h.pause.size).toBeLessThan(layoutFor('portrait').hud.pause.size);
+    expect(h.atlas.size).toBeLessThan(layoutFor('portrait').hud.atlas.size);
+    expect(h.discovery.size).toBeLessThan(layoutFor('portrait').hud.discovery.size);
+    const z = hudButtonBoxes(h);
+    expect(z.pause.width).toBe(MIN_BUTTON_PX);
+    expect(z.sound.width).toBe(MIN_BUTTON_PX);
   });
 
   it('карточка оверлея и колонки внутри зоны, колонки не пересекаются, «×» в углу карточки', () => {
