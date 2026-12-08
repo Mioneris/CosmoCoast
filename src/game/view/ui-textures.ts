@@ -1,7 +1,7 @@
 // Общие «запечённые» текстуры экранов: одна canvas-текстура на вид элемента (рамка карточки, кнопка, чип),
 // а не по одной на каждый экземпляр. Рисуются Graphics в пикселях холста и перерисовываются на resize.
 // Нужны, чтобы все карточки атласа (73) делили 6–8 текстур (см. Baked: по одной на экземпляр, для HUD).
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 
 export type DrawFn = (g: Phaser.GameObjects.Graphics) => void;
 
@@ -74,6 +74,20 @@ export class UiTextures {
     if (scale === this.scale) return;
     this.scale = scale;
     for (const entry of this.entries.values()) this.bake(entry);
+  }
+
+  /**
+   * Показывающие картинки после перепекания: setSize у CanvasTexture меняет размер кадра, а масштаб картинки остаётся
+   * прежним, поэтому рамка вырастала бы в отношении нового размера текстуры к старому (баг после смены масштаба холста,
+   * например вход и выход из полного экрана). Кадр перечитывается, отображаемый размер возвращается к логическому.
+   */
+  refit(objects: Iterable<Phaser.GameObjects.GameObject>): void {
+    for (const object of objects) {
+      if (!(object instanceof Phaser.GameObjects.Image)) continue;
+      const entry = this.entries.get(object.texture.key);
+      if (!entry) continue;
+      object.setTexture(entry.key).setDisplaySize(entry.width + TEXTURE_PAD * 2, entry.height + TEXTURE_PAD * 2);
+    }
   }
 
   private bake(entry: Entry): void {

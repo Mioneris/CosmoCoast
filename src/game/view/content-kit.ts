@@ -71,6 +71,7 @@ export class ContentKit {
   layout(screen: ViewRect): void {
     this.view = contentView(screen, this.height);
     this.textures.setScale(screen.scale);
+    this.textures.refit(this.layer.list);
     for (const t of this.texts) t.layout(this.view);
   }
 }
